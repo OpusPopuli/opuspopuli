@@ -146,7 +146,7 @@ export class ShapesPublisherService {
     // bucket emptied or recreated behind the database republishes here.
     if ((await this.liveVersion(storage)) === version) {
       await record(
-        tx,
+        this.db,
         { version, fileCount: files.size, byteSize: bytes },
         false,
       );
@@ -154,8 +154,12 @@ export class ShapesPublisherService {
     }
 
     await this.upload(storage, version, files);
-    await record(tx, { version, fileCount: files.size, byteSize: bytes }, true);
-    const pruned = await this.prune(tx, storage);
+    await record(
+      this.db,
+      { version, fileCount: files.size, byteSize: bytes },
+      true,
+    );
+    const pruned = await this.prune(storage);
     this.logger.log(
       `ShapesPublisher: published ${version} (${files.size} files, ${bytes} bytes); pruned ${pruned}.`,
     );
@@ -228,30 +232,24 @@ export class ShapesPublisherService {
    * Remove every version but the newest {@link KEEP_VERSIONS}. A version
    * whose files won't delete keeps its row, so the next run tries again.
    */
-  private async prune(
-    tx: Prisma.TransactionClient,
-    storage: UploadingStorage,
-  ): Promise<number> {
-    const stale = await tx.shapePublication.findMany({
+  private async prune(storage: UploadingStorage): Promise<number> {
+    const stale = await this.db.shapePublication.findMany({
       orderBy: { publishedAt: 'desc' },
       skip: KEEP_VERSIONS,
       select: { version: true },
     });
     let pruned = 0;
     for (const { version } of stale) {
-      if (await this.removeVersion(tx, storage, version)) pruned += 1;
+      if (await this.removeVersion(storage, version)) pruned += 1;
     }
     return pruned;
   }
 
   private async removeVersion(
-    tx: Prisma.TransactionClient,
     storage: UploadingStorage,
     version: string,
   ): Promise<boolean> {
-    // Only storage failures are caught. A failed statement aborts the
-    // transaction, so swallowing a database error here would only move the
-    // failure to the commit; it propagates instead.
+    // Only storage failures are caught; a database error propagates.
     try {
       const { files } = await storage.listFiles(this.bucket, version);
       for (const file of files) {
@@ -264,7 +262,7 @@ export class ShapesPublisherService {
       );
       return false;
     }
-    await tx.shapePublication.delete({ where: { version } });
+    await this.db.shapePublication.delete({ where: { version } });
     return true;
   }
 }
@@ -300,30 +298,35 @@ function render(frames: FrameWithShapes[]): RenderedFiles | null {
 }
 
 /**
- * Recorded after the manifest, so a failed upload is retried next run, and
- * under the publish lock. Also run when the live manifest already names the
- * version but the row is gone (the corpus transfer empties this table), so
- * pruning keeps its history.
+ * Recorded after the manifest, so a failed upload is retried next run. Also
+ * run when the live manifest already names the version but the row is gone
+ * (the corpus transfer empties this table), so pruning keeps its history.
+ *
+ * Through the ordinary connection, not the snapshot transaction, though
+ * still under its lock. The snapshot begins as the lock statement does, so a
+ * publisher that committed in that instant wrote a row the snapshot can't
+ * see; at read committed this sees it and updates it. And a failed statement
+ * here can't abort the transaction holding the lock. Pruning reads and
+ * deletes the same way, for the same reasons.
  *
  * `uploaded` stamps the time: pruning orders by it, so a version published
  * again (shapes that changed and changed back) must count as the newest, or
  * it could be pruned while it is the one readers were just sent.
  */
 async function record(
-  tx: Prisma.TransactionClient,
+  db: DbService,
   row: { version: string; fileCount: number; byteSize: number },
   uploaded: boolean,
 ): Promise<void> {
   try {
-    await tx.shapePublication.upsert({
+    await db.shapePublication.upsert({
       where: { version: row.version },
       create: row,
       update: uploaded ? { publishedAt: new Date() } : {},
     });
   } catch (err) {
-    // The snapshot is taken as the lock statement starts; a publisher that
-    // committed in that instant wrote this row where this transaction can't
-    // see it. It's the same row, already recorded: not a failure.
+    // Prisma's upsert reads, then writes: a row inserted between the two by
+    // another writer is the same row, already recorded.
     if (isConcurrentWrite(err)) return;
     throw err;
   }

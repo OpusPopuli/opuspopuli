@@ -80,6 +80,11 @@ function setup(
           ],
         ),
     },
+  };
+  // Recorded and pruned on the ordinary connection, never in the snapshot
+  // transaction: the transaction has no shapePublication to call.
+  const db = {
+    $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     shapePublication: {
       upsert: jest.fn().mockResolvedValue({}),
       findMany: jest
@@ -87,9 +92,6 @@ function setup(
         .mockResolvedValue((opts.stale ?? []).map((version) => ({ version }))),
       delete: jest.fn().mockResolvedValue({}),
     },
-  };
-  const db = {
-    $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const storage: StorageMock | null =
     opts.storage === null
@@ -167,7 +169,7 @@ describe('ShapesPublisherService (#1498)', () => {
   });
 
   it('writes one file per region type and county, then the manifest last', async () => {
-    const { publisher, storage, tx } = setup();
+    const { publisher, storage, db } = setup();
 
     const result = await publisher.publish();
 
@@ -181,7 +183,7 @@ describe('ShapesPublisherService (#1498)', () => {
       MANIFEST_KEY,
     ]);
     expect(storage?.ensureBucket).toHaveBeenCalledWith(SHAPES_BUCKET, false);
-    expect(tx.shapePublication.upsert).toHaveBeenCalledWith(
+    expect(db.shapePublication.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         create: expect.objectContaining({ version: v, fileCount: 4 }),
       }),
@@ -229,7 +231,7 @@ describe('ShapesPublisherService (#1498)', () => {
       version,
     });
     expect(again.storage?.putStream).not.toHaveBeenCalled();
-    expect(again.tx.shapePublication.upsert).toHaveBeenCalled();
+    expect(again.db.shapePublication.upsert).toHaveBeenCalled();
   });
 
   it('republishes when the live manifest is missing, even if the version was recorded', async () => {
@@ -247,55 +249,55 @@ describe('ShapesPublisherService (#1498)', () => {
   });
 
   it('records nothing when the bucket is not usable, so the next run retries', async () => {
-    const { publisher, tx } = setup({
+    const { publisher, db } = setup({
       storage: { ensureBucket: jest.fn().mockResolvedValue(false) },
     });
 
     await expect(publisher.publish()).rejects.toThrow(/unavailable/);
-    expect(tx.shapePublication.upsert).not.toHaveBeenCalled();
+    expect(db.shapePublication.upsert).not.toHaveBeenCalled();
   });
 
   it('records nothing when an upload fails', async () => {
-    const { publisher, tx } = setup({
+    const { publisher, db } = setup({
       storage: { putStream: jest.fn().mockRejectedValue(new Error('full')) },
     });
 
     await expect(publisher.publish()).rejects.toThrow('full');
-    expect(tx.shapePublication.upsert).not.toHaveBeenCalled();
+    expect(db.shapePublication.upsert).not.toHaveBeenCalled();
   });
 
   it('prunes all but the newest two versions', async () => {
-    const { publisher, storage, tx } = setup({ stale: ['aaaa', 'bbbb'] });
+    const { publisher, storage, db } = setup({ stale: ['aaaa', 'bbbb'] });
 
     const result = await publisher.publish();
 
-    expect(tx.shapePublication.findMany).toHaveBeenCalledWith(
+    expect(db.shapePublication.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ skip: 2 }),
     );
     expect(storage?.deleteFile).toHaveBeenCalledWith(
       SHAPES_BUCKET,
       'aaaa/region-COUNTY.json',
     );
-    expect(tx.shapePublication.delete).toHaveBeenCalledWith({
+    expect(db.shapePublication.delete).toHaveBeenCalledWith({
       where: { version: 'bbbb' },
     });
     expect(result.pruned).toBe(2);
   });
 
   it('keeps the record of a version it could not delete', async () => {
-    const { publisher, tx } = setup({
+    const { publisher, db } = setup({
       stale: ['aaaa'],
       storage: { deleteFile: jest.fn().mockRejectedValue(new Error('locked')) },
     });
 
     expect((await publisher.publish()).pruned).toBe(0);
-    expect(tx.shapePublication.delete).not.toHaveBeenCalled();
+    expect(db.shapePublication.delete).not.toHaveBeenCalled();
   });
 
   it('stamps a version as newest when it is uploaded again, so pruning keeps it', async () => {
-    const { publisher, tx } = setup();
+    const { publisher, db } = setup();
     await publisher.publish();
-    expect(tx.shapePublication.upsert.mock.calls[0][0].update).toEqual({
+    expect(db.shapePublication.upsert.mock.calls[0][0].update).toEqual({
       publishedAt: expect.any(Date),
     });
   });
@@ -305,7 +307,7 @@ describe('ShapesPublisherService (#1498)', () => {
     const { version } = await first.publisher.publish();
     const again = setup({ live: version });
     await again.publisher.publish();
-    expect(again.tx.shapePublication.upsert.mock.calls[0][0].update).toEqual(
+    expect(again.db.shapePublication.upsert.mock.calls[0][0].update).toEqual(
       {},
     );
   });
@@ -313,8 +315,8 @@ describe('ShapesPublisherService (#1498)', () => {
   it.each(['P2002', 'P2034'])(
     'treats a concurrent publisher having recorded the row (%s) as done',
     async (code) => {
-      const { publisher, tx } = setup();
-      tx.shapePublication.upsert.mockRejectedValueOnce(
+      const { publisher, db } = setup();
+      db.shapePublication.upsert.mockRejectedValueOnce(
         new Prisma.PrismaClientKnownRequestError('conflict', {
           code,
           clientVersion: 'test',
@@ -325,8 +327,8 @@ describe('ShapesPublisherService (#1498)', () => {
   );
 
   it('lets a failed record delete fail the publish, rather than hide it', async () => {
-    const { publisher, tx } = setup({ stale: ['aaaa'] });
-    tx.shapePublication.delete.mockRejectedValueOnce(new Error('aborted'));
+    const { publisher, db } = setup({ stale: ['aaaa'] });
+    db.shapePublication.delete.mockRejectedValueOnce(new Error('aborted'));
 
     await expect(publisher.publish()).rejects.toThrow('aborted');
   });
