@@ -127,11 +127,12 @@ services:
         strip_path: true
         paths:
           - /storage/v1/
+    # No key-auth, matching the node's Kong (opuspopuli-node
+    # supabase/init/kong/kong.yml): Storage checks the JWT on every private
+    # route itself, and a public bucket's objects must be readable with no
+    # credentials — the published map shapes (#1498) are read that way.
     plugins:
       - name: cors
-      - name: key-auth
-        config:
-          hide_credentials: false
 
 ###
 ### Plugin Configurations

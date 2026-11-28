@@ -41,18 +41,9 @@ class TestPublisher extends ShapesPublisherService {
   protected readonly bucket = BUCKET;
 }
 
-/**
- * A reader's GET of a published file. Sends the anon key only because the
- * dev stack's older Kong template (supabase/volumes/kong/kong.yml) puts
- * key-auth on every storage route; the node's Kong does not, so there the
- * tunnel's readers send nothing. The anon key is public by design.
- */
+/** A reader's GET of a published file: no credentials, as through the tunnel. */
 const read = (key: string) =>
-  fetch(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${key}`, {
-    headers: process.env.SUPABASE_ANON_KEY
-      ? { apikey: process.env.SUPABASE_ANON_KEY }
-      : {},
-  });
+  fetch(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${key}`);
 
 async function seed(db: DbService, districtPath: string): Promise<void> {
   await db.jurisdiction.create({
@@ -153,7 +144,7 @@ describeWithStorage('ShapesPublisherService — integration (#1498)', () => {
     await disconnectDatabase();
   });
 
-  it('publishes files a public reader can GET, with the cache lifetimes asked for', async () => {
+  it('publishes files a reader with no credentials can GET, with the cache lifetimes asked for', async () => {
     await seed(db, 'M0 0H5V5Z');
 
     const result = await publisher.publish();
