@@ -245,13 +245,14 @@ export class ShapesPublisherService {
     storage: UploadingStorage,
     version: string,
   ): Promise<boolean> {
+    // Only storage failures are caught. A failed statement aborts the
+    // transaction, so swallowing a database error here would only move the
+    // failure to the commit; it propagates instead.
     try {
       const { files } = await storage.listFiles(this.bucket, version);
       for (const file of files) {
         await storage.deleteFile(this.bucket, file.key);
       }
-      await tx.shapePublication.delete({ where: { version } });
-      return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.warn(
@@ -259,6 +260,8 @@ export class ShapesPublisherService {
       );
       return false;
     }
+    await tx.shapePublication.delete({ where: { version } });
+    return true;
   }
 }
 

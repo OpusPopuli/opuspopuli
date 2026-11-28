@@ -292,6 +292,13 @@ describe('ShapesPublisherService (#1498)', () => {
     expect(tx.shapePublication.delete).not.toHaveBeenCalled();
   });
 
+  it('lets a failed record delete fail the publish, rather than hide it', async () => {
+    const { publisher, tx } = setup({ stale: ['aaaa'] });
+    tx.shapePublication.delete.mockRejectedValueOnce(new Error('aborted'));
+
+    await expect(publisher.publish()).rejects.toThrow('aborted');
+  });
+
   it('never puts a FIPS that is not a plain code into a storage key', async () => {
     const { publisher, storage } = setup({
       frames: [
