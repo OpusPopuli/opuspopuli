@@ -10,12 +10,16 @@
 import { render } from "@testing-library/react";
 import { axe, toHaveNoViolations } from "jest-axe";
 import { CountyShape } from "@/components/map/CountyShape";
+import { CountyMap } from "@/components/landing/CountyMap";
 import type { CountyShapes, MapShape } from "@/lib/graphql/shapes";
 
 expect.extend(toHaveNoViolations);
 
 jest.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en" },
+  }),
 }));
 
 const shape = (id: string, insetPath: string | null = null): MapShape => ({
@@ -55,5 +59,37 @@ describe("CountyShape accessibility (#1498)", () => {
       expect(svg.closest("[aria-hidden='true']")).not.toBeNull();
       expect(svg.getAttribute("focusable")).toBe("false");
     }
+  });
+});
+
+describe("statewide CountyMap accessibility (#1498)", () => {
+  it("has no axe violations: a hidden drawing and a list of real controls", async () => {
+    const county = {
+      fips: "99001",
+      name: "A County",
+      gubernatorialVotes: 1000,
+      gubernatorialYear: 2022,
+      registeredVoters: 2000,
+      population: null,
+      signaturesRequired: 100,
+      shareOfRegistered: 0.05,
+      rank: 1,
+      cheapestNeighbor: null,
+      sourceUrl: "https://example.gov/sov.xlsx",
+      retrievedAt: "2026-09-03T00:00:00Z",
+    };
+    const { container } = render(
+      <CountyMap
+        counties={[county]}
+        shapes={{
+          viewBox: [0, 0, 1000, 1100],
+          shapes: [{ ...shape("a"), fipsCode: "99001", type: "COUNTY" }],
+        }}
+        mode="share"
+        selectedFips="99001"
+        onSelect={() => {}}
+      />,
+    );
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

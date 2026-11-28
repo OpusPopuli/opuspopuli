@@ -7,6 +7,10 @@ let authed = false;
 let authLoading = false;
 let reducedMotion = false;
 let queryResult: { data?: unknown; error?: Error } = {};
+// What the browser's fallback read of the county outlines returns.
+let browserShapes: unknown = null;
+const shapeQueries: { skip?: boolean }[] = [];
+const SHAPES = { viewBox: [0, 0, 1000, 1100], shapes: [] };
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -17,7 +21,11 @@ jest.mock("react-i18next", () => ({
 }));
 
 jest.mock("@apollo/client/react", () => ({
-  useQuery: () => queryResult,
+  useQuery: (_doc: unknown, options?: { variables?: { types?: string[] } }) => {
+    if (!options?.variables?.types) return queryResult;
+    shapeQueries.push(options);
+    return { data: { regionShapes: browserShapes } };
+  },
 }));
 
 jest.mock("@/lib/auth-context", () => ({
@@ -31,17 +39,7 @@ jest.mock("@/lib/hooks", () => ({
   useHydrated: () => true,
 }));
 
-// `next/dynamic` defers the map behind a promise, so under jest the hero would
-// render only its skeleton and never the stand-in below. Resolve the loader
-// eagerly; the ssr:false behaviour it models is a browser concern, not
-// something this spec is asserting.
-jest.mock("next/dynamic", () => () => {
-  const { CountyMap } = jest.requireMock("@/components/landing/CountyMap");
-  return CountyMap;
-});
-
-// The real map needs MapLibre and a WebGL context. Stand in for it with the
-// two things the hero actually drives: which county is highlighted, and the
+// Stand in for the map with the two things the hero actually drives: which county is highlighted, and the
 // callbacks that change it.
 jest.mock("@/components/landing/CountyMap", () => ({
   CountyMap: ({
@@ -96,6 +94,8 @@ beforeEach(() => {
   authLoading = false;
   reducedMotion = false;
   queryResult = { data: { countyThresholds: COUNTIES } };
+  browserShapes = SHAPES;
+  shapeQueries.length = 0;
 });
 
 describe("CountyHero", () => {
@@ -265,6 +265,30 @@ describe("CountyHero", () => {
       advance(20000);
       expect(screen.getByRole("complementary")).toHaveAccessibleName(
         "Alameda County",
+      );
+    });
+  });
+
+  describe("the county outlines (#1498)", () => {
+    it("draws the outlines the server read, without asking again", () => {
+      browserShapes = null;
+      render(<CountyHero shapes={SHAPES} />);
+      expect(screen.getByTestId("highlighted")).toBeInTheDocument();
+      expect(shapeQueries.at(-1)?.skip).toBe(true);
+    });
+
+    it("reads them in the browser when the server could not", () => {
+      render(<CountyHero shapes={null} />);
+      expect(shapeQueries.at(-1)?.skip).toBe(false);
+      expect(screen.getByTestId("highlighted")).toBeInTheDocument();
+    });
+
+    it("keeps the ledger without a map when no outlines are available", () => {
+      browserShapes = null;
+      render(<CountyHero />);
+      expect(screen.queryByTestId("highlighted")).toBeNull();
+      expect(screen.getByRole("complementary")).toHaveAccessibleName(
+        "Sonoma County",
       );
     });
   });

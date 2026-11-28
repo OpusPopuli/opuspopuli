@@ -10,11 +10,21 @@ jest.mock("@/components/Footer", () => ({
   Footer: () => <footer data-testid="mock-footer">Mock Footer</footer>,
 }));
 
-// Needs Apollo, auth and i18n contexts, and owns the MapLibre dynamic import.
-// Its behaviour is covered by the CountyHero/CountyMap/CountyRail specs; here
-// we only care that the page composes the two halves of the argument.
+// Needs Apollo, auth and i18n contexts. Its behaviour is covered by the
+// CountyHero/CountyMap/CountyRail specs; here we only care that the page
+// composes the two halves of the argument, and hands the hero the outlines.
+let heroShapes: unknown = "unset";
 jest.mock("@/components/landing/CountyHero", () => ({
-  CountyHero: () => <section data-testid="mock-county-hero">Mock hero</section>,
+  CountyHero: ({ shapes }: { shapes: unknown }) => {
+    heroShapes = shapes;
+    return <section data-testid="mock-county-hero">Mock hero</section>;
+  },
+}));
+
+const SHAPES = { viewBox: [0, 0, 1000, 1100], shapes: [] };
+const mockFetchShapes = jest.fn();
+jest.mock("@/lib/server/shapes", () => ({
+  fetchRegionCountyShapes: () => mockFetchShapes(),
 }));
 
 jest.mock("@/components/landing/CountyArgument", () => ({
@@ -26,8 +36,15 @@ jest.mock("@/components/landing/CountyArgument", () => ({
 import Home from "../app/page";
 
 describe("Home Page", () => {
-  beforeEach(() => {
-    render(<Home />);
+  beforeEach(async () => {
+    mockFetchShapes.mockResolvedValue(SHAPES);
+    // An async server component: resolve it, then render what it returns.
+    render(await Home());
+  });
+
+  it("reads the county outlines on the server for the hero (#1498)", () => {
+    expect(mockFetchShapes).toHaveBeenCalled();
+    expect(heroShapes).toEqual(SHAPES);
   });
 
   it("renders the header", () => {

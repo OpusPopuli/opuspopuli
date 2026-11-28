@@ -1,4 +1,9 @@
-import { COUNTY_SHAPES_QUERY, type CountyShapesData } from "../graphql/shapes";
+import {
+  COUNTY_SHAPES_QUERY,
+  REGION_SHAPES_QUERY,
+  type CountyShapesData,
+  type RegionShapesData,
+} from "../graphql/shapes";
 import { type EdgeReadOptions, edgeQuery } from "./edge-read";
 
 /**
@@ -27,4 +32,19 @@ export async function fetchCountyShapes(
     { ttl: SHAPES_TTL_SECONDS, ...options },
   );
   return data?.countyShapes ?? null;
+}
+
+/**
+ * The region's county outlines, for the landing map. Null on any failure;
+ * the browser then asks for them itself.
+ */
+export async function fetchRegionCountyShapes(
+  options: Partial<EdgeReadOptions> = {},
+): Promise<RegionShapesData["regionShapes"]> {
+  const data = await edgeQuery<RegionShapesData>(
+    REGION_SHAPES_QUERY,
+    { types: ["COUNTY"] },
+    { ttl: SHAPES_TTL_SECONDS, ...options },
+  );
+  return data?.regionShapes ?? null;
 }

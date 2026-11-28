@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth-context";
@@ -13,28 +12,14 @@ import {
   type CountyThreshold,
   type CountyThresholdsData,
 } from "@/lib/graphql/counties";
+import {
+  REGION_SHAPES,
+  type RegionShapes,
+  type RegionShapesData,
+} from "@/lib/graphql/shapes";
+import { CountyMap } from "./CountyMap";
 import { CountyRail } from "./CountyRail";
 import { MapModeToggle, type MapMode } from "./MapModeToggle";
-
-/**
- * MapLibre touches `window` at construction, so the map cannot render on the
- * server: `ssr: false` is required for the build, not an optimisation. It also
- * keeps ~400-450KB of MapLibre and deck.gl out of the route's initial JS.
- * #1111 takes that further with a pre-rendered snapshot so the first paint does
- * not wait on the bundle at all.
- */
-const CountyMap = dynamic(
-  () => import("./CountyMap").then((m) => m.CountyMap),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className="aspect-[85/100] w-full max-w-[440px] animate-pulse bg-surface-alt/40"
-        aria-hidden="true"
-      />
-    ),
-  },
-);
 
 /** Sonoma: where this was built, and where a reader who does nothing lands. */
 const DEFAULT_FIPS = "06097";
@@ -48,7 +33,12 @@ const CYCLE_MS = 5000;
  * (#1105 criterion 9) beyond whether a session exists, which decides only
  * whether the map tours and which way the button points.
  */
-export function CountyHero() {
+export function CountyHero({
+  shapes: serverShapes = null,
+}: Readonly<{
+  /** The county outlines, read on the server (app/page.tsx). */
+  shapes?: RegionShapes | null;
+}>) {
   const { t } = useTranslation("landing");
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const reducedMotion = usePrefersReducedMotion();
@@ -59,6 +49,12 @@ export function CountyHero() {
   const [touring, setTouring] = useState(true);
 
   const { data, error } = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS);
+  // Read again in the browser only when the server's read failed.
+  const { data: shapeData } = useQuery<RegionShapesData>(REGION_SHAPES, {
+    variables: { types: ["COUNTY"] },
+    skip: serverShapes !== null,
+  });
+  const shapes = serverShapes ?? shapeData?.regionShapes ?? null;
   const counties = useMemo(
     () => data?.countyThresholds ?? [],
     [data?.countyThresholds],
@@ -124,10 +120,11 @@ export function CountyHero() {
         </div>
 
         <div className="lg:[grid-area:map]">
-          {hasData && (
+          {hasData && shapes && (
             <>
               <CountyMap
                 counties={counties}
+                shapes={shapes}
                 mode={mode}
                 selectedFips={hoveredFips ?? selectedFips}
                 onSelect={choose}

@@ -3,6 +3,14 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { CountyHero } from "@/components/landing/CountyHero";
 import { CountyArgument } from "@/components/landing/CountyArgument";
+import { fetchRegionCountyShapes } from "@/lib/server/shapes";
+
+/**
+ * Rendered per request, so the county outlines are read when the page is
+ * served (an edge-cached GET) rather than frozen at build time, when the
+ * gateway may not be reachable at all.
+ */
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
@@ -23,12 +31,13 @@ export const metadata: Metadata = {
  * of us needs first. Product surfaces are still one click away in the header
  * and the footer.
  */
-export default function Home() {
+export default async function Home() {
+  const shapes = await fetchRegionCountyShapes();
   return (
     <div className="flex min-h-screen flex-col bg-surface">
       <Header />
       <main className="flex-1">
-        <CountyHero />
+        <CountyHero shapes={shapes} />
         <CountyArgument />
       </main>
       <Footer />

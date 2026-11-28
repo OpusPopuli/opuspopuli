@@ -76,3 +76,36 @@ export const COUNTY_SHAPES_QUERY = `
 `;
 
 export const COUNTY_SHAPES = gql(COUNTY_SHAPES_QUERY);
+
+export interface RegionShapes {
+  /** [minX, minY, width, height]. */
+  viewBox: number[];
+  shapes: MapShape[];
+}
+
+export interface RegionShapesData {
+  regionShapes: RegionShapes | null;
+}
+
+/**
+ * Whole layers in the region's shared frame: [COUNTY] for the statewide map.
+ * Inset paths are a county frame's; the region frame draws every part.
+ */
+export const REGION_SHAPES_QUERY = `
+  query RegionShapes($types: [JurisdictionType!]!) {
+    regionShapes(types: $types) {
+      viewBox
+      shapes {
+        jurisdictionId
+        fipsCode
+        name
+        type
+        path
+        insetPath
+        source { name url retrievedAt }
+      }
+    }
+  }
+`;
+
+export const REGION_SHAPES = gql(REGION_SHAPES_QUERY);

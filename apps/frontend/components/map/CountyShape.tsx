@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import type { CountyShapes, MapShape, ShapeSource } from "@/lib/graphql/shapes";
-import { formatDate } from "@/lib/format";
+import type { CountyShapes, MapShape } from "@/lib/graphql/shapes";
+import { ShapeSources, SourceLink, distinctSources } from "./ShapeSources";
 import { Shapes, type ShapeItem } from "./Shapes";
 
 export interface CountyShapeProps {
@@ -51,14 +51,9 @@ export function CountyShape({ shapes, highlightId }: CountyShapeProps) {
             </SourceLink>
           </p>
         )}
-        {sourcesOf(shapes).map((source) => (
-          <p key={source.url}>
-            {t("shapes.source")}{" "}
-            <SourceLink source={source}>{source.name}</SourceLink>
-            {", "}
-            {formatDate(source.retrievedAt)}
-          </p>
-        ))}
+        <ShapeSources
+          sources={distinctSources([shapes.outline, ...shapes.districts])}
+        />
       </figcaption>
     </figure>
   );
@@ -80,37 +75,4 @@ function itemsFor(
       }),
     ),
   ];
-}
-
-/** Each distinct source once: the outline's, then the districts'. */
-function sourcesOf(shapes: CountyShapes): ShapeSource[] {
-  const seen = new Map<string, ShapeSource>();
-  for (const shape of [shapes.outline, ...shapes.districts]) {
-    if (!seen.has(shape.source.url)) seen.set(shape.source.url, shape.source);
-  }
-  return Array.from(seen.values());
-}
-
-/**
- * The gateway only stores HTTPS sources; anything else is shown as text
- * rather than trusted as a link.
- */
-function SourceLink({
-  source,
-  children,
-}: {
-  readonly source: ShapeSource;
-  readonly children: React.ReactNode;
-}) {
-  if (!source.url.startsWith("https://")) return <>{children}</>;
-  return (
-    <a
-      href={source.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="underline underline-offset-2"
-    >
-      {children}
-    </a>
-  );
 }

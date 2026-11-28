@@ -3,7 +3,10 @@
  *
  * The county page's server read of its shape (#1498).
  */
-import { fetchCountyShapes } from "@/lib/server/shapes";
+import {
+  fetchCountyShapes,
+  fetchRegionCountyShapes,
+} from "@/lib/server/shapes";
 
 const ENDPOINT = "https://api.example.org/api";
 const SHAPES = { fips: "06075", viewBox: [0, 0, 1000, 1052] };
@@ -61,6 +64,30 @@ describe("fetchCountyShapes (#1498)", () => {
     await expect(
       fetchCountyShapes("06075", {
         fetchImpl: respond({ errors: [{ message: "nope" }] }),
+        endpoint: ENDPOINT,
+      }),
+    ).resolves.toBeNull();
+  });
+});
+
+describe("fetchRegionCountyShapes (#1498)", () => {
+  it("reads the county layer in the region frame, edge-cached", async () => {
+    const region = { viewBox: [0, 0, 1000, 1100], shapes: [] };
+    const fetchImpl = respond({ data: { regionShapes: region } });
+
+    await expect(
+      fetchRegionCountyShapes({ fetchImpl, endpoint: ENDPOINT }),
+    ).resolves.toEqual(region);
+    const [url] = fetchImpl.mock.calls[0] as unknown as [string];
+    expect(new URL(url).searchParams.get("variables")).toBe(
+      JSON.stringify({ types: ["COUNTY"] }),
+    );
+  });
+
+  it("is null when the read fails, so the browser can try", async () => {
+    await expect(
+      fetchRegionCountyShapes({
+        fetchImpl: jest.fn(() => Promise.reject(new Error("down"))),
         endpoint: ENDPOINT,
       }),
     ).resolves.toBeNull();
