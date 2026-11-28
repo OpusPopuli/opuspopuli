@@ -145,12 +145,16 @@ export class ShapesPublisherService {
     // What readers are actually sent, not what the database remembers: a
     // bucket emptied or recreated behind the database republishes here.
     if ((await this.liveVersion(storage)) === version) {
-      await record(tx, version, files.size, bytes);
+      await record(
+        tx,
+        { version, fileCount: files.size, byteSize: bytes },
+        false,
+      );
       return { ...NONE, skipped: 'up-to-date', version };
     }
 
     await this.upload(storage, version, files);
-    await record(tx, version, files.size, bytes);
+    await record(tx, { version, fileCount: files.size, byteSize: bytes }, true);
     const pruned = await this.prune(tx, storage);
     this.logger.log(
       `ShapesPublisher: published ${version} (${files.size} files, ${bytes} bytes); pruned ${pruned}.`,
@@ -297,21 +301,40 @@ function render(frames: FrameWithShapes[]): RenderedFiles | null {
 
 /**
  * Recorded after the manifest, so a failed upload is retried next run, and
- * under the publish lock, so it never races another publisher. Also run
- * when the live manifest already names the version but the row is gone
- * (the corpus transfer empties this table), so pruning keeps its history.
+ * under the publish lock. Also run when the live manifest already names the
+ * version but the row is gone (the corpus transfer empties this table), so
+ * pruning keeps its history.
+ *
+ * `uploaded` stamps the time: pruning orders by it, so a version published
+ * again (shapes that changed and changed back) must count as the newest, or
+ * it could be pruned while it is the one readers were just sent.
  */
 async function record(
   tx: Prisma.TransactionClient,
-  version: string,
-  fileCount: number,
-  byteSize: number,
+  row: { version: string; fileCount: number; byteSize: number },
+  uploaded: boolean,
 ): Promise<void> {
-  await tx.shapePublication.upsert({
-    where: { version },
-    create: { version, fileCount, byteSize },
-    update: {},
-  });
+  try {
+    await tx.shapePublication.upsert({
+      where: { version: row.version },
+      create: row,
+      update: uploaded ? { publishedAt: new Date() } : {},
+    });
+  } catch (err) {
+    // The snapshot is taken as the lock statement starts; a publisher that
+    // committed in that instant wrote this row where this transaction can't
+    // see it. It's the same row, already recorded: not a failure.
+    if (isConcurrentWrite(err)) return;
+    throw err;
+  }
+}
+
+/** A unique violation (P2002) or a serialization failure (P2034 / 40001). */
+function isConcurrentWrite(err: unknown): boolean {
+  return (
+    err instanceof Prisma.PrismaClientKnownRequestError &&
+    (err.code === 'P2002' || err.code === 'P2034')
+  );
 }
 
 function byName([a]: [string, string], [b]: [string, string]): number {

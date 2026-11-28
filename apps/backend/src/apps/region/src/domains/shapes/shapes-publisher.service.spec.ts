@@ -5,7 +5,7 @@
  * __tests__/integration/region/shapes-publisher.integration.spec.ts.
  */
 import type { IStorageProvider } from '@opuspopuli/common';
-import type { DbService } from '@opuspopuli/relationaldb-provider';
+import { type DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import {
   MANIFEST_KEY,
   SHAPES_BUCKET,
@@ -291,6 +291,38 @@ describe('ShapesPublisherService (#1498)', () => {
     expect((await publisher.publish()).pruned).toBe(0);
     expect(tx.shapePublication.delete).not.toHaveBeenCalled();
   });
+
+  it('stamps a version as newest when it is uploaded again, so pruning keeps it', async () => {
+    const { publisher, tx } = setup();
+    await publisher.publish();
+    expect(tx.shapePublication.upsert.mock.calls[0][0].update).toEqual({
+      publishedAt: expect.any(Date),
+    });
+  });
+
+  it('leaves the time alone when only re-recording a live version', async () => {
+    const first = setup();
+    const { version } = await first.publisher.publish();
+    const again = setup({ live: version });
+    await again.publisher.publish();
+    expect(again.tx.shapePublication.upsert.mock.calls[0][0].update).toEqual(
+      {},
+    );
+  });
+
+  it.each(['P2002', 'P2034'])(
+    'treats a concurrent publisher having recorded the row (%s) as done',
+    async (code) => {
+      const { publisher, tx } = setup();
+      tx.shapePublication.upsert.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('conflict', {
+          code,
+          clientVersion: 'test',
+        }),
+      );
+      await expect(publisher.publish()).resolves.toMatchObject({ files: 4 });
+    },
+  );
 
   it('lets a failed record delete fail the publish, rather than hide it', async () => {
     const { publisher, tx } = setup({ stale: ['aaaa'] });
