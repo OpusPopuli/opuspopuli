@@ -21,7 +21,6 @@ import {
   REGION_FRAME,
   countyFrameKey,
 } from '../../../src/apps/region/src/domains/shapes/shapes-builder.service';
-import { ShapesQueryService } from '../../../src/apps/region/src/domains/shapes/shapes-query.service';
 import {
   MANIFEST_KEY,
   ShapesPublisherService,
@@ -42,6 +41,13 @@ class TestPublisher extends ShapesPublisherService {
 }
 
 /** A reader's GET of a published file: no credentials, as through the tunnel. */
+/** Empties the throwaway bucket behind the database's back. */
+const emptyBucket = () =>
+  fetch(`${SUPABASE_URL}/storage/v1/bucket/${BUCKET}/empty`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY! },
+  });
+
 const read = (key: string) =>
   fetch(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${key}`);
 
@@ -118,7 +124,7 @@ describeWithStorage('ShapesPublisherService — integration (#1498)', () => {
     // Two @nestjs/config copies resolve here (backend's and the package's);
     // the provider reads only `get`, which both have.
     storage = new SupabaseStorageProvider(config as never);
-    publisher = new TestPublisher(db, new ShapesQueryService(db), storage);
+    publisher = new TestPublisher(db, storage);
   });
 
   beforeEach(async () => {
@@ -222,5 +228,40 @@ describeWithStorage('ShapesPublisherService — integration (#1498)', () => {
     expect(gone.status).toBeGreaterThanOrEqual(400);
     const kept = await read(`${second.version}/county-99001.json`);
     expect(kept.status).toBe(200);
+  });
+  it('republishes when storage lost the files, though the version is recorded', async () => {
+    await seed(db, 'M0 0H5V5Z');
+    const first = await publisher.publish();
+    await emptyBucket();
+    expect((await read(MANIFEST_KEY)).status).toBeGreaterThanOrEqual(400);
+
+    const again = await publisher.publish();
+
+    expect(again.skipped).toBeUndefined();
+    expect(again.version).toBe(first.version);
+    const manifest = (await (
+      await read(MANIFEST_KEY)
+    ).json()) as ShapesManifest;
+    expect(manifest.version).toBe(first.version);
+    expect((await read(manifest.counties['99001'])).status).toBe(200);
+  });
+
+  it('lets one of two concurrent publishers through, and the manifest names the current shapes', async () => {
+    // Bytes no earlier test published, so this is a new version.
+    await seed(db, 'M0 0H9V9Z');
+    const other = new TestPublisher(db, storage);
+
+    const results = await Promise.all([publisher.publish(), other.publish()]);
+
+    // One uploads. The other either finds the lock held, or runs after and
+    // finds the live manifest already current; never a second upload.
+    const published = results.filter((r) => !r.skipped);
+    expect(published).toHaveLength(1);
+    const otherOutcome = results.find((r) => r.skipped)?.skipped;
+    expect(['busy', 'up-to-date']).toContain(otherOutcome);
+    const manifest = (await (
+      await read(MANIFEST_KEY)
+    ).json()) as ShapesManifest;
+    expect(manifest.version).toBe(published[0].version);
   });
 });

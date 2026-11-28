@@ -2,10 +2,14 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { IStorageProvider } from '@opuspopuli/common';
-import { DbService } from '@opuspopuli/relationaldb-provider';
-import type { JurisdictionTypeGQL } from '../models/jurisdiction.model';
+import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import { REGION_FRAME } from './shapes-builder.service';
-import { ShapesQueryService } from './shapes-query.service';
+import {
+  FRAME_INCLUDE,
+  type FrameWithShapes,
+  countyShapesOf,
+  regionShapesOf,
+} from './shapes-query.service';
 
 /**
  * The public bucket the shapes are published to. Fixed, not configured: the
@@ -24,7 +28,13 @@ const KEEP_VERSIONS = 2;
 /** 64 bits of SHA-256: a name, not a signature. */
 const VERSION_HEX_LENGTH = 16;
 
-/** Matches `shapes.args.ts`; a FIPS becomes part of a storage key. */
+/** Long enough for a region's few hundred KB to upload under the lock. */
+const PUBLISH_TIMEOUT_MS = 5 * 60_000;
+const MANIFEST_READ_TIMEOUT_MS = 5_000;
+
+const NONE = { files: 0, bytes: 0, pruned: 0 } as const;
+
+/** A FIPS becomes part of a storage key: plain codes only. */
 const SAFE_FIPS = /^[A-Za-z0-9-]{1,20}$/;
 
 /**
@@ -46,8 +56,10 @@ export interface ShapesPublishResult {
     | 'no-storage'
     /** Nothing built yet. */
     | 'no-shapes'
-    /** This exact version is already the newest published. */
-    | 'up-to-date';
+    /** The live manifest already names this exact version. */
+    | 'up-to-date'
+    /** Another service is publishing right now. */
+    | 'busy';
   version?: string;
   files: number;
   bytes: number;
@@ -86,123 +98,125 @@ export class ShapesPublisherService {
 
   constructor(
     private readonly db: DbService,
-    private readonly query: ShapesQueryService,
     @Optional()
     @Inject('STORAGE_PROVIDER')
     private readonly storage: IStorageProvider | null,
   ) {}
 
   async publish(): Promise<ShapesPublishResult> {
-    const none = { files: 0, bytes: 0, pruned: 0 };
-    if (!this.storage?.putStream) return { ...none, skipped: 'no-storage' };
+    const storage = this.storage;
+    if (!storage?.putStream) return { ...NONE, skipped: 'no-storage' };
+    return this.db.$transaction(
+      (tx) => this.publishLocked(tx, storage as UploadingStorage),
+      // Repeatable read: every file comes from one snapshot, so a rebuild
+      // committing mid-render can't produce a version mixing old and new.
+      // The builder replaces all frames in one transaction, so a snapshot
+      // sees one build or the other.
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+        timeout: PUBLISH_TIMEOUT_MS,
+      },
+    );
+  }
 
-    const files = await this.render();
-    if (!files) return { ...none, skipped: 'no-shapes' };
+  /**
+   * One publisher at a time, across the region service and the workers: a
+   * second that rendered older shapes and wrote its manifest last would
+   * point readers back at them. The lock is the transaction's first
+   * statement, so its snapshot is taken after any earlier publisher
+   * committed — the last to publish always has the newest shapes.
+   */
+  private async publishLocked(
+    tx: Prisma.TransactionClient,
+    storage: UploadingStorage,
+  ): Promise<ShapesPublishResult> {
+    const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`
+      SELECT pg_try_advisory_xact_lock(hashtext('opuspopuli:shapes-publish')) AS locked
+    `;
+    if (!locked) return { ...NONE, skipped: 'busy' };
+
+    const files = render(
+      await tx.shapeFrame.findMany({ include: FRAME_INCLUDE }),
+    );
+    if (!files) return { ...NONE, skipped: 'no-shapes' };
     const version = versionOf(files);
     const bytes = byteSizeOf(files);
 
-    const latest = await this.db.shapePublication.findFirst({
-      orderBy: { publishedAt: 'desc' },
-      select: { version: true },
-    });
-    if (latest?.version === version) {
-      return { ...none, skipped: 'up-to-date', version };
+    // What readers are actually sent, not what the database remembers: a
+    // bucket emptied or recreated behind the database republishes here.
+    if ((await this.liveVersion(storage)) === version) {
+      await record(tx, version, files.size, bytes);
+      return { ...NONE, skipped: 'up-to-date', version };
     }
 
-    await this.upload(version, files);
-    await this.record(version, files.size, bytes);
-    const pruned = await this.prune();
+    await this.upload(storage, version, files);
+    await record(tx, version, files.size, bytes);
+    const pruned = await this.prune(tx, storage);
     this.logger.log(
       `ShapesPublisher: published ${version} (${files.size} files, ${bytes} bytes); pruned ${pruned}.`,
     );
     return { version, files: files.size, bytes, pruned };
   }
 
-  /** Every file of the current build, or null before the first build. */
-  private async render(): Promise<RenderedFiles | null> {
-    const types = await this.regionTypes();
-    if (types.length === 0) return null;
-
-    const files: RenderedFiles = new Map();
-    for (const type of types) {
-      const shapes = await this.query.regionShapes([type]);
-      if (shapes) files.set(`region-${type}.json`, JSON.stringify(shapes));
+  /** The version the live manifest names, or null when it can't be read. */
+  private async liveVersion(storage: UploadingStorage): Promise<string | null> {
+    try {
+      const url = await storage.getSignedUrl(this.bucket, MANIFEST_KEY, false, {
+        expiresIn: 60,
+      });
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(MANIFEST_READ_TIMEOUT_MS),
+      });
+      if (!response.ok) return null;
+      const manifest = (await response.json()) as Partial<ShapesManifest>;
+      return typeof manifest.version === 'string' ? manifest.version : null;
+    } catch {
+      // Missing, unreachable or unreadable: publish, which rewrites it.
+      return null;
     }
-    for (const fips of await this.countyFipsCodes()) {
-      const shapes = await this.query.countyShapes(fips);
-      if (shapes) files.set(`county-${fips}.json`, JSON.stringify(shapes));
-    }
-    return files.size ? new Map([...files].sort(byName)) : null;
-  }
-
-  /** The types drawn in the region frame, in a stable order. */
-  private async regionTypes(): Promise<JurisdictionTypeGQL[]> {
-    const rows = await this.db.jurisdictionShape.findMany({
-      where: { frameKey: REGION_FRAME },
-      select: { jurisdiction: { select: { type: true } } },
-    });
-    const types = new Set(rows.map((r) => r.jurisdiction.type));
-    return [...types].sort() as JurisdictionTypeGQL[];
-  }
-
-  /** Each county with a frame of its own. */
-  private async countyFipsCodes(): Promise<string[]> {
-    const frames = await this.db.shapeFrame.findMany({
-      where: { jurisdictionId: { not: null } },
-      select: { jurisdiction: { select: { fipsCode: true } } },
-    });
-    return frames
-      .map((f) => f.jurisdiction?.fipsCode)
-      .filter((f): f is string => !!f && SAFE_FIPS.test(f))
-      .sort();
   }
 
   /** The version's files, then the manifest that points at them. */
-  private async upload(version: string, files: RenderedFiles): Promise<void> {
-    // A bucket that can't be made public would publish files nobody can
-    // read; fail loudly rather than record a version as published.
-    const ready =
-      (await this.storage?.ensureBucket?.(this.bucket, false)) ?? true;
+  private async upload(
+    storage: UploadingStorage,
+    version: string,
+    files: RenderedFiles,
+  ): Promise<void> {
+    // A bucket that isn't public would publish files nobody can read; fail
+    // loudly rather than record a version as published.
+    const ready = (await storage.ensureBucket?.(this.bucket, false)) ?? true;
     if (!ready) throw new Error(`storage bucket ${this.bucket} unavailable`);
 
+    // A failure partway leaves this version's files with no row; the next
+    // run either completes the same version (same names) or, if the shapes
+    // moved on, leaves them behind — a few hundred KB, never served.
     for (const [name, body] of files) {
-      await this.put(`${version}/${name}`, body, VERSION_MAX_AGE_SECONDS);
+      await this.put(
+        storage,
+        `${version}/${name}`,
+        body,
+        VERSION_MAX_AGE_SECONDS,
+      );
     }
     await this.put(
+      storage,
       MANIFEST_KEY,
       JSON.stringify(manifestFor(version, files)),
       MANIFEST_MAX_AGE_SECONDS,
     );
   }
 
-  private async put(key: string, body: string, maxAge: number): Promise<void> {
-    const bytes = Buffer.from(body, 'utf8');
-    await this.storage!.putStream!(
-      this.bucket,
-      key,
-      () => Readable.from([bytes]),
-      {
-        contentLength: bytes.byteLength,
-        contentType: 'application/json',
-        cacheMaxAgeSeconds: maxAge,
-      },
-    );
-  }
-
-  /**
-   * Recorded after the manifest, so a failed upload is retried next run. The
-   * region service and two workers all load at boot; when two publish the
-   * same version at once, the second's insert is the duplicate, not an error.
-   */
-  private async record(
-    version: string,
-    fileCount: number,
-    byteSize: number,
+  private async put(
+    storage: UploadingStorage,
+    key: string,
+    body: string,
+    maxAge: number,
   ): Promise<void> {
-    await this.db.shapePublication.upsert({
-      where: { version },
-      create: { version, fileCount, byteSize },
-      update: { publishedAt: new Date() },
+    const bytes = Buffer.from(body, 'utf8');
+    await storage.putStream(this.bucket, key, () => Readable.from([bytes]), {
+      contentLength: bytes.byteLength,
+      contentType: 'application/json',
+      cacheMaxAgeSeconds: maxAge,
     });
   }
 
@@ -210,26 +224,33 @@ export class ShapesPublisherService {
    * Remove every version but the newest {@link KEEP_VERSIONS}. A version
    * whose files won't delete keeps its row, so the next run tries again.
    */
-  private async prune(): Promise<number> {
-    const stale = await this.db.shapePublication.findMany({
+  private async prune(
+    tx: Prisma.TransactionClient,
+    storage: UploadingStorage,
+  ): Promise<number> {
+    const stale = await tx.shapePublication.findMany({
       orderBy: { publishedAt: 'desc' },
       skip: KEEP_VERSIONS,
       select: { version: true },
     });
     let pruned = 0;
     for (const { version } of stale) {
-      if (await this.removeVersion(version)) pruned += 1;
+      if (await this.removeVersion(tx, storage, version)) pruned += 1;
     }
     return pruned;
   }
 
-  private async removeVersion(version: string): Promise<boolean> {
+  private async removeVersion(
+    tx: Prisma.TransactionClient,
+    storage: UploadingStorage,
+    version: string,
+  ): Promise<boolean> {
     try {
-      const { files } = await this.storage!.listFiles(this.bucket, version);
+      const { files } = await storage.listFiles(this.bucket, version);
       for (const file of files) {
-        await this.storage!.deleteFile(this.bucket, file.key);
+        await storage.deleteFile(this.bucket, file.key);
       }
-      await this.db.shapePublication.delete({ where: { version } });
+      await tx.shapePublication.delete({ where: { version } });
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -239,6 +260,55 @@ export class ShapesPublisherService {
       return false;
     }
   }
+}
+
+/** A storage provider known to take server uploads. */
+type UploadingStorage = IStorageProvider &
+  Required<Pick<IStorageProvider, 'putStream'>>;
+
+/**
+ * Every file of the current build, from one snapshot of the frames, or null
+ * before the first build. One file per type in the region frame, one per
+ * county frame.
+ */
+function render(frames: FrameWithShapes[]): RenderedFiles | null {
+  const region = frames.find((f) => f.frameKey === REGION_FRAME);
+  if (!region) return null;
+
+  const files: RenderedFiles = new Map();
+  const types = [...new Set(region.shapes.map((s) => s.jurisdiction.type))];
+  for (const type of types) {
+    files.set(
+      `region-${type}.json`,
+      JSON.stringify(regionShapesOf(region, [type])),
+    );
+  }
+  for (const frame of frames) {
+    const fips = frame.jurisdiction?.fipsCode;
+    if (!fips || !SAFE_FIPS.test(fips)) continue;
+    const shapes = countyShapesOf(frame, fips);
+    if (shapes) files.set(`county-${fips}.json`, JSON.stringify(shapes));
+  }
+  return files.size ? new Map([...files].sort(byName)) : null;
+}
+
+/**
+ * Recorded after the manifest, so a failed upload is retried next run, and
+ * under the publish lock, so it never races another publisher. Also run
+ * when the live manifest already names the version but the row is gone
+ * (the corpus transfer empties this table), so pruning keeps its history.
+ */
+async function record(
+  tx: Prisma.TransactionClient,
+  version: string,
+  fileCount: number,
+  byteSize: number,
+): Promise<void> {
+  await tx.shapePublication.upsert({
+    where: { version },
+    create: { version, fileCount, byteSize },
+    update: {},
+  });
 }
 
 function byName([a]: [string, string], [b]: [string, string]): number {

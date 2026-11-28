@@ -120,7 +120,17 @@ export class SupabaseStorageProvider extends BaseStorageProvider {
    */
   async ensureBucket(bucket: string, isPrivate = true): Promise<boolean> {
     const existing = await this.supabase.storage.getBucket(bucket);
-    if (existing.data) return true;
+    if (existing.data) {
+      // Existing but with the other visibility is not "usable": a public
+      // bucket made private would publish files nobody can read, and a
+      // private one made public would expose what it holds. Neither is
+      // changed silently here.
+      if (existing.data.public === !isPrivate) return true;
+      this.logger.warn(
+        `Storage bucket ${bucket} exists but is ${existing.data.public ? "public" : "private"}; expected ${isPrivate ? "private" : "public"}.`,
+      );
+      return false;
+    }
 
     const { error } = await this.supabase.storage.createBucket(bucket, {
       public: !isPrivate,

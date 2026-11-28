@@ -25,11 +25,14 @@ export interface ShapesReadOptions {
  * a cached success, so nothing on this path can pin a failure.
  */
 function edgeJson(options: ShapesReadOptions): JsonFetcher {
+  // One deadline for the whole read, manifest and file together: each its
+  // own timeout would let a slow origin hold the first byte twice as long.
+  const signal = AbortSignal.timeout(options.timeoutMs ?? SHAPES_TIMEOUT_MS);
   return async (url, maxAgeSeconds) => {
     try {
       const response = await (options.fetchImpl ?? fetch)(url, {
         cf: { cacheTtl: maxAgeSeconds, cacheEverything: true },
-        signal: AbortSignal.timeout(options.timeoutMs ?? SHAPES_TIMEOUT_MS),
+        signal,
       } as RequestInit);
       return response.ok ? await response.json() : null;
     } catch {

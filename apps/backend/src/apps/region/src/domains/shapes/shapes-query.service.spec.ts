@@ -30,6 +30,8 @@ const frame = (
   > = {},
 ) => ({
   frameKey: 'k',
+  // The county a county frame is keyed to; region-frame tests ignore it.
+  jurisdictionId: 'a',
   viewBox: [0, 0, 1000, 800],
   gapShare: null,
   overlapShare: null,
@@ -62,17 +64,15 @@ describe('ShapesQueryService (#1475)', () => {
     });
 
     it('filters the frame to the requested types and maps each shape', async () => {
-      const { service, db } = serviceWith({
-        frame: frame([shape('a', 'COUNTY', '99001', 'A County')]),
+      const { service } = serviceWith({
+        frame: frame([
+          shape('a', 'COUNTY', '99001', 'A County'),
+          shape('s1', 'STATE_SENATE_DISTRICT', '06-1'),
+        ]),
       });
 
       const result = await service.regionShapes([JurisdictionTypeGQL.COUNTY]);
 
-      expect(
-        db.shapeFrame.findUnique.mock.calls[0][0].include.shapes.where,
-      ).toEqual({
-        jurisdiction: { type: { in: ['COUNTY'] } },
-      });
       expect(result).toEqual({
         viewBox: [0, 0, 1000, 800],
         shapes: [

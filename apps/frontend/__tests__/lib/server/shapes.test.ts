@@ -61,7 +61,9 @@ describe("fetchCountyShapes (#1498)", () => {
     // The edge keeps the manifest a minute and a version a year.
     expect(calls[0][1].cf.cacheTtl).toBe(60);
     expect(calls[1][1].cf.cacheTtl).toBe(31_536_000);
+    // One deadline for the read as a whole, not one per fetch.
     expect(calls[1][1].signal).toBeInstanceOf(AbortSignal);
+    expect(calls[1][1].signal).toBe(calls[0][1].signal);
   });
 
   it.each([undefined, "", "6075", "060750", "06075x", "../x"])(

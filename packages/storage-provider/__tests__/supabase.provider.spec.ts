@@ -12,6 +12,8 @@ const mockStorage = {
   createSignedUploadUrl: jest.fn(),
   remove: jest.fn(),
   upload: jest.fn(),
+  getBucket: jest.fn(),
+  createBucket: jest.fn(),
 };
 
 jest.mock("@supabase/supabase-js", () => ({
@@ -435,5 +437,40 @@ describe("SupabaseStorageProvider", () => {
         provider.getMetadata("test-bucket", "user1/file.txt"),
       ).rejects.toThrow(StorageError);
     });
+  });
+  describe("ensureBucket", () => {
+    it("creates a missing bucket with the visibility asked for", async () => {
+      mockStorage.getBucket.mockResolvedValue({ data: null, error: null });
+      mockStorage.createBucket.mockResolvedValue({ error: null });
+
+      expect(await provider.ensureBucket("shapes", false)).toBe(true);
+      expect(mockStorage.createBucket).toHaveBeenCalledWith("shapes", {
+        public: true,
+      });
+    });
+
+    it("accepts an existing bucket that matches", async () => {
+      mockStorage.getBucket.mockResolvedValue({
+        data: { public: false },
+        error: null,
+      });
+      expect(await provider.ensureBucket("bulk-archives")).toBe(true);
+      expect(mockStorage.createBucket).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["private, asked public", false, false],
+      ["public, asked private", true, true],
+    ])(
+      "refuses an existing bucket that is %s, without changing it",
+      async (_label, isPublic, isPrivate) => {
+        mockStorage.getBucket.mockResolvedValue({
+          data: { public: isPublic },
+          error: null,
+        });
+        expect(await provider.ensureBucket("b", isPrivate)).toBe(false);
+        expect(mockStorage.createBucket).not.toHaveBeenCalled();
+      },
+    );
   });
 });

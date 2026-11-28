@@ -1,11 +1,11 @@
 /**
- * ShapesPublisherService's orchestration, with the database, the shape
- * queries and storage mocked. The real round trip through Supabase Storage
- * is in __tests__/integration/region/shapes-publisher.integration.spec.ts.
+ * ShapesPublisherService's orchestration, with the database, storage and
+ * the live manifest read mocked. The real round trip through Postgres and
+ * Supabase Storage is in
+ * __tests__/integration/region/shapes-publisher.integration.spec.ts.
  */
 import type { IStorageProvider } from '@opuspopuli/common';
 import type { DbService } from '@opuspopuli/relationaldb-provider';
-import type { ShapesQueryService } from './shapes-query.service';
 import {
   MANIFEST_KEY,
   SHAPES_BUCKET,
@@ -16,47 +16,80 @@ import {
 
 type StorageMock = Record<string, jest.Mock | undefined>;
 
-const REGION = { viewBox: [0, 0, 1000, 1100], shapes: [{ id: 'ca' }] };
-const county = (fips: string) => ({ fips, viewBox: [0, 0, 10, 10] });
+const source = {
+  sourceName: 'src',
+  sourceUrl: 'https://example.gov/x',
+  retrievedAt: new Date('2026-11-28T00:00:00Z'),
+};
+const row = (id: string, type: string, fipsCode: string | null) => ({
+  frameKey: 'k',
+  jurisdictionId: id,
+  path: 'M0 0H1V1Z',
+  insetPath: null,
+  ...source,
+  jurisdiction: { id, name: id, type, fipsCode },
+});
+const frameBase = {
+  insetViewBox: [] as number[],
+  projectionSrid: 3857,
+  gapShare: null,
+  overlapShare: null,
+  bestEffort: null,
+};
+const regionFrame = {
+  ...frameBase,
+  frameKey: 'region',
+  jurisdictionId: null,
+  jurisdiction: null,
+  viewBox: [0, 0, 1000, 1100],
+  shapes: [
+    row('ca-a', 'COUNTY', '06075'),
+    row('ca-b', 'COUNTY', '06097'),
+    row('sd-1', 'STATE_SENATE_DISTRICT', '06-1'),
+  ],
+};
+const countyFrame = (id: string, fipsCode: string | null) => ({
+  ...frameBase,
+  frameKey: `county:${id}`,
+  jurisdictionId: id,
+  jurisdiction: { fipsCode },
+  viewBox: [0, 0, 100, 100],
+  shapes: [row(id, 'COUNTY', fipsCode)],
+});
 
 function setup(
   opts: {
-    types?: string[];
-    fips?: (string | null)[];
-    latest?: string | null;
+    frames?: unknown[];
+    locked?: boolean;
+    /** The version the live manifest names; null when it can't be read. */
+    live?: string | null;
     stale?: string[];
-    storage?: Record<string, jest.Mock | undefined> | null;
+    storage?: StorageMock | null;
   } = {},
 ) {
-  const db = {
-    jurisdictionShape: {
-      findMany: jest.fn().mockResolvedValue(
-        (opts.types ?? ['COUNTY']).map((type) => ({
-          jurisdiction: { type },
-        })),
-      ),
-    },
+  const tx = {
+    $queryRaw: jest.fn().mockResolvedValue([{ locked: opts.locked ?? true }]),
     shapeFrame: {
-      findMany: jest.fn().mockResolvedValue(
-        (opts.fips ?? ['06075', '06097']).map((fipsCode) => ({
-          jurisdiction: { fipsCode },
-        })),
-      ),
+      findMany: jest
+        .fn()
+        .mockResolvedValue(
+          opts.frames ?? [
+            regionFrame,
+            countyFrame('ca-a', '06075'),
+            countyFrame('ca-b', '06097'),
+          ],
+        ),
     },
     shapePublication: {
-      findFirst: jest
-        .fn()
-        .mockResolvedValue(opts.latest ? { version: opts.latest } : null),
+      upsert: jest.fn().mockResolvedValue({}),
       findMany: jest
         .fn()
         .mockResolvedValue((opts.stale ?? []).map((version) => ({ version }))),
-      upsert: jest.fn().mockResolvedValue({}),
       delete: jest.fn().mockResolvedValue({}),
     },
   };
-  const query = {
-    regionShapes: jest.fn().mockResolvedValue(REGION),
-    countyShapes: jest.fn((fips: string) => Promise.resolve(county(fips))),
+  const db = {
+    $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const storage: StorageMock | null =
     opts.storage === null
@@ -64,6 +97,7 @@ function setup(
       : {
           putStream: jest.fn().mockResolvedValue(undefined),
           ensureBucket: jest.fn().mockResolvedValue(true),
+          getSignedUrl: jest.fn().mockResolvedValue('https://signed/manifest'),
           listFiles: jest.fn((_b: string, prefix: string) =>
             Promise.resolve({
               files: [{ key: `${prefix}/region-COUNTY.json` }],
@@ -72,12 +106,18 @@ function setup(
           deleteFile: jest.fn().mockResolvedValue(true),
           ...opts.storage,
         };
+  global.fetch = jest.fn(() =>
+    Promise.resolve({
+      ok: opts.live != null,
+      json: () => Promise.resolve({ version: opts.live }),
+    } as Response),
+  ) as unknown as typeof fetch;
+
   const publisher = new ShapesPublisherService(
     db as unknown as DbService,
-    query as unknown as ShapesQueryService,
     storage as unknown as IStorageProvider | null,
   );
-  return { db, query, storage, publisher };
+  return { db, tx, storage, publisher };
 }
 
 /** Keys written, in order. */
@@ -90,6 +130,7 @@ describe('ShapesPublisherService (#1498)', () => {
     expect(await none.publisher.publish()).toMatchObject({
       skipped: 'no-storage',
     });
+    expect(none.db.$transaction).not.toHaveBeenCalled();
 
     const readOnly = setup({ storage: { putStream: undefined } });
     expect(await readOnly.publisher.publish()).toMatchObject({
@@ -97,14 +138,36 @@ describe('ShapesPublisherService (#1498)', () => {
     });
   });
 
+  it('reads every frame in one repeatable-read snapshot, under a lock', async () => {
+    const { publisher, db, tx } = setup();
+    await publisher.publish();
+
+    expect(db.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ isolationLevel: 'RepeatableRead' }),
+    );
+    // The lock is the first statement, so the snapshot follows it.
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.shapeFrame.findMany.mock.invocationCallOrder[0],
+    );
+    expect(tx.shapeFrame.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('steps aside while another service publishes', async () => {
+    const { publisher, tx, storage } = setup({ locked: false });
+    expect(await publisher.publish()).toMatchObject({ skipped: 'busy' });
+    expect(tx.shapeFrame.findMany).not.toHaveBeenCalled();
+    expect(storage?.putStream).not.toHaveBeenCalled();
+  });
+
   it('does nothing before the first build', async () => {
-    const { publisher, storage } = setup({ types: [] });
+    const { publisher, storage } = setup({ frames: [] });
     expect(await publisher.publish()).toMatchObject({ skipped: 'no-shapes' });
     expect(storage?.putStream).not.toHaveBeenCalled();
   });
 
-  it('writes every file under its version, then the manifest last', async () => {
-    const { publisher, storage, db } = setup();
+  it('writes one file per region type and county, then the manifest last', async () => {
+    const { publisher, storage, tx } = setup();
 
     const result = await publisher.publish();
 
@@ -114,110 +177,136 @@ describe('ShapesPublisherService (#1498)', () => {
       `${v}/county-06075.json`,
       `${v}/county-06097.json`,
       `${v}/region-COUNTY.json`,
+      `${v}/region-STATE_SENATE_DISTRICT.json`,
       MANIFEST_KEY,
     ]);
     expect(storage?.ensureBucket).toHaveBeenCalledWith(SHAPES_BUCKET, false);
-    expect(db.shapePublication.upsert).toHaveBeenCalledWith(
+    expect(tx.shapePublication.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        create: expect.objectContaining({ version: v, fileCount: 3 }),
+        create: expect.objectContaining({ version: v, fileCount: 4 }),
       }),
     );
-    expect(result).toMatchObject({ files: 3, pruned: 0 });
+    expect(result).toMatchObject({ files: 4, pruned: 0 });
+  });
+
+  it('puts only its own layer in each region file', async () => {
+    const { publisher, storage } = setup();
+    await publisher.publish();
+
+    const call = storage!.putStream!.mock.calls.find((c) =>
+      String(c[1]).endsWith('region-COUNTY.json'),
+    )!;
+    const chunks: Buffer[] = [];
+    for await (const chunk of call[2]()) chunks.push(Buffer.from(chunk));
+    const body = Buffer.concat(chunks);
+    expect(body.byteLength).toBe(call[3].contentLength);
+    const parsed = JSON.parse(body.toString('utf8'));
+    expect(parsed.shapes.map((s: { type: string }) => s.type)).toEqual([
+      'COUNTY',
+      'COUNTY',
+    ]);
   });
 
   it('lets the edge keep a version for a year and the manifest for a minute', async () => {
     const { publisher, storage } = setup();
     await publisher.publish();
 
-    const options = storage!.putStream!.mock.calls.map(
-      (c) => [c[1], c[3].cacheMaxAgeSeconds, c[3].contentType] as const,
-    );
-    for (const [key, maxAge, type] of options) {
-      expect(type).toBe('application/json');
-      expect(maxAge).toBe(key === MANIFEST_KEY ? 60 : 31_536_000);
+    for (const c of storage!.putStream!.mock.calls) {
+      expect(c[3].contentType).toBe('application/json');
+      expect(c[3].cacheMaxAgeSeconds).toBe(
+        c[1] === MANIFEST_KEY ? 60 : 31_536_000,
+      );
     }
   });
 
-  it('streams the exact bytes it declares', async () => {
-    const { publisher, storage } = setup();
-    await publisher.publish();
-
-    const [, , open, opts] = storage!.putStream!.mock.calls[2];
-    const chunks: Buffer[] = [];
-    for await (const chunk of open()) chunks.push(Buffer.from(chunk));
-    const body = Buffer.concat(chunks);
-    expect(body.byteLength).toBe(opts.contentLength);
-    expect(JSON.parse(body.toString('utf8'))).toEqual(REGION);
-  });
-
-  it('skips a version already published', async () => {
+  it('skips a version the live manifest already names, but keeps its record', async () => {
     const first = setup();
     const { version } = await first.publisher.publish();
 
-    const again = setup({ latest: version });
+    const again = setup({ live: version });
     expect(await again.publisher.publish()).toMatchObject({
       skipped: 'up-to-date',
       version,
     });
     expect(again.storage?.putStream).not.toHaveBeenCalled();
-    expect(again.db.shapePublication.upsert).not.toHaveBeenCalled();
+    expect(again.tx.shapePublication.upsert).toHaveBeenCalled();
   });
 
-  it('records nothing when the bucket cannot be made, so the next run retries', async () => {
-    const { publisher, db } = setup({
+  it('republishes when the live manifest is missing, even if the version was recorded', async () => {
+    // The bucket was emptied behind the database: the record alone must not
+    // keep the map pointing at files that are gone.
+    const { publisher, storage } = setup({ live: null });
+    await publisher.publish();
+    expect(keys(storage)).toContain(MANIFEST_KEY);
+  });
+
+  it('republishes when the live manifest names another version', async () => {
+    const { publisher, storage } = setup({ live: 'aaaaaaaaaaaaaaaa' });
+    await publisher.publish();
+    expect(keys(storage)).toContain(MANIFEST_KEY);
+  });
+
+  it('records nothing when the bucket is not usable, so the next run retries', async () => {
+    const { publisher, tx } = setup({
       storage: { ensureBucket: jest.fn().mockResolvedValue(false) },
     });
 
     await expect(publisher.publish()).rejects.toThrow(/unavailable/);
-    expect(db.shapePublication.upsert).not.toHaveBeenCalled();
+    expect(tx.shapePublication.upsert).not.toHaveBeenCalled();
   });
 
   it('records nothing when an upload fails', async () => {
-    const { publisher, db } = setup({
+    const { publisher, tx } = setup({
       storage: { putStream: jest.fn().mockRejectedValue(new Error('full')) },
     });
 
     await expect(publisher.publish()).rejects.toThrow('full');
-    expect(db.shapePublication.upsert).not.toHaveBeenCalled();
+    expect(tx.shapePublication.upsert).not.toHaveBeenCalled();
   });
 
   it('prunes all but the newest two versions', async () => {
-    const { publisher, storage, db } = setup({ stale: ['aaaa', 'bbbb'] });
+    const { publisher, storage, tx } = setup({ stale: ['aaaa', 'bbbb'] });
 
     const result = await publisher.publish();
 
-    expect(db.shapePublication.findMany).toHaveBeenCalledWith(
+    expect(tx.shapePublication.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ skip: 2 }),
     );
     expect(storage?.deleteFile).toHaveBeenCalledWith(
       SHAPES_BUCKET,
       'aaaa/region-COUNTY.json',
     );
-    expect(db.shapePublication.delete).toHaveBeenCalledWith({
+    expect(tx.shapePublication.delete).toHaveBeenCalledWith({
       where: { version: 'bbbb' },
     });
     expect(result.pruned).toBe(2);
   });
 
   it('keeps the record of a version it could not delete', async () => {
-    const { publisher, db } = setup({
+    const { publisher, tx } = setup({
       stale: ['aaaa'],
       storage: { deleteFile: jest.fn().mockRejectedValue(new Error('locked')) },
     });
 
-    const result = await publisher.publish();
-
-    expect(result.pruned).toBe(0);
-    expect(db.shapePublication.delete).not.toHaveBeenCalled();
+    expect((await publisher.publish()).pruned).toBe(0);
+    expect(tx.shapePublication.delete).not.toHaveBeenCalled();
   });
 
   it('never puts a FIPS that is not a plain code into a storage key', async () => {
-    const { publisher, query } = setup({ fips: ['06075', '../x', null] });
+    const { publisher, storage } = setup({
+      frames: [
+        regionFrame,
+        countyFrame('ca-a', '06075'),
+        countyFrame('evil', '../x'),
+        countyFrame('none', null),
+      ],
+    });
 
     await publisher.publish();
 
-    expect(query.countyShapes).toHaveBeenCalledTimes(1);
-    expect(query.countyShapes).toHaveBeenCalledWith('06075');
+    const counties = keys(storage).filter((k) => k.includes('county-'));
+    expect(counties).toHaveLength(1);
+    expect(counties[0]).toMatch(/county-06075\.json$/);
   });
 });
 
