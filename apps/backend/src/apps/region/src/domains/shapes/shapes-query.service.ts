@@ -70,6 +70,10 @@ export class ShapesQueryService {
     return {
       fips,
       viewBox: frame.viewBox,
+      inset:
+        frame.insetViewBox.length === 4
+          ? { viewBox: frame.insetViewBox }
+          : null,
       outline: toShape(outline),
       districts,
       fit:
@@ -93,6 +97,7 @@ function toShape(row: ShapeRow): MapShapeModel {
     name: row.jurisdiction.name,
     type: row.jurisdiction.type as JurisdictionTypeGQL,
     path: row.path,
+    insetPath: row.insetPath,
     source: {
       name: row.sourceName,
       url: row.sourceUrl,

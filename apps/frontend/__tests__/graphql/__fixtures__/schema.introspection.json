@@ -4414,6 +4414,17 @@
             "args": [],
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "inset",
+            "type": {
+              "kind": "OBJECT",
+              "name": "ShapeInsetModel",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "outline",
             "type": {
               "kind": "NON_NULL",
@@ -8989,6 +9000,17 @@
             "deprecationReason": null,
             "isDeprecated": false,
             "name": "fipsCode",
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "insetPath",
             "type": {
               "kind": "SCALAR",
               "name": "String",
@@ -22237,6 +22259,39 @@
         "interfaces": [],
         "kind": "OBJECT",
         "name": "ShapeFitModel",
+        "possibleTypes": null
+      },
+      {
+        "enumValues": null,
+        "fields": [
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "viewBox",
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "LIST",
+                "name": null,
+                "ofType": {
+                  "kind": "NON_NULL",
+                  "name": null,
+                  "ofType": {
+                    "kind": "SCALAR",
+                    "name": "Int",
+                    "ofType": null
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "inputFields": null,
+        "interfaces": [],
+        "kind": "OBJECT",
+        "name": "ShapeInsetModel",
         "possibleTypes": null
       },
       {

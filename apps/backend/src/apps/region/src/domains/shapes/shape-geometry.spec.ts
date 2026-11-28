@@ -6,6 +6,9 @@ import {
   minAreaFor,
   ringToPath,
   simplifyTogether,
+  splitOutlying,
+  partitionByInset,
+  type Bbox,
 } from './shape-geometry';
 
 const identity = ([x, y]: Position): [number, number] => [x, y];
@@ -233,5 +236,65 @@ describe('simplifyTogether', () => {
     );
     expect(out.a).toHaveLength(2);
     expect(out.b).toHaveLength(0);
+  });
+});
+
+describe('splitOutlying and partitionByInset (#1498)', () => {
+  const square = (x: number, y: number, size: number): Position[][] => [
+    [
+      [x, y],
+      [x + size, y],
+      [x + size, y + size],
+      [x, y + size],
+      [x, y],
+    ],
+  ];
+  // A 1000×1000 main body, a nearby island and a far one.
+  const county = {
+    type: 'MultiPolygon' as const,
+    coordinates: [
+      square(0, 0, 1000),
+      square(1100, 0, 100),
+      square(5000, 0, 50),
+    ],
+  };
+
+  it('keeps a one-part outline whole', () => {
+    expect(
+      splitOutlying({ type: 'Polygon', coordinates: square(0, 0, 10) }),
+    ).toEqual({
+      main: [0, 0, 10, 10],
+      outlying: null,
+    });
+  });
+
+  it('keeps a nearby island in the main frame and insets a far one', () => {
+    // Gap to the far island: 4000 against a limit of 0.6 × √1,000,000 = 600.
+    expect(splitOutlying(county)).toEqual({
+      main: [0, 0, 1200, 1000],
+      outlying: [5000, 0, 5050, 50],
+    });
+  });
+
+  it('insets nothing when every part is close', () => {
+    expect(
+      splitOutlying({
+        type: 'MultiPolygon',
+        coordinates: [square(0, 0, 1000), square(1500, 0, 100)],
+      }).outlying,
+    ).toBeNull();
+  });
+
+  it('divides a geometry between the main frame and the inset', () => {
+    const split = splitOutlying(county) as { main: Bbox; outlying: Bbox };
+    const { main, inset } = partitionByInset(county, split);
+    expect((main as { coordinates: unknown[] }).coordinates).toHaveLength(2);
+    expect((inset as { coordinates: unknown[] }).coordinates).toHaveLength(1);
+    expect(
+      partitionByInset(
+        { type: 'Polygon', coordinates: square(10, 10, 5) },
+        split,
+      ).inset,
+    ).toBeNull();
   });
 });

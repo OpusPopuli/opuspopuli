@@ -970,6 +970,11 @@ type MapShapeModel {
 
   """SVG path data in the frame's viewBox units: `<path d>`."""
   path: String!
+
+  """
+  This jurisdiction's outlying parts (an offshore island), as SVG path data in the county's inset view box. Null when it has none.
+  """
+  insetPath: String
   source: ShapeSourceModel!
 }
 
@@ -996,6 +1001,14 @@ type RegionShapesModel {
   shapes: [MapShapeModel!]!
 }
 
+"""
+A small box for a county's parts far from its main body, so the county itself fills its frame.
+"""
+type ShapeInsetModel {
+  """[minX, minY, width, height] for the inset paths."""
+  viewBox: [Int!]!
+}
+
 """One county's own drawing: its outline and its districts."""
 type CountyShapesModel {
   fips: String!
@@ -1008,6 +1021,11 @@ type CountyShapesModel {
   Districts inside the county, clipped to its outline. Empty when none are loaded.
   """
   districts: [MapShapeModel!]!
+
+  """
+  Present when the county has parts far from its main body; draw each shape's insetPath in it.
+  """
+  inset: ShapeInsetModel
 
   """Null when the county has no districts to fit."""
   fit: ShapeFitModel

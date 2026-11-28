@@ -174,3 +174,97 @@ export function simplifyTogether<K extends string>(
   });
   return out;
 }
+
+/**
+ * A part farther from the county's main body than this share of the main
+ * body's size (√area) is drawn in an inset, not framed with it (#1498, plan
+ * Q15). Measured on California's multi-part counties: the Farallones (3.98),
+ * San Nicolas (1.42), Santa Barbara Island (1.31) and San Clemente (0.78)
+ * clear it; Catalina (0.31) and the northern Channel Islands (≤ 0.54) stay.
+ */
+export const OUTLYING_DISTANCE = 0.6;
+
+function outerRingArea(polygon: Position[][]): number {
+  const ring = polygon[0] ?? [];
+  let twice = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    twice += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  }
+  return Math.abs(twice) / 2;
+}
+
+const polygonBbox = (polygon: Position[][]): Bbox =>
+  bboxOf([{ type: 'Polygon', coordinates: polygon }]);
+
+/** The gap between two boxes; 0 when they touch or overlap. */
+function bboxGap(a: Bbox, b: Bbox): number {
+  const dx = Math.max(0, Math.max(a[0], b[0]) - Math.min(a[2], b[2]));
+  const dy = Math.max(0, Math.max(a[1], b[1]) - Math.min(a[3], b[3]));
+  return Math.hypot(dx, dy);
+}
+
+function unionBbox(boxes: Bbox[]): Bbox {
+  return [
+    Math.min(...boxes.map((b) => b[0])),
+    Math.min(...boxes.map((b) => b[1])),
+    Math.max(...boxes.map((b) => b[2])),
+    Math.max(...boxes.map((b) => b[3])),
+  ];
+}
+
+export interface OutlyingSplit {
+  /** What the main frame should cover. */
+  main: Bbox;
+  /** What the inset should cover, or null when nothing is far enough out. */
+  outlying: Bbox | null;
+}
+
+/**
+ * Which part of an outline is its main body, and whether any part lies far
+ * enough from it to go in an inset. The gap between bounding boxes never
+ * exceeds the true distance, so this errs towards keeping a part in the
+ * main frame.
+ */
+export function splitOutlying(
+  outline: Geometry,
+  threshold = OUTLYING_DISTANCE,
+): OutlyingSplit {
+  const parts = polygonsOf(outline);
+  if (parts.length < 2) return { main: bboxOf([outline]), outlying: null };
+  const areas = parts.map(outerRingArea);
+  const mainIndex = areas.indexOf(Math.max(...areas));
+  const mainBox = polygonBbox(parts[mainIndex]);
+  const limit = threshold * Math.sqrt(areas[mainIndex]);
+  const boxes = parts.map(polygonBbox);
+  const far = boxes.filter(
+    (box, i) => i !== mainIndex && bboxGap(box, mainBox) > limit,
+  );
+  if (far.length === 0) return { main: bboxOf([outline]), outlying: null };
+  const near = boxes.filter((box) => !far.includes(box));
+  return { main: unionBbox(near), outlying: unionBbox(far) };
+}
+
+const insideBbox = ([x, y]: Position, box: Bbox): boolean =>
+  x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3];
+
+/**
+ * A geometry's polygons, divided between the main frame and the inset by
+ * where each one's centre falls. Either side is null when it gets none.
+ */
+export function partitionByInset(
+  geometry: Geometry,
+  split: { main: Bbox; outlying: Bbox },
+): { main: Geometry | null; inset: Geometry | null } {
+  const main: Position[][][] = [];
+  const inset: Position[][][] = [];
+  for (const polygon of polygonsOf(geometry)) {
+    const box = polygonBbox(polygon);
+    const centre: Position = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    const toInset =
+      insideBbox(centre, split.outlying) && !insideBbox(centre, split.main);
+    (toInset ? inset : main).push(polygon);
+  }
+  const multi = (polygons: Position[][][]): Geometry | null =>
+    polygons.length ? { type: 'MultiPolygon', coordinates: polygons } : null;
+  return { main: multi(main), inset: multi(inset) };
+}

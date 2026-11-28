@@ -12,11 +12,19 @@ import {
   fitBbox,
   geometryToPath,
   minAreaFor,
+  partitionByInset,
   simplifyTogether,
+  splitOutlying,
   type Fit,
 } from './shape-geometry';
 import { shapeQuality } from './shape-quality';
 import { ambiguousDisplayLayers } from './display-layers';
+
+/**
+ * Bump when the way shapes are drawn changes, so every node rebuilds even
+ * though its inputs didn't move. 2: insets for outlying parts (#1498).
+ */
+const SHAPES_BUILD_VERSION = 2;
 
 /** The frame every region-wide layer is drawn in. */
 export const REGION_FRAME = 'region';
@@ -83,12 +91,15 @@ interface FrameRow {
   gapShare: number | null;
   overlapShare: number | null;
   bestEffort: boolean | null;
+  /** Empty when the frame has no inset. */
+  insetViewBox: number[];
 }
 
 interface ShapeRow {
   frameKey: string;
   jurisdictionId: string;
   path: string;
+  insetPath: string | null;
   sourceName: string;
   sourceUrl: string;
   retrievedAt: Date;
@@ -430,6 +441,11 @@ export class ShapesBuilderService {
     }
   }
 
+  /**
+   * One county's frame. Parts far from the main body (an offshore island)
+   * go in an inset with its own view box, so the county fills its frame
+   * (#1498). Each side is simplified once, at its own scale.
+   */
   private addCountyFrame(
     county: ProjectedRow,
     districts: DistrictRow[],
@@ -444,14 +460,34 @@ export class ShapesBuilderService {
       (d) => d.county_id === county.id && districtSource(d, refs.districts),
     );
     const key = countyFrameKey(county.id);
-    const fit = fitBbox(bboxOf([geometryOf(county)]));
-    const simplified = simplifyTogether(
-      {
-        outline: collection([toFeature(county)]),
-        districts: collection(own.map(toFeature)),
-      },
-      minAreaFor(fit.unit),
+    const pieces: Array<{ id: string; geometry: Geometry }> = [
+      { id: county.id, geometry: geometryOf(county) },
+      ...own.map((d) => ({ id: d.id, geometry: geometryOf(d) })),
+    ];
+    const split = splitOutlying(pieces[0].geometry);
+    const fit = fitBbox(split.main);
+    const outlying = split.outlying;
+    const insetFit = outlying ? fitBbox(outlying) : null;
+    const sides = outlying
+      ? pieces.map((p) => ({
+          id: p.id,
+          ...partitionByInset(p.geometry, { main: split.main, outlying }),
+        }))
+      : pieces.map((p) => ({ id: p.id, main: p.geometry, inset: null }));
+
+    const mainPaths = drawPieces(
+      sides.map((p) => ({ id: p.id, geometry: p.main })),
+      county.id,
+      fit,
     );
+    const insetPaths = insetFit
+      ? drawPieces(
+          sides.map((p) => ({ id: p.id, geometry: p.inset })),
+          county.id,
+          insetFit,
+        )
+      : new Map<string, string>();
+
     const first = own[0];
     frames.push(
       frameRow(
@@ -460,16 +496,28 @@ export class ShapesBuilderService {
         fit,
         srid,
         first ? { gap: first.gap, overlap: first.overlap } : null,
+        null,
+        insetFit,
       ),
     );
-    shapes.push(
-      ...toShapeRows(key, simplified.outline, fit, outlineSource, retrievedAt),
-    );
-    for (const feature of simplified.districts) {
-      const row = own.find((d) => d.id === feature.id);
-      const source = row && districtSource(row, refs.districts);
-      if (source)
-        shapes.push(...toShapeRows(key, [feature], fit, source, retrievedAt));
+    for (const { id } of pieces) {
+      const row = own.find((d) => d.id === id);
+      const source =
+        id === county.id
+          ? outlineSource
+          : row && districtSource(row, refs.districts);
+      const path = mainPaths.get(id) ?? '';
+      const insetPath = insetPaths.get(id) ?? null;
+      if (!source || (!path && !insetPath)) continue;
+      shapes.push({
+        frameKey: key,
+        jurisdictionId: id,
+        path,
+        insetPath,
+        sourceName: source.name,
+        sourceUrl: source.url,
+        retrievedAt,
+      });
     }
   }
 
@@ -597,6 +645,7 @@ function fingerprintOf(
         layers: refs.layers.map(key).sort(),
         districts: refs.districts.map(key).sort(),
         complete: [...complete].sort(),
+        version: SHAPES_BUILD_VERSION,
       }),
     )
     .digest('hex');
@@ -659,6 +708,7 @@ function frameRow(
   srid: number,
   fitMeasured: { gap: number; overlap: number } | null,
   fingerprint: string | null = null,
+  insetFit: Fit | null = null,
 ): FrameRow {
   const quality = fitMeasured
     ? shapeQuality(fitMeasured.gap, fitMeasured.overlap)
@@ -672,7 +722,49 @@ function frameRow(
     gapShare: quality?.gapShare ?? null,
     overlapShare: quality?.overlapShare ?? null,
     bestEffort: quality?.bestEffort ?? null,
+    insetViewBox: insetFit ? [...insetFit.viewBox] : [],
   };
+}
+
+/** A shape to draw: one jurisdiction's geometry, or none on this side. */
+interface Piece {
+  id: string;
+  geometry: Geometry | null;
+}
+
+/**
+ * Simplify a county's outline and districts together at one scale, so they
+ * share their borders, and return each one's path by id.
+ */
+function drawPieces(
+  pieces: Piece[],
+  outlineId: string,
+  fit: Fit,
+): Map<string, string> {
+  const feature = (p: Piece): Feature => ({
+    type: 'Feature',
+    id: p.id,
+    properties: {},
+    geometry: p.geometry as Geometry,
+  });
+  const present = pieces.filter((p) => p.geometry);
+  const simplified = simplifyTogether(
+    {
+      outline: collection(
+        present.filter((p) => p.id === outlineId).map(feature),
+      ),
+      districts: collection(
+        present.filter((p) => p.id !== outlineId).map(feature),
+      ),
+    },
+    minAreaFor(fit.unit),
+  );
+  const paths = new Map<string, string>();
+  for (const f of [...simplified.outline, ...simplified.districts]) {
+    const d = geometryToPath(f.geometry, fit.project);
+    if (d) paths.set(String(f.id), d);
+  }
+  return paths;
 }
 
 function toShapeRows(
@@ -687,6 +779,7 @@ function toShapeRows(
       frameKey,
       jurisdictionId: String(f.id),
       path: geometryToPath(f.geometry, fit.project),
+      insetPath: null,
       sourceName: source.name,
       sourceUrl: source.url,
       retrievedAt,

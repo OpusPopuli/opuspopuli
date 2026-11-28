@@ -41,6 +41,13 @@ export class MapShapeModel {
   })
   path!: string;
 
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "This jurisdiction's outlying parts (an offshore island), as SVG path data in the county's inset view box. Null when it has none.",
+  })
+  insetPath?: string | null;
+
   @Field(() => ShapeSourceModel)
   source!: ShapeSourceModel;
 }
@@ -74,6 +81,17 @@ export class RegionShapesModel {
 }
 
 @ObjectType({
+  description:
+    "A small box for a county's parts far from its main body, so the county itself fills its frame.",
+})
+export class ShapeInsetModel {
+  @Field(() => [Int], {
+    description: '[minX, minY, width, height] for the inset paths.',
+  })
+  viewBox!: number[];
+}
+
+@ObjectType({
   description: "One county's own drawing: its outline and its districts.",
 })
 export class CountyShapesModel {
@@ -91,6 +109,13 @@ export class CountyShapesModel {
       'Districts inside the county, clipped to its outline. Empty when none are loaded.',
   })
   districts!: MapShapeModel[];
+
+  @Field(() => ShapeInsetModel, {
+    nullable: true,
+    description:
+      "Present when the county has parts far from its main body; draw each shape's insetPath in it.",
+  })
+  inset?: ShapeInsetModel | null;
 
   @Field(() => ShapeFitModel, {
     nullable: true,

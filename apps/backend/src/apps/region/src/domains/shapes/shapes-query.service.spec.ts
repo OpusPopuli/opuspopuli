@@ -16,6 +16,7 @@ const shape = (
   frameKey: 'k',
   jurisdictionId: id,
   path: 'M0 0 1 0 1 1Z',
+  insetPath: null as string | null,
   sourceName: 'src',
   sourceUrl: 'https://example.gov/x',
   retrievedAt: new Date('2026-11-27T00:00:00Z'),
@@ -33,6 +34,7 @@ const frame = (
   gapShare: null,
   overlapShare: null,
   bestEffort: null,
+  insetViewBox: [] as number[],
   shapes,
   ...fit,
 });
@@ -80,6 +82,7 @@ describe('ShapesQueryService (#1475)', () => {
             name: 'A County',
             type: 'COUNTY',
             path: 'M0 0 1 0 1 1Z',
+            insetPath: null,
             source: {
               name: 'src',
               url: 'https://example.gov/x',
@@ -140,6 +143,22 @@ describe('ShapesQueryService (#1475)', () => {
       });
     });
 
+    it('gives a county with outlying parts its inset view box and inset paths', async () => {
+      const outline = {
+        ...shape('a', 'COUNTY', '99001'),
+        insetPath: 'M0 0 9 0 9 9Z',
+      };
+      const { service } = serviceWith({
+        county: { id: 'a' },
+        frame: { ...frame([outline]), insetViewBox: [0, 0, 1000, 600] },
+      });
+
+      const result = await service.countyShapes('99001');
+
+      expect(result?.inset).toEqual({ viewBox: [0, 0, 1000, 600] });
+      expect(result?.outline.insetPath).toBe('M0 0 9 0 9 9Z');
+    });
+
     it('gives a county without measured districts no fit', async () => {
       const { service } = serviceWith({
         county: { id: 'a' },
@@ -150,6 +169,7 @@ describe('ShapesQueryService (#1475)', () => {
 
       expect(result?.districts).toEqual([]);
       expect(result?.fit).toBeNull();
+      expect(result?.inset).toBeNull();
     });
   });
 });
