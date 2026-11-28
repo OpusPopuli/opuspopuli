@@ -9,7 +9,7 @@ import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useQuery } from "@apollo/client/react";
 import RegionPage from "@/app/region/page";
-import CountyLayerPage from "@/app/region/county/page";
+import { CountyLayerView as CountyLayerPage } from "@/app/region/county/CountyLayerView";
 import RepresentativesPage from "@/app/region/representatives/page";
 import {
   COUNTY_SUPERVISORS_AT,

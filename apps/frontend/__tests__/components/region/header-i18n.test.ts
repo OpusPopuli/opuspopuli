@@ -21,7 +21,10 @@ function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) return walk(full);
-    return full.endsWith("page.tsx") ? [full] : [];
+    // Every component file, not just page.tsx: a page split into a server
+    // page and a client view (the county page, #1498) keeps its header in
+    // the view.
+    return full.endsWith(".tsx") ? [full] : [];
   });
 }
 
