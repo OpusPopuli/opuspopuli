@@ -133,6 +133,11 @@ export class R2StorageProvider extends BaseStorageProvider {
         Body: openStream() as Readable,
         ContentLength: options.contentLength,
         ...(options.contentType && { ContentType: options.contentType }),
+        // The same header Supabase Storage serves, so a file caches alike
+        // whichever provider holds it.
+        ...(options.cacheMaxAgeSeconds !== undefined && {
+          CacheControl: `max-age=${options.cacheMaxAgeSeconds}`,
+        }),
       }),
     );
   }

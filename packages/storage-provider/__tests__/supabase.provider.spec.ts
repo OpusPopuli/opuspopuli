@@ -232,6 +232,40 @@ describe("SupabaseStorageProvider", () => {
       );
     });
 
+    it("sets the cache lifetime when one is given", async () => {
+      mockStorage.upload.mockResolvedValue({
+        data: { path: "k" },
+        error: null,
+      });
+
+      await provider.putStream("shapes", "v/region.json", openStream, {
+        contentLength: 13,
+        contentType: "application/json",
+        cacheMaxAgeSeconds: 31_536_000,
+      });
+
+      expect(mockStorage.upload).toHaveBeenCalledWith(
+        "v/region.json",
+        expect.anything(),
+        expect.objectContaining({ cacheControl: "31536000" }),
+      );
+    });
+
+    it("leaves the provider's default cache lifetime when none is given", async () => {
+      mockStorage.upload.mockResolvedValue({
+        data: { path: "k" },
+        error: null,
+      });
+
+      await provider.putStream("archives", "bulk/abc.zip", openStream, {
+        contentLength: 13,
+      });
+
+      expect(mockStorage.upload.mock.calls[0][2]).not.toHaveProperty(
+        "cacheControl",
+      );
+    });
+
     it("surfaces an upload failure rather than swallowing it", async () => {
       // Supabase Storage enforces a per-file limit (50 MB by default) and a
       // bulk export exceeds it. The caller records the snapshot either way, so

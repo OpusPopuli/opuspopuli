@@ -47,6 +47,12 @@ export interface IPutStreamOptions {
   contentLength: number;
   /** MIME type to store against the object */
   contentType?: string;
+  /**
+   * Seconds a browser or CDN may hold the object, served as
+   * `Cache-Control: max-age=<n>`. Whole seconds only, because that is all
+   * Supabase Storage can express. Unset, each provider keeps its own default.
+   */
+  cacheMaxAgeSeconds?: number;
 }
 
 export interface IStorageProvider {

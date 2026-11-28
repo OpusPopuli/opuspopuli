@@ -229,6 +229,29 @@ describe("R2StorageProvider", () => {
       );
     });
 
+    it("sets Cache-Control when a cache lifetime is given", async () => {
+      mockSend.mockResolvedValue({});
+
+      await provider.putStream("shapes", "v/region.json", openStream, {
+        contentLength: 13,
+        cacheMaxAgeSeconds: 60,
+      });
+
+      expect(mockSend).toHaveBeenCalledWith(
+        expect.objectContaining({ CacheControl: "max-age=60" }),
+      );
+    });
+
+    it("sends no Cache-Control when no lifetime is given", async () => {
+      mockSend.mockResolvedValue({});
+
+      await provider.putStream("archives", "bulk/abc.zip", openStream, {
+        contentLength: 13,
+      });
+
+      expect(mockSend.mock.calls[0][0]).not.toHaveProperty("CacheControl");
+    });
+
     it("propagates an upload failure", async () => {
       mockSend.mockRejectedValue(new Error("network down"));
 

@@ -159,6 +159,10 @@ export class SupabaseStorageProvider extends BaseStorageProvider {
         duplex: "half",
         upsert: true,
         ...(options.contentType && { contentType: options.contentType }),
+        // storage-js sends this as `max-age=<value>`.
+        ...(options.cacheMaxAgeSeconds !== undefined && {
+          cacheControl: String(options.cacheMaxAgeSeconds),
+        }),
       } as never,
     );
 
