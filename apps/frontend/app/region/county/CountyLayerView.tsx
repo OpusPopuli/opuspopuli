@@ -42,12 +42,8 @@ import {
 } from "@/lib/region-stack";
 import { STATEWIDE_INITIATIVE } from "@/lib/graphql/counties";
 import { formatDate } from "@/lib/format";
-import {
-  COUNTY_SHAPES,
-  isCountyFips,
-  type CountyShapes,
-  type CountyShapesData,
-} from "@/lib/graphql/shapes";
+import { isCountyFips, type CountyShapes } from "@/lib/shapes";
+import { useCountyShapesFile } from "@/lib/shapes/use-shape-file";
 import { CountyShape } from "@/components/map/CountyShape";
 
 const RECENT_LIMIT = 5;
@@ -90,14 +86,11 @@ function useViewedCountyShapes(
 ) {
   const serverShapes =
     initialShapes && initialShapes.fips === viewedFips ? initialShapes : null;
-  const { data } = useQuery<CountyShapesData>(COUNTY_SHAPES, {
-    variables: { fips: viewedFips },
-    skip: !isCountyFips(viewedFips) || serverShapes !== null,
-  });
-  return {
-    serverShapes,
-    countyShapes: serverShapes ?? data?.countyShapes ?? null,
-  };
+  const browserShapes = useCountyShapesFile(
+    viewedFips,
+    !isCountyFips(viewedFips) || serverShapes !== null,
+  );
+  return { serverShapes, countyShapes: serverShapes ?? browserShapes };
 }
 
 /** The reader's home county, and which county this page is reading. */

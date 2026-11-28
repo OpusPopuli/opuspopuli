@@ -11,7 +11,7 @@ import { render } from "@testing-library/react";
 import { axe, toHaveNoViolations } from "jest-axe";
 import { CountyShape } from "@/components/map/CountyShape";
 import { CountyMap } from "@/components/landing/CountyMap";
-import type { CountyShapes, MapShape } from "@/lib/graphql/shapes";
+import type { CountyShapes, MapShape } from "@/lib/shapes";
 
 expect.extend(toHaveNoViolations);
 

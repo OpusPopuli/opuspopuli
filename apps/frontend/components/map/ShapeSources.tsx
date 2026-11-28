@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import type { ShapeSource } from "@/lib/graphql/shapes";
+import type { ShapeSource } from "@/lib/shapes";
 import { formatDate } from "@/lib/format";
 
 /** Each distinct source once, in the order given. */

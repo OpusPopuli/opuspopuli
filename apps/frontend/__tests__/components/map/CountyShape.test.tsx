@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { CountyShape } from "@/components/map/CountyShape";
-import type { CountyShapes, MapShape } from "@/lib/graphql/shapes";
+import type { CountyShapes, MapShape } from "@/lib/shapes";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),

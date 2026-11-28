@@ -22,10 +22,14 @@ jest.mock("react-i18next", () => ({
 }));
 
 jest.mock("@apollo/client/react", () => ({
-  useQuery: (_doc: unknown, options?: { variables?: { types?: string[] } }) => {
-    if (!options?.variables?.types) return queryResult;
-    shapeQueries.push(options);
-    return { data: { regionShapes: browserShapes } };
+  useQuery: () => queryResult,
+}));
+
+// The browser's read of the published outlines (#1498).
+jest.mock("@/lib/shapes/use-shape-file", () => ({
+  useRegionShapesFile: (_type: string, skip: boolean) => {
+    shapeQueries.push({ skip });
+    return skip ? null : browserShapes;
   },
 }));
 

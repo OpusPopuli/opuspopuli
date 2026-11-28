@@ -82,6 +82,10 @@ jobs:
     env:
       NEXT_PUBLIC_GRAPHQL_URL: ${{ vars.US_CA_GRAPHQL_URL }}
       NEXT_PUBLIC_SITE_URL: ${{ vars.US_CA_SITE_URL }}
+      # The node's published map shapes (#1498; opuspopuli-node
+      # `terraform output shapes_url`). Same localhost-fallback trap as the
+      # two above, so it is required below too.
+      NEXT_PUBLIC_SHAPES_URL: ${{ vars.US_CA_SHAPES_URL }}
       # Shown in the site footer. `ref_name` is the tag on a frontend-v* push
       # and the branch name on a workflow_dispatch, so what the footer reads is
       # exactly what was deployed and what a rollback would target. Only the
@@ -122,8 +126,10 @@ jobs:
         run: |
           : "${NEXT_PUBLIC_GRAPHQL_URL:?is empty — set the US_CA_GRAPHQL_URL repository variable. Refusing to build a localhost bundle.}"
           : "${NEXT_PUBLIC_SITE_URL:?is empty — set the US_CA_SITE_URL repository variable. Refusing to build a localhost bundle.}"
+          : "${NEXT_PUBLIC_SHAPES_URL:?is empty — set the US_CA_SHAPES_URL repository variable. Refusing to build a localhost bundle.}"
           echo "GraphQL : $NEXT_PUBLIC_GRAPHQL_URL"
           echo "Site    : $NEXT_PUBLIC_SITE_URL"
+          echo "Shapes  : $NEXT_PUBLIC_SHAPES_URL"
           echo "Version : ${NEXT_PUBLIC_APP_VERSION:-<unset>}"
 
       # cf:build, not `opennextjs-cloudflare build`, so check-worker-env.mjs
@@ -147,6 +153,12 @@ jobs:
           if ! grep -rqF "$NEXT_PUBLIC_GRAPHQL_URL" .open-next/; then
             echo "::error::Production API origin is absent from the built bundle."
             echo "The build did not consume NEXT_PUBLIC_GRAPHQL_URL."
+            exit 1
+          fi
+
+          if ! grep -rqF "$NEXT_PUBLIC_SHAPES_URL" .open-next/; then
+            echo "::error::Production shapes URL is absent from the built bundle."
+            echo "The build did not consume NEXT_PUBLIC_SHAPES_URL."
             exit 1
           fi
 

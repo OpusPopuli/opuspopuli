@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import type { CountyShapes, MapShape } from "@/lib/graphql/shapes";
+import type { CountyShapes, MapShape } from "@/lib/shapes";
 import { ShapeSources, SourceLink, distinctSources } from "./ShapeSources";
 import { Shapes, type ShapeItem } from "./Shapes";
 

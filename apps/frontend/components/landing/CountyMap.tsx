@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/ui/cn";
 import type { CountyThreshold } from "@/lib/graphql/counties";
-import type { MapShape, RegionShapes } from "@/lib/graphql/shapes";
+import type { MapShape, RegionShapes } from "@/lib/shapes";
 import { ShapeSources, distinctSources } from "@/components/map/ShapeSources";
 import type { MapMode } from "./MapModeToggle";
 

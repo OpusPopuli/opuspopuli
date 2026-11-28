@@ -8,9 +8,16 @@ import {
   MY_COUNTY_SUPERVISORS,
 } from "@/lib/graphql/region";
 import { GET_COUNTY_THRESHOLDS } from "@/lib/graphql/counties";
-import { COUNTY_SHAPES, type CountyShapes } from "@/lib/graphql/shapes";
+import type { CountyShapes } from "@/lib/shapes";
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+
+// The browser's read of the published county drawing (#1498).
+const mockCountyShapesFile = jest.fn();
+jest.mock("@/lib/shapes/use-shape-file", () => ({
+  useCountyShapesFile: (fips: string | undefined, skip: boolean) =>
+    mockCountyShapesFile(fips, skip),
+}));
 
 // The viewed county lives in ?fips=; home always comes from the resolved
 // jurisdiction, never from the URL.
@@ -159,8 +166,9 @@ const drawn = (fips: string): CountyShapes => ({
 
 let browserShapes: CountyShapes | null = null;
 
+/** Each browser read the page asked for, as { fips, skip }. */
 const shapesCalls = () =>
-  (useQuery as jest.Mock).mock.calls.filter(([doc]) => doc === COUNTY_SHAPES);
+  mockCountyShapesFile.mock.calls.map(([fips, skip]) => ({ fips, skip }));
 
 function setup(
   meetings: unknown[],
@@ -215,12 +223,6 @@ function setup(
         loading: false,
         error: null,
       };
-    if (document === COUNTY_SHAPES)
-      return {
-        data: { countyShapes: browserShapes },
-        loading: false,
-        error: null,
-      };
     if (document === GET_MEETINGS)
       return {
         data: {
@@ -238,6 +240,9 @@ describe("County layer page (#1195)", () => {
     jest.clearAllMocks();
     mockFips = null;
     browserShapes = null;
+    mockCountyShapesFile.mockImplementation((_fips: unknown, skip: boolean) =>
+      skip ? null : browserShapes,
+    );
   });
 
   it("shows only board meetings, never legislative ones", () => {
@@ -426,10 +431,7 @@ describe("County layer page (#1195)", () => {
 
       render(<CountyLayerPage />);
 
-      expect(shapesCalls().at(-1)?.[1]).toMatchObject({
-        variables: { fips: "06097" },
-        skip: false,
-      });
+      expect(shapesCalls().at(-1)).toEqual({ fips: "06097", skip: false });
       const tones = [
         ...screen.getByTestId("shapes").querySelectorAll("path"),
       ].map((p) => p.dataset.tone);
@@ -442,7 +444,7 @@ describe("County layer page (#1195)", () => {
 
       render(<CountyLayerPage initialShapes={drawn("06055")} />);
 
-      expect(shapesCalls().at(-1)?.[1]).toMatchObject({ skip: true });
+      expect(shapesCalls().at(-1)).toMatchObject({ skip: true });
       // Visiting: no district of theirs to fill.
       const tones = [
         ...screen.getByTestId("shapes").querySelectorAll("path"),
@@ -466,17 +468,14 @@ describe("County layer page (#1195)", () => {
 
       render(<CountyLayerPage initialShapes={drawn("06055")} />);
 
-      expect(shapesCalls().at(-1)?.[1]).toMatchObject({
-        variables: { fips: "06097" },
-        skip: false,
-      });
+      expect(shapesCalls().at(-1)).toEqual({ fips: "06097", skip: false });
     });
 
-    it("never asks the gateway for a ?fips= that isn't a county code", () => {
+    it("never reads a ?fips= that isn't a county code", () => {
       mockFips = "abc";
       setup([board(1)], [BOARD[4]]);
       render(<CountyLayerPage />);
-      expect(shapesCalls().every(([, options]) => options?.skip)).toBe(true);
+      expect(shapesCalls().every(({ skip }) => skip)).toBe(true);
     });
 
     it("draws nothing when the county has no shapes", () => {

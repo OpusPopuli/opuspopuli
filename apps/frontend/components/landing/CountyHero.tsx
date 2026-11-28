@@ -12,11 +12,8 @@ import {
   type CountyThreshold,
   type CountyThresholdsData,
 } from "@/lib/graphql/counties";
-import {
-  REGION_SHAPES,
-  type RegionShapes,
-  type RegionShapesData,
-} from "@/lib/graphql/shapes";
+import type { RegionShapes } from "@/lib/shapes";
+import { useRegionShapesFile } from "@/lib/shapes/use-shape-file";
 import { CountyMap } from "./CountyMap";
 import { CountyRail } from "./CountyRail";
 import { MapModeToggle, type MapMode } from "./MapModeToggle";
@@ -50,11 +47,8 @@ export function CountyHero({
 
   const { data, error } = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS);
   // Read again in the browser only when the server's read failed.
-  const { data: shapeData } = useQuery<RegionShapesData>(REGION_SHAPES, {
-    variables: { types: ["COUNTY"] },
-    skip: serverShapes !== null,
-  });
-  const shapes = serverShapes ?? shapeData?.regionShapes ?? null;
+  const browserShapes = useRegionShapesFile("COUNTY", serverShapes !== null);
+  const shapes = serverShapes ?? browserShapes;
   const counties = useMemo(
     () => data?.countyThresholds ?? [],
     [data?.countyThresholds],

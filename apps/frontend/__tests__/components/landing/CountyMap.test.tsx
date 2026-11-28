@@ -7,7 +7,7 @@ import {
   type CountyMapProps,
 } from "@/components/landing/CountyMap";
 import type { CountyThreshold } from "@/lib/graphql/counties";
-import type { MapShape, RegionShapes } from "@/lib/graphql/shapes";
+import type { MapShape, RegionShapes } from "@/lib/shapes";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({

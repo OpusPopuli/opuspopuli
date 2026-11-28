@@ -31,6 +31,22 @@ function getApiUrl() {
 }
 
 /**
+ * The origin the map shapes are published on (#1498), for connect-src: the
+ * browser reads them when the server's read failed. The fallback matches
+ * lib/shapes (the dev stack's Storage).
+ */
+function getShapesOrigin() {
+  try {
+    return new URL(
+      process.env.NEXT_PUBLIC_SHAPES_URL ||
+        "http://localhost:8000/storage/v1/object/public/shapes/",
+    ).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Get the CSP report URI if configured
  */
 function getReportUri() {
@@ -54,6 +70,10 @@ function buildCspDirectives() {
     // Also allow WebSocket connections to the API
     const wsOrigin = apiOrigin.replace(/^http/, "ws");
     connectSources.push(wsOrigin);
+  }
+  const shapesOrigin = getShapesOrigin();
+  if (shapesOrigin && !connectSources.includes(shapesOrigin)) {
+    connectSources.push(shapesOrigin);
   }
 
   // Script sources
