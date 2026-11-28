@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ShapesBuilderService } from './shapes/shapes-builder.service';
+import { ShapesPublisherService } from './shapes/shapes-publisher.service';
 import { BoundaryLoaderService, BoundaryRow } from './boundary-loader.service';
 import {
   DbService,
@@ -102,6 +103,7 @@ describe('BoundaryLoaderService', () => {
   let mockTigerFetcher: { fetch: jest.Mock; fetchDisplay: jest.Mock };
   let mockGeoportalFetcher: { fetch: jest.Mock };
   let mockShapes: { build: jest.Mock };
+  let mockPublisher: { publish: jest.Mock };
 
   beforeEach(async () => {
     mockDb = createMockDbService();
@@ -119,6 +121,14 @@ describe('BoundaryLoaderService', () => {
         .fn()
         .mockResolvedValue({ frames: 0, shapes: 0, incompleteTypes: [] }),
     };
+    mockPublisher = {
+      publish: jest.fn().mockResolvedValue({
+        skipped: 'up-to-date',
+        files: 0,
+        bytes: 0,
+        pruned: 0,
+      }),
+    };
     // County boundary-source collection (#1136) reads enabled county rows on
     // every load; no counties is the default world for these tests.
     mockDb.regionPlugin.findMany.mockResolvedValue([] as never);
@@ -131,6 +141,7 @@ describe('BoundaryLoaderService', () => {
         { provide: TigerFetcher, useValue: mockTigerFetcher },
         { provide: GeoportalFetcher, useValue: mockGeoportalFetcher },
         { provide: ShapesBuilderService, useValue: mockShapes },
+        { provide: ShapesPublisherService, useValue: mockPublisher },
       ],
     }).compile();
 
@@ -976,6 +987,44 @@ describe('BoundaryLoaderService', () => {
 
       expect(result.ok).toBe(true);
       expect(result.shapes?.error).toBe('Cannot fit an empty bbox');
+    });
+
+    it('publishes the shapes after building them (#1498)', async () => {
+      mockDb.$queryRaw.mockResolvedValue([{ count: 7000 }]);
+
+      const result = await service.loadAll();
+
+      expect(mockPublisher.publish).toHaveBeenCalledTimes(1);
+      expect(result.publish?.skipped).toBe('up-to-date');
+    });
+
+    it.each([
+      [
+        'a failed build',
+        { frames: 0, shapes: 0, incompleteTypes: [], error: 'x' },
+      ],
+      [
+        'a build another service holds',
+        { frames: 0, shapes: 0, incompleteTypes: [], skipped: 'busy' },
+      ],
+    ])('does not publish after %s', async (_label, built) => {
+      mockDb.$queryRaw.mockResolvedValue([{ count: 7000 }]);
+      mockShapes.build.mockResolvedValueOnce(built);
+
+      const result = await service.loadAll();
+
+      expect(mockPublisher.publish).not.toHaveBeenCalled();
+      expect(result.publish).toBeUndefined();
+    });
+
+    it('reports a failed publish in the result instead of throwing', async () => {
+      mockDb.$queryRaw.mockResolvedValue([{ count: 7000 }]);
+      mockPublisher.publish.mockRejectedValueOnce(new Error('bucket gone'));
+
+      const result = await service.loadAll();
+
+      expect(result.ok).toBe(true);
+      expect(result.publish?.error).toBe('bucket gone');
     });
 
     it('reads the region plugins once per load', async () => {

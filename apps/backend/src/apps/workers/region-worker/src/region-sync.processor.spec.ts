@@ -733,4 +733,14 @@ describe('boundaryErrors (#1475)', () => {
       'map shapes build failed: Cannot fit an empty bbox',
     ]);
   });
+
+  it('reports a failed publish, so a job whose map went nowhere is not clean (#1498)', () => {
+    expect(
+      boundaryErrors({
+        ok: true,
+        counts,
+        publish: { files: 0, bytes: 0, pruned: 0, error: 'bucket gone' },
+      }),
+    ).toEqual(['map shapes publish failed: bucket gone']);
+  });
 });

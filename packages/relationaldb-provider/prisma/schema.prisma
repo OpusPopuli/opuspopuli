@@ -3462,6 +3462,19 @@ model ShapeFrame {
   @@map("shape_frames")
 }
 
+/// One version of the map shapes this node published to public storage
+/// (#1498): files under `shapes/<version>/`, named by a hash of their bytes.
+/// Node-local; the corpus transfer leaves it behind.
+model ShapePublication {
+  version     String   @id
+  fileCount   Int      @map("file_count")
+  byteSize    Int      @map("byte_size")
+  publishedAt DateTime @default(now()) @map("published_at") @db.Timestamptz
+
+  @@index([publishedAt(sort: Desc)])
+  @@map("shape_publications")
+}
+
 /// One jurisdiction drawn in one frame, as ready-to-draw SVG path data.
 model JurisdictionShape {
   frameKey       String       @map("frame_key")

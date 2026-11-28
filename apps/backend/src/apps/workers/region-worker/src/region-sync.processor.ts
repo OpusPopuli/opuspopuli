@@ -667,7 +667,8 @@ export class RegionSyncProcessor
    *   - itemsSkipped  = rows dropped for want of an idempotency key
    *   - errors        = a line per problem: rows that failed to upsert, and
    *                     the map steps (#1475) — display layers that failed,
-   *                     map layers left incomplete, a failed shapes build —
+   *                     map layers left incomplete, a failed shapes build
+   *                     or publish —
    *                     so a job that drew no map can't report clean.
    * `existing` (prior boundary count) is carried in the log, not the result.
    */
@@ -726,6 +727,9 @@ export function boundaryErrors(result: BoundaryLoadResult): string[] {
   }
   if (result.shapes?.error) {
     errors.push(`map shapes build failed: ${result.shapes.error}`);
+  }
+  if (result.publish?.error) {
+    errors.push(`map shapes publish failed: ${result.publish.error}`);
   }
   return errors;
 }
