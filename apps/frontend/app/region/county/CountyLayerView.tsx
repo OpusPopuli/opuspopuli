@@ -79,6 +79,68 @@ interface CountyLayerViewProps {
   readonly initialShapes?: CountyShapes | null;
 }
 
+/**
+ * The viewed county's shapes (#1498). The server drew the county the URL
+ * names; a home county with no ?fips= is only known here, so the browser
+ * reads that one itself.
+ */
+function useViewedCountyShapes(
+  initialShapes: CountyShapes | null | undefined,
+  viewedFips: string | undefined,
+) {
+  const serverShapes =
+    initialShapes && initialShapes.fips === viewedFips ? initialShapes : null;
+  const { data } = useQuery<CountyShapesData>(COUNTY_SHAPES, {
+    variables: { fips: viewedFips },
+    skip: !isCountyFips(viewedFips) || serverShapes !== null,
+  });
+  return {
+    serverShapes,
+    countyShapes: serverShapes ?? data?.countyShapes ?? null,
+  };
+}
+
+/** The reader's home county, and which county this page is reading. */
+function resolveViewedCounty(
+  jurisdictions: Parameters<typeof findByType>[0],
+  requestedFips: string | undefined,
+) {
+  const home = findByType(jurisdictions, "COUNTY");
+  const homeFips = home?.jurisdiction.fipsCode ?? undefined;
+  const visiting = Boolean(requestedFips && requestedFips !== homeFips);
+  return {
+    home,
+    homeFips,
+    visiting,
+    viewedFips: visiting ? requestedFips : homeFips,
+  };
+}
+
+/** Only the reader's own district is filled, and only in their own county. */
+function homeDistrictOf(
+  jurisdictions: Parameters<typeof findByType>[0],
+): string | undefined {
+  return findByType(jurisdictions, "COUNTY_SUPERVISOR_DISTRICT")?.jurisdiction
+    .id;
+}
+
+/**
+ * The reader's location is only known in the browser, but the county the
+ * URL names is drawn already: this is what the server's HTML carries.
+ */
+function CountyLoading({ shapes }: Readonly<{ shapes: CountyShapes | null }>) {
+  return (
+    <div className="mx-auto max-w-3xl px-8 py-12">
+      {shapes && (
+        <div className="mb-8">
+          <CountyShape shapes={shapes} />
+        </div>
+      )}
+      <LoadingSkeleton count={3} height="h-20" />
+    </div>
+  );
+}
+
 function CountyLayerPageInner({ initialShapes }: CountyLayerViewProps) {
   const { t, i18n } = useTranslation("region");
 
@@ -93,26 +155,18 @@ function CountyLayerPageInner({ initialShapes }: CountyLayerViewProps) {
   // Derived above the queries so the home-scoped ones can be skipped: while
   // visiting, every consumer of them sits behind {!visiting && …}, so they
   // would fetch a hundred meeting rows and a board roster to throw away.
-  const home = findByType(jurisdictions, "COUNTY");
-  const homeFips = home?.jurisdiction.fipsCode ?? undefined;
-  const visiting = Boolean(requestedFips && requestedFips !== homeFips);
-  const viewedFips = visiting ? requestedFips : homeFips;
+  const { home, homeFips, visiting, viewedFips } = resolveViewedCounty(
+    jurisdictions,
+    requestedFips,
+  );
 
   const supervisors = useCountySupervisors({ skip: visiting });
 
-  // The server drew the county the URL names (#1498). A home county with no
-  // ?fips= is only known here, so the browser reads that one itself.
-  const serverShapes =
-    initialShapes && initialShapes.fips === viewedFips ? initialShapes : null;
-  const { data: shapeData } = useQuery<CountyShapesData>(COUNTY_SHAPES, {
-    variables: { fips: viewedFips },
-    skip: !isCountyFips(viewedFips) || serverShapes !== null,
-  });
-  const countyShapes = serverShapes ?? shapeData?.countyShapes ?? null;
-  // Only the reader's own district is filled, and only in their own county.
-  const homeDistrictId = visiting
-    ? undefined
-    : findByType(jurisdictions, "COUNTY_SUPERVISOR_DISTRICT")?.jurisdiction.id;
+  const { serverShapes, countyShapes } = useViewedCountyShapes(
+    initialShapes,
+    viewedFips,
+  );
+  const homeDistrictId = visiting ? undefined : homeDistrictOf(jurisdictions);
   const { data: thresholds } = useQuery<CountyThresholdsData>(
     GET_COUNTY_THRESHOLDS,
   );
@@ -144,20 +198,7 @@ function CountyLayerPageInner({ initialShapes }: CountyLayerViewProps) {
   // re-render. Meeting boundaries are days apart; mount-time is ample.
   const [nowMs] = useState(() => Date.now());
 
-  if (loading) {
-    // The reader's location is only known in the browser, but the county the
-    // URL names is drawn already: this is what the server's HTML carries.
-    return (
-      <div className="mx-auto max-w-3xl px-8 py-12">
-        {serverShapes && (
-          <div className="mb-8">
-            <CountyShape shapes={serverShapes} />
-          </div>
-        )}
-        <LoadingSkeleton count={3} height="h-20" />
-      </div>
-    );
-  }
+  if (loading) return <CountyLoading shapes={serverShapes} />;
 
   const county = home;
   if (!county) {
