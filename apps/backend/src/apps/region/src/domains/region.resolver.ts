@@ -150,8 +150,8 @@ export class RegionResolver {
    * each figure came from. It must never join to user, signup or activation
    * data (epic #1105, criterion 9).
    *
-   * Geometry is not served here: the map's shapes have their own queries,
-   * `regionShapes` and `countyShapes` (#1475), so this stays small.
+   * Geometry is not served here: the map's shapes are published as static
+   * files (#1498), so this stays small.
    */
   @Public()
   @Query(() => [CountyThresholdModel], {

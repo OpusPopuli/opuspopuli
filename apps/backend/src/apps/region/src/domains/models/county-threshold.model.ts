@@ -36,8 +36,8 @@ export class CheapestNeighborModel {
  * landing page is that it needs no session, so a field requiring one would
  * either leak or break it.
  *
- * Geometry is deliberately absent: the map's shapes have their own queries,
- * `regionShapes` and `countyShapes` (#1475).
+ * Geometry is deliberately absent: the map's shapes are published as static
+ * files by the region worker (#1475, #1498).
  */
 @ObjectType({
   description:

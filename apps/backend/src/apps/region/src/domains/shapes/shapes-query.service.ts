@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import type { JurisdictionTypeGQL } from '../models/jurisdiction.model';
-import type {
-  CountyShapesModel,
-  MapShapeModel,
-  RegionShapesModel,
-} from './models/map-shape.model';
+import type { CountyShapes, MapShape, RegionShapes } from './shape-files.types';
 import { REGION_FRAME, countyFrameKey } from './shapes-builder.service';
 
 const SHAPE_INCLUDE = {
@@ -20,8 +16,10 @@ type ShapeRow = Prisma.JurisdictionShapeGetPayload<{
 }>;
 
 /**
- * Read side of the map shapes (#1475). Public geography only: built from
- * government boundaries, never joined to anything about a reader.
+ * Read side of the map shapes (#1475): turns the stored rows into the
+ * published files' format (shape-files.types) for ShapesPublisher (#1498).
+ * Public geography only: built from government boundaries, never joined to
+ * anything about a reader.
  */
 @Injectable()
 export class ShapesQueryService {
@@ -30,7 +28,7 @@ export class ShapesQueryService {
   /** The region frame's shapes of these types, or null before the first build. */
   async regionShapes(
     types: JurisdictionTypeGQL[],
-  ): Promise<RegionShapesModel | null> {
+  ): Promise<RegionShapes | null> {
     const frame = await this.db.shapeFrame.findUnique({
       where: { frameKey: REGION_FRAME },
       include: {
@@ -46,7 +44,7 @@ export class ShapesQueryService {
   }
 
   /** One county's frame, or null when the county or its shapes don't exist. */
-  async countyShapes(fips: string): Promise<CountyShapesModel | null> {
+  async countyShapes(fips: string): Promise<CountyShapes | null> {
     const county = await this.db.jurisdiction.findFirst({
       where: { fipsCode: fips, type: 'COUNTY' },
       select: { id: true },
@@ -90,7 +88,7 @@ export class ShapesQueryService {
   }
 }
 
-function toShape(row: ShapeRow): MapShapeModel {
+function toShape(row: ShapeRow): MapShape {
   return {
     jurisdictionId: row.jurisdictionId,
     fipsCode: row.jurisdiction.fipsCode,
