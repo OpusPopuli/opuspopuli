@@ -150,6 +150,9 @@ export function CountyMap({
     onHover?.(null);
   };
 
+  // A frame that isn't [x, y, w, h] can't be drawn; say nothing rather than
+  // draw a broken picture.
+  if (shapes.viewBox.length !== 4) return null;
   const [, , width, height] = shapes.viewBox;
 
   return (

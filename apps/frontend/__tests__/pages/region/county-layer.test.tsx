@@ -472,6 +472,13 @@ describe("County layer page (#1195)", () => {
       });
     });
 
+    it("never asks the gateway for a ?fips= that isn't a county code", () => {
+      mockFips = "abc";
+      setup([board(1)], [BOARD[4]]);
+      render(<CountyLayerPage />);
+      expect(shapesCalls().every(([, options]) => options?.skip)).toBe(true);
+    });
+
     it("draws nothing when the county has no shapes", () => {
       setup([board(1)]);
       render(<CountyLayerPage />);

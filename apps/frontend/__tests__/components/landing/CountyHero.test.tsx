@@ -6,6 +6,7 @@ import { CountyHero } from "@/components/landing/CountyHero";
 let authed = false;
 let authLoading = false;
 let reducedMotion = false;
+let hydrated = true;
 let queryResult: { data?: unknown; error?: Error } = {};
 // What the browser's fallback read of the county outlines returns.
 let browserShapes: unknown = null;
@@ -34,25 +35,27 @@ jest.mock("@/lib/auth-context", () => ({
 
 jest.mock("@/lib/hooks", () => ({
   usePrefersReducedMotion: () => reducedMotion,
-  // True in these specs: they assert the post-hydration tree. The false-on-
-  // server case is covered by the useHydrated spec.
-  useHydrated: () => true,
+  // True unless a spec is asserting the server's (pre-hydration) tree.
+  useHydrated: () => hydrated,
 }));
 
 // Stand in for the map with the two things the hero actually drives: which county is highlighted, and the
 // callbacks that change it.
 jest.mock("@/components/landing/CountyMap", () => ({
   CountyMap: ({
+    counties,
     selectedFips,
     onSelect,
     onHover,
   }: {
+    counties: unknown[];
     selectedFips: string;
     onSelect: (f: string) => void;
     onHover: (f: string | null) => void;
   }) => (
     <div>
       <span data-testid="highlighted">{selectedFips}</span>
+      <span data-testid="shaded">{counties.length}</span>
       <button type="button" onClick={() => onSelect("06075")}>
         click sf
       </button>
@@ -93,6 +96,7 @@ beforeEach(() => {
   authed = false;
   authLoading = false;
   reducedMotion = false;
+  hydrated = true;
   queryResult = { data: { countyThresholds: COUNTIES } };
   browserShapes = SHAPES;
   shapeQueries.length = 0;
@@ -124,14 +128,31 @@ describe("CountyHero", () => {
     expect(screen.queryByRole("complementary")).toBeNull();
   });
 
-  it("drops the map and ledger while the counties are still loading", () => {
+  it("draws the outlines unshaded, without the ledger, while the counties load (#1111)", () => {
     queryResult = {};
-    render(<CountyHero />);
+    render(<CountyHero shapes={SHAPES} />);
 
     expect(
       screen.getByRole("heading", { level: 1, name: "counties.heading" }),
     ).toBeInTheDocument();
-    expect(screen.queryByTestId("highlighted")).toBeNull();
+    expect(screen.getByTestId("shaded")).toHaveTextContent("0");
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("draws the server's tree unshaded even with counties cached in the browser", () => {
+    // Apollo restores counties from IndexedDB before hydration; shading them
+    // on the first render would not match the server's HTML.
+    hydrated = false;
+    render(<CountyHero shapes={SHAPES} />);
+
+    expect(screen.getByTestId("shaded")).toHaveTextContent("0");
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+  });
+
+  it("shades the map once hydrated with counties", () => {
+    render(<CountyHero shapes={SHAPES} />);
+    expect(screen.getByTestId("shaded")).toHaveTextContent("3");
   });
 
   it("sends a signed-out reader to explore, with the briefing behind sign-up (#1456)", () => {

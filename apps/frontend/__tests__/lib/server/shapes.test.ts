@@ -23,7 +23,7 @@ function respond(body: unknown) {
 }
 
 describe("fetchCountyShapes (#1498)", () => {
-  it("reads one county as a day-long cacheable GET", async () => {
+  it("reads one county as an hour-long cacheable GET, on a short timeout", async () => {
     const fetchImpl = respond({ data: { countyShapes: SHAPES } });
 
     const result = await fetchCountyShapes("06075", {
@@ -34,10 +34,11 @@ describe("fetchCountyShapes (#1498)", () => {
     expect(result).toEqual(SHAPES);
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [
       string,
-      { method: string; cf: { cacheTtl: number } },
+      { method: string; cf: { cacheTtl: number }; signal: AbortSignal },
     ];
     expect(init.method).toBe("GET");
-    expect(init.cf.cacheTtl).toBe(86_400);
+    expect(init.cf.cacheTtl).toBe(3_600);
+    expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(new URL(url).searchParams.get("variables")).toBe(
       JSON.stringify({ fips: "06075" }),
     );

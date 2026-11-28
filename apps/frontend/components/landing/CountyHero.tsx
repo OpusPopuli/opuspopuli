@@ -96,6 +96,10 @@ export function CountyHero({
   // this column's first child and the client renders the map's Suspense
   // boundary, and React discards the whole hero and re-renders it.
   const hasData = hydrated && !error && counties.length > 0;
+  // The outlines need none of that: they are in the server's HTML, drawn
+  // unshaded until the figures arrive and shade them in (#1111). Shading
+  // from `counties` before `hydrated` would recreate the mismatch above.
+  const showMap = shapes !== null && !error;
 
   return (
     <section
@@ -120,22 +124,22 @@ export function CountyHero({
         </div>
 
         <div className="lg:[grid-area:map]">
-          {hasData && shapes && (
-            <>
-              <CountyMap
-                counties={counties}
-                shapes={shapes}
-                mode={mode}
-                selectedFips={hoveredFips ?? selectedFips}
-                onSelect={choose}
-                onHover={setHoveredFips}
-                reducedMotion={reducedMotion}
-              />
-              <div className="mt-4 flex max-w-[440px] flex-wrap items-center justify-between gap-4">
-                <MapModeToggle value={mode} onChange={setMode} />
-                <Legend />
-              </div>
-            </>
+          {showMap && (
+            <CountyMap
+              counties={hasData ? counties : NO_COUNTIES}
+              shapes={shapes}
+              mode={mode}
+              selectedFips={hoveredFips ?? selectedFips}
+              onSelect={choose}
+              onHover={setHoveredFips}
+              reducedMotion={reducedMotion}
+            />
+          )}
+          {hasData && (
+            <div className="mt-4 flex max-w-[440px] flex-wrap items-center justify-between gap-4">
+              <MapModeToggle value={mode} onChange={setMode} />
+              <Legend />
+            </div>
           )}
           {/* Below the map, not above it: the shapes make the claim, and this
               names it. Reading the attribution first asks for agreement before
@@ -155,6 +159,9 @@ export function CountyHero({
     </section>
   );
 }
+
+/** Stable, so the map's memoised lookups survive re-renders mid-load. */
+const NO_COUNTIES: CountyThreshold[] = [];
 
 /** Falls back to the first county so the panel is never empty mid-load. */
 function pickShown(

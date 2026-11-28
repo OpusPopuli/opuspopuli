@@ -77,6 +77,13 @@ export const COUNTY_SHAPES_QUERY = `
 
 export const COUNTY_SHAPES = gql(COUNTY_SHAPES_QUERY);
 
+/**
+ * A county FIPS code: two state digits, three county digits. `fips` comes
+ * from the URL, so anything else is never sent to the gateway.
+ */
+export const isCountyFips = (fips: string | null | undefined): fips is string =>
+  typeof fips === "string" && /^\d{5}$/.test(fips);
+
 export interface RegionShapes {
   /** [minX, minY, width, height]. */
   viewBox: number[];

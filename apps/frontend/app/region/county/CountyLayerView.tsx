@@ -44,6 +44,7 @@ import { STATEWIDE_INITIATIVE } from "@/lib/graphql/counties";
 import { formatDate } from "@/lib/format";
 import {
   COUNTY_SHAPES,
+  isCountyFips,
   type CountyShapes,
   type CountyShapesData,
 } from "@/lib/graphql/shapes";
@@ -105,7 +106,7 @@ function CountyLayerPageInner({ initialShapes }: CountyLayerViewProps) {
     initialShapes && initialShapes.fips === viewedFips ? initialShapes : null;
   const { data: shapeData } = useQuery<CountyShapesData>(COUNTY_SHAPES, {
     variables: { fips: viewedFips },
-    skip: !viewedFips || serverShapes !== null,
+    skip: !isCountyFips(viewedFips) || serverShapes !== null,
   });
   const countyShapes = serverShapes ?? shapeData?.countyShapes ?? null;
   // Only the reader's own district is filled, and only in their own county.

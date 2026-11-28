@@ -15,6 +15,18 @@ export function distinctSources(
   return Array.from(seen.values());
 }
 
+/**
+ * The retrieval day in UTC. These lines are drawn on the server and again in
+ * the browser; a timestamp formatted in each one's own zone can land on
+ * different days and make React discard the server's drawing.
+ */
+export function retrievedOn(retrievedAt: string): string {
+  const when = new Date(retrievedAt);
+  return Number.isNaN(when.getTime())
+    ? retrievedAt
+    : formatDate(when.toISOString().slice(0, 10));
+}
+
 /** "Lines: <source>, <date>", one per source a map's lines come from. */
 export function ShapeSources({
   sources,
@@ -29,7 +41,7 @@ export function ShapeSources({
           {t("shapes.source")}{" "}
           <SourceLink source={source}>{source.name}</SourceLink>
           {", "}
-          {formatDate(source.retrievedAt)}
+          {retrievedOn(source.retrievedAt)}
         </p>
       ))}
     </>
