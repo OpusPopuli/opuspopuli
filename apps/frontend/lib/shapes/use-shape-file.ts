@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import {
-  type JsonFetcher,
-  readCountyShapes,
-  readRegionShapes,
   type CountyShapes,
+  type JsonFetcher,
   type RegionShapes,
+  isCountyFips,
+  readRegionShapes,
 } from ".";
 
 /** The browser's fetch: its HTTP cache honours each file's own max-age. */
@@ -47,7 +47,28 @@ function useShapeFile<T>(
 
 // Module-level, so the effect's dependencies stay stable across renders.
 const loadRegion = (type: string) => readRegionShapes(type, browserJson);
-const loadCounty = (fips: string) => readCountyShapes(fips, browserJson);
+
+/**
+ * A county is read through this site's own route, never straight from the
+ * shapes host: the county the browser asks for is usually where its reader
+ * lives, and a GET would put that beside their address in access logs
+ * (app/api/shapes/county). The region layer names no one's county, so it
+ * is read directly.
+ */
+async function loadCounty(fips: string): Promise<CountyShapes | null> {
+  if (!isCountyFips(fips)) return null;
+  try {
+    const response = await fetch("/api/shapes/county", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fips }),
+      cache: "no-store",
+    });
+    return response.ok ? ((await response.json()) as CountyShapes) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** A region layer, read in the browser unless `skip` (the server had it). */
 export function useRegionShapesFile(

@@ -24,12 +24,21 @@ const FILES: Record<string, unknown> = {
   [`${BASE}${V}/county-06097.json`]: { fips: "06097" },
 };
 
-const fetchMock = jest.fn((url: string) =>
-  Promise.resolve({
+/** The shapes host by URL; this site's county route by the FIPS posted. */
+const fetchMock = jest.fn((url: string, init?: RequestInit) => {
+  if (url === "/api/shapes/county") {
+    const { fips } = JSON.parse(String(init?.body)) as { fips: string };
+    const body = FILES[`${BASE}${V}/county-${fips}.json`];
+    return Promise.resolve({
+      ok: body !== undefined,
+      json: () => Promise.resolve(body),
+    } as Response);
+  }
+  return Promise.resolve({
     ok: url in FILES,
     json: () => Promise.resolve(FILES[url]),
-  } as Response),
-);
+  } as Response);
+});
 
 beforeEach(() => {
   fetchMock.mockClear();
@@ -72,6 +81,16 @@ describe("useCountyShapesFile (#1498)", () => {
     // Never the old county under the new one's name, even for a render.
     expect(result.current).toBeNull();
     await waitFor(() => expect(result.current).toEqual({ fips: "06097" }));
+  });
+
+  it("asks this site for the county in a POST body, never the shapes host by URL", async () => {
+    const { result } = renderHook(() => useCountyShapesFile("06075", false));
+    await waitFor(() => expect(result.current).toEqual({ fips: "06075" }));
+
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls).toEqual(["/api/shapes/county"]);
+    expect(urls.some((u) => u.includes("06075"))).toBe(false);
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST" });
   });
 
   it("reads nothing without a county", () => {
