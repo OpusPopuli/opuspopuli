@@ -61,3 +61,44 @@ export const customRuntimeCaching: RuntimeCaching[] = [
     }),
   },
 ];
+
+/**
+ * A request from no particular page, for asking a matcher whether it would
+ * take ANY cross-origin request.
+ */
+const CROSS_ORIGIN_PROBE = new URL("https://cross-origin.invalid/probe.jpg");
+
+/**
+ * `rules` without any that claim every cross-origin request.
+ *
+ * `defaultCache` ends with one: `({ sameOrigin }) => !sameOrigin`, a
+ * NetworkFirst that sends every cross-origin GET through the worker's own
+ * `fetch()`. A worker's fetch is held to the `connect-src` of `sw.js`, not
+ * the page's `img-src`, and connect-src (rightly) names only our own origins.
+ * Wherever sw.js carries the site's CSP — the Next server applies it to
+ * every path — every representative photo, on the Assembly's and Senate's
+ * hosts, failed with net::ERR_FAILED. The Cloudflare deployment serves sw.js
+ * as a static asset without that header, and `pnpm dev` disables the worker,
+ * so neither showed it; the photos depended on how sw.js was served.
+ *
+ * Dropping the rule rather than widening connect-src: `https:` there would
+ * let page scripts connect anywhere, and naming the photo hosts would put
+ * region data in a region-agnostic repo. With no rule matching, the browser
+ * loads the image itself under img-src and its own HTTP cache. Our RegExp
+ * rules are unaffected: a RegExpRoute only takes a cross-origin URL it
+ * matches from the first character, which none of ours do.
+ */
+export function withoutCrossOriginCatchAll(
+  rules: RuntimeCaching[],
+): RuntimeCaching[] {
+  return rules.filter(({ matcher }) => {
+    if (typeof matcher !== "function") return true;
+    return !matcher({
+      url: CROSS_ORIGIN_PROBE,
+      sameOrigin: false,
+      request: new Request(CROSS_ORIGIN_PROBE),
+      // No rule reads the event to decide a match; there is none here.
+      event: undefined as never,
+    });
+  });
+}

@@ -1,4 +1,6 @@
 /**
+ * @jest-environment node
+ *
  * Service worker runtime-caching precedence (#1092).
  *
  * These rules had never worked. Two independent reasons, and the second is why
@@ -39,7 +41,10 @@ jest.mock("serwist", () => {
   };
 });
 
-import { customRuntimeCaching } from "../src/sw-runtime-caching";
+import {
+  customRuntimeCaching,
+  withoutCrossOriginCatchAll,
+} from "../src/sw-runtime-caching";
 
 /** Serwist returns the first matching route, so precedence is registration order. */
 function firstMatch(url: string) {
@@ -114,5 +119,45 @@ describe("service worker runtime caching (#1092)", () => {
     // Guards the interaction between the two rules: auth wins, because a
     // cached credential response is worse than an uncached avatar.
     expect(handlerOf("/api/auth/avatar.png")).toBe("NetworkOnly");
+  });
+});
+
+describe("cross-origin requests stay with the browser", () => {
+  // The shapes of @serwist/next's defaultCache rules that matter here: its
+  // last rule takes every cross-origin GET, and a worker's fetch is held to
+  // connect-src, so with it every representative photo failed in a
+  // production build.
+  const crossOriginCatchAll = {
+    matcher: ({ sameOrigin }: { sameOrigin: boolean }) => !sameOrigin,
+    handler: { handle: () => Promise.resolve(new Response("")) },
+  };
+  const sameOriginOthers = {
+    matcher: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>
+      sameOrigin && !url.pathname.startsWith("/api/"),
+    handler: { handle: () => Promise.resolve(new Response("")) },
+  };
+  const staticImages = {
+    matcher: /\.(?:jpg|jpeg|gif|png|svg|ico|webp)$/i,
+    handler: { handle: () => Promise.resolve(new Response("")) },
+  };
+
+  type Rules = Parameters<typeof withoutCrossOriginCatchAll>[0];
+
+  it("drops a rule that claims every cross-origin request", () => {
+    const rules = [sameOriginOthers, crossOriginCatchAll] as unknown as Rules;
+    expect(withoutCrossOriginCatchAll(rules)).toEqual([sameOriginOthers]);
+  });
+
+  it("keeps same-origin and RegExp rules", () => {
+    // A RegExpRoute only takes a cross-origin URL it matches from the first
+    // character, so an extension pattern never claims one.
+    const rules = [staticImages, sameOriginOthers] as unknown as Rules;
+    expect(withoutCrossOriginCatchAll(rules)).toEqual(rules);
+  });
+
+  it("keeps every one of our own rules", () => {
+    expect(withoutCrossOriginCatchAll(customRuntimeCaching)).toEqual(
+      customRuntimeCaching,
+    );
   });
 });
