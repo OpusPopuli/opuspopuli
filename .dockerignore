@@ -1,7 +1,11 @@
 # --- Build artifacts ---
-node_modules
+# `**/` so a workspace's own (host-built, macOS) node_modules and build
+# output never reach an image: the frontend image copies apps/frontend/ whole.
+**/node_modules
 dist
-.next
+**/.next
+**/.open-next
+**/.wrangler
 npm-debug.log
 coverage
 playwright-report

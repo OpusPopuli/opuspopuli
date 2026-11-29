@@ -1,4 +1,5 @@
 FROM node:24-alpine AS base
+RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
 
 # Install dependencies only when needed
 FROM base AS deps
@@ -6,22 +7,31 @@ FROM base AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
-COPY apps/frontend/package.json ./
+# Install from the workspace lockfile, as CI does, so the image builds with
+# the same versions every day. Installing without it re-resolved every range
+# to whatever was newest at build time and ignored the root pnpm.overrides,
+# so a new prettier or react-hooks release broke the image's lint with no
+# change to this repo. The frontend has no workspace: dependencies, so only
+# the root manifests and its own are needed, and .npmrc (GitHub Packages, for
+# the backend's @opuspopuli/regions) is not.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/frontend/package.json ./apps/frontend/
 
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
-
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --lockfile=false --ignore-workspace
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm install --frozen-lockfile --filter frontend...
 
 # Rebuild the source code only when needed
 FROM base AS builder
 WORKDIR /app
-COPY apps/frontend/ .
-# Overlay node_modules from deps AFTER copying frontend source
-# (COPY apps/frontend/ . replaces the node_modules directory otherwise)
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app ./
+COPY apps/frontend/ ./apps/frontend/
+# The one file the frontend imports from outside itself (lib/commitments.ts):
+# the commitments version, shared with the backend.
+COPY packages/common/src/commitments-version.json ./packages/common/src/
 
 # Resolve asset symlinks: replace dangling symlinks with actual directories
 # (public/logos, public/icons, public/favicons symlink to ../../../assets/ which is outside Docker context)
+WORKDIR /app/apps/frontend
 RUN rm -f public/logos public/icons public/favicons public/social
 COPY assets/logos/ ./public/logos/
 COPY assets/icons/ ./public/icons/
@@ -30,7 +40,6 @@ COPY assets/social/ ./public/social/
 
 # Next.js collects completely anonymous telemetry data about general usage.
 # Learn more here: https://nextjs.org/telemetry
-# Uncomment the following line in case you want to disable telemetry during the build.
 ENV NEXT_TELEMETRY_DISABLED=1
 # Enable standalone output for Docker (Cloudflare Pages builds without this)
 ENV NEXT_OUTPUT=standalone
@@ -45,11 +54,10 @@ ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 ENV NEXT_PUBLIC_HMAC_CLIENT_ID=$NEXT_PUBLIC_HMAC_CLIENT_ID
 ENV NEXT_PUBLIC_HMAC_SECRET=$NEXT_PUBLIC_HMAC_SECRET
 
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
 RUN pnpm build
 
 # Production image, copy all the files and run next
-FROM base AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -59,16 +67,12 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
-COPY --from=builder /app/public ./public
-
-# Set the correct permission for prerender cache
-RUN mkdir .next
-RUN chown nextjs:nodejs .next
-
-# Automatically leverage output traces to reduce image size
-# https://nextjs.org/docs/advanced-features/output-file-tracing
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# In a workspace, standalone output mirrors the monorepo layout: the server
+# is at apps/frontend/server.js, beside a root node_modules it traced.
+# https://nextjs.org/docs/app/api-reference/config/next-config-js/output
+COPY --from=builder --chown=nextjs:nodejs /app/apps/frontend/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/apps/frontend/.next/static ./apps/frontend/.next/static
+COPY --from=builder /app/apps/frontend/public ./apps/frontend/public
 
 USER nextjs
 
@@ -77,10 +81,9 @@ EXPOSE 3000
 ENV PORT=3000
 
 # server.js is created by next build from the standalone output
-# https://nextjs.org/docs/pages/api-reference/next-config-js/output
 ENV HOSTNAME="0.0.0.0"
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
   CMD node -e "require('http').get('http://localhost:3000/', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
 
-CMD ["node", "server.js"]
+CMD ["node", "apps/frontend/server.js"]
