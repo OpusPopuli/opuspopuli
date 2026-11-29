@@ -21,6 +21,8 @@
 
 # cloudflare (opennextjs build output)
 /.open-next/
+# miniflare state from `opennextjs-cloudflare preview` / `wrangler dev`
+/.wrangler/
 
 # misc
 .DS_Store
