@@ -1,6 +1,9 @@
 import { defaultCache } from "@serwist/next/worker";
 import { Serwist } from "serwist";
-import { customRuntimeCaching } from "./sw-runtime-caching";
+import {
+  customRuntimeCaching,
+  withoutCrossOriginCatchAll,
+} from "./sw-runtime-caching";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 
 declare global {
@@ -20,7 +23,12 @@ const serwist = new Serwist({
   // `defaultCache` spread ahead of these shadowed them (#1092). See
   // sw-runtime-caching.ts for what each rule is for and why the GraphQL rule
   // was deleted rather than repointed.
-  runtimeCaching: [...customRuntimeCaching, ...defaultCache],
+  // Without its cross-origin catch-all, which broke every third-party image
+  // (see withoutCrossOriginCatchAll).
+  runtimeCaching: [
+    ...customRuntimeCaching,
+    ...withoutCrossOriginCatchAll(defaultCache),
+  ],
 });
 
 serwist.addEventListeners();
