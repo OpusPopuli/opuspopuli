@@ -138,6 +138,10 @@ export const CACHE_TABLES = [
   'briefing_summary_cache',
   'personalized_impact_cache',
   'llm_rerank_jobs',
+  // Not per-user, but the same lifecycle: a record of what THIS node put in
+  // its own storage (#1498). Emptied, the next publish re-records the
+  // version it finds; the files are content-addressed, so none re-upload.
+  'shape_publications',
 ] as const;
 
 /** Re-seeded by the deploy itself; the transfer leaves it alone. */

@@ -1,11 +1,13 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   CountyMap,
+  rampFill,
   rampPosition,
-  hexToRgba,
+  type CountyMapProps,
 } from "@/components/landing/CountyMap";
 import type { CountyThreshold } from "@/lib/graphql/counties";
+import type { MapShape, RegionShapes } from "@/lib/shapes";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -13,30 +15,6 @@ jest.mock("react-i18next", () => ({
       vars ? `${vars.name} — ${vars.count}` : key,
     i18n: { language: "en" },
   }),
-}));
-
-// deck.gl pulls in @mapbox/tiny-sdf, which ships ESM only and Jest cannot
-// parse. Mocking the layer is also the right shape for this test: the contract
-// under test is the props handed to deck.gl, not deck.gl's rendering.
-jest.mock("@deck.gl/layers", () => ({
-  GeoJsonLayer: class {
-    props: Record<string, unknown>;
-    constructor(props: Record<string, unknown>) {
-      this.props = props;
-    }
-  },
-}));
-
-// The real component owns MapLibre + deck.gl; here we assert the props we hand
-// it, not the pixels it draws.
-const civicMapProps: Record<string, unknown>[] = [];
-jest.mock("@/components/map/CivicMap", () => ({
-  CivicMap: (props: Record<string, unknown>) => {
-    civicMapProps.push(props);
-    return (
-      <div data-testid="civic-map" aria-label={props.ariaLabel as string} />
-    );
-  },
 }));
 
 const county = (
@@ -99,193 +77,187 @@ describe("rampPosition", () => {
   });
 });
 
-describe("CountyMap", () => {
-  beforeEach(() => {
-    civicMapProps.length = 0;
+const shape = (fipsCode: string | null, path = "M0 0 9 0 9 9Z"): MapShape => ({
+  jurisdictionId: `j-${fipsCode}`,
+  fipsCode,
+  name: `County ${fipsCode}`,
+  type: "COUNTY",
+  path,
+  insetPath: null,
+  source: {
+    name: "Counties 500K",
+    url: "https://example.gov/counties",
+    retrievedAt: "2026-11-27T00:00:00Z",
+  },
+});
+
+const SHAPES: RegionShapes = {
+  viewBox: [0, 0, 1000, 1100],
+  shapes: [
+    shape("06003"),
+    shape("06057"),
+    shape("06037"),
+    // A county with no figure, and a shape with nothing to draw.
+    shape("06999"),
+    shape("06998", ""),
+  ],
+};
+
+function renderMap(props: Partial<CountyMapProps> = {}) {
+  return render(
+    <CountyMap
+      counties={COUNTIES}
+      shapes={SHAPES}
+      mode="share"
+      selectedFips={null}
+      onSelect={jest.fn()}
+      {...props}
+    />,
+  );
+}
+
+const pathFor = (fips: string) =>
+  document.querySelector(`path[data-fips="${fips}"]`) as SVGPathElement;
+
+describe("rampFill", () => {
+  it("mixes the theme's ramp in CSS, so the map follows the theme", () => {
+    expect(rampFill(0)).toBe(
+      "color-mix(in srgb, var(--map-ramp-high) 0%, var(--map-ramp-low))",
+    );
+    expect(rampFill(0.426)).toContain("var(--map-ramp-high) 43%");
+    expect(rampFill(1.4)).toContain("var(--map-ramp-high) 100%");
   });
 
-  it("gives every county a focusable, labelled control", async () => {
-    // The map is a canvas: its shapes are unreachable by keyboard and absent
-    // from the accessibility tree. These buttons are the same information as
-    // real controls (WCAG 2.1.1).
-    render(
-      <CountyMap
-        counties={COUNTIES}
-        mode="share"
-        selectedFips={null}
-        onSelect={jest.fn()}
-      />,
-    );
+  it("leaves an unknown figure unshaded, not lowest", () => {
+    expect(rampFill(null)).toBe("var(--map-ramp-unshaded)");
+  });
+});
 
-    expect(screen.getAllByRole("button")).toHaveLength(3);
+describe("CountyMap (#1498)", () => {
+  it("draws one path per county, in the frame the sync built", () => {
+    renderMap();
+    const svg = screen.getByTestId("county-map");
+    expect(svg).toHaveAttribute("viewBox", "0 0 1000 1100");
+    // The empty path is skipped.
+    expect(svg.querySelectorAll("path")).toHaveLength(4);
+  });
+
+  it("shades each county by its figure, and leaves one without unshaded", () => {
+    renderMap();
+    expect(pathFor("06003").style.fill).toContain("var(--map-ramp-high) 0%");
+    expect(pathFor("06037").style.fill).toContain("var(--map-ramp-high) 100%");
+    expect(pathFor("06999").style.fill).toBe("var(--map-ramp-unshaded)");
+  });
+
+  it("outlines the selected county in ink, on top of its neighbours", () => {
+    renderMap({ selectedFips: "06003" });
+    const paths = screen.getByTestId("county-map").querySelectorAll("path");
+    const last = paths[paths.length - 1];
+    expect(last).toHaveAttribute("data-fips", "06003");
+    expect(last.style.stroke).toBe("var(--color-content)");
+    expect(pathFor("06057").style.stroke).toBe("var(--color-surface)");
+  });
+
+  it("selects a county by clicking its shape", () => {
+    const onSelect = jest.fn();
+    renderMap({ onSelect });
+    fireEvent.click(pathFor("06057"));
+    expect(onSelect).toHaveBeenCalledWith("06057");
+  });
+
+  it("does nothing for a shape with no county figure", () => {
+    const onSelect = jest.fn();
+    renderMap({ onSelect });
+    fireEvent.click(pathFor("06999"));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("keeps the drawing out of the accessibility tree", () => {
+    renderMap();
+    const svg = screen.getByTestId("county-map");
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+    expect(svg).toHaveAttribute("focusable", "false");
+  });
+
+  it("names where the lines come from", () => {
+    renderMap();
+    expect(screen.getAllByTestId("shape-source")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Counties 500K" })).toHaveAttribute(
+      "href",
+      "https://example.gov/counties",
+    );
+  });
+
+  it("gives every county a focusable, labelled control", () => {
+    // The drawing is hidden from assistive technology. These buttons are the
+    // same information as real controls (WCAG 2.1.1).
+    renderMap();
     expect(
       screen.getByRole("button", { name: "Nevada County — 5,074" }),
     ).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /County — / })).toHaveLength(
+      3,
+    );
   });
 
   it("selects a county from the keyboard", async () => {
     const onSelect = jest.fn();
-    render(
-      <CountyMap
-        counties={COUNTIES}
-        mode="share"
-        selectedFips={null}
-        onSelect={onSelect}
-      />,
-    );
-
+    renderMap({ onSelect });
+    await userEvent.tab(); // the source link
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
-
     expect(onSelect).toHaveBeenCalledWith("06003");
   });
 
   it("marks the selected county as pressed", () => {
-    render(
-      <CountyMap
-        counties={COUNTIES}
-        mode="share"
-        selectedFips="06057"
-        onSelect={jest.fn()}
-      />,
-    );
-
+    renderMap({ selectedFips: "06057" });
     expect(
       screen.getByRole("button", { name: /Nevada County/ }),
     ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("suppresses the fill transition under prefers-reduced-motion", () => {
-    render(
-      <CountyMap
-        counties={COUNTIES}
-        mode="share"
-        selectedFips={null}
-        onSelect={jest.fn()}
-        reducedMotion
-      />,
-    );
-
-    const layer = (
-      civicMapProps[0].layers as { props: Record<string, unknown> }[]
-    )[0];
-    expect(layer.props.transitions).toEqual({});
+    renderMap({ reducedMotion: true });
+    expect(pathFor("06057").style.transition).toBe("");
   });
 
   it("animates the fill when motion is not restricted", () => {
-    render(
-      <CountyMap
-        counties={COUNTIES}
-        mode="share"
-        selectedFips={null}
-        onSelect={jest.fn()}
-      />,
-    );
-
-    const layer = (
-      civicMapProps[0].layers as { props: Record<string, unknown> }[]
-    )[0];
-    expect(layer.props.transitions).toEqual({ getFillColor: 300 });
-  });
-
-  it("passes an accessible name through to the map", () => {
-    render(
-      <CountyMap
-        counties={COUNTIES}
-        mode="share"
-        selectedFips={null}
-        onSelect={jest.fn()}
-      />,
-    );
-
-    expect(civicMapProps[0].ariaLabel).toBe("counties.heading");
-  });
-});
-
-describe("hexToRgba", () => {
-  it.each([
-    ["#c9a300", [201, 163, 0, 255]],
-    ["#fff", [255, 255, 255, 255]],
-    ["  #1a1714  ", [26, 23, 20, 255]],
-  ])("converts %s", (hex, expected) => {
-    expect(hexToRgba(hex as string)).toEqual(expected);
-  });
-
-  it("falls back to black rather than NaN on a malformed value", () => {
-    // A CSS var that failed to resolve must not produce NaN channels, which
-    // deck.gl renders as an invisible layer.
-    expect(hexToRgba("not-a-colour")).toEqual([0, 0, 0, 255]);
+    renderMap();
+    expect(pathFor("06057").style.transition).toBe("fill 300ms ease");
   });
 });
 
 describe("CountyMap — hover tooltip", () => {
-  beforeEach(() => {
-    civicMapProps.length = 0;
-  });
+  it("shows the county's name and requirement, and reports the hover", () => {
+    const onHover = jest.fn();
+    renderMap({ onHover });
 
-  const layerOf = () =>
-    (civicMapProps[0].layers as { props: Record<string, unknown> }[])[0];
-
-  it("shows the county's name and requirement on hover", () => {
-    render(
-      <CountyMap
-        counties={COUNTIES}
-        mode="share"
-        selectedFips={null}
-        onSelect={jest.fn()}
-      />,
-    );
-
-    const onHover = layerOf().props.onHover as (i: unknown) => void;
-    act(() => {
-      onHover({ object: { properties: { fips: "06057" } }, x: 100, y: 50 });
-    });
+    fireEvent.pointerEnter(pathFor("06057"), { clientX: 100, clientY: 50 });
 
     // Scoped to the tooltip: the sr-only county list carries the same figure,
     // which is the point of it existing.
     const tooltip = screen.getByRole("presentation");
     expect(within(tooltip).getByText("Nevada County")).toBeInTheDocument();
     expect(within(tooltip).getByText(/5,074/)).toBeInTheDocument();
+    expect(onHover).toHaveBeenLastCalledWith("06057");
   });
 
-  it("clears when the cursor leaves every county", () => {
-    render(
-      <CountyMap
-        counties={COUNTIES}
-        mode="share"
-        selectedFips={null}
-        onSelect={jest.fn()}
-      />,
-    );
+  it("clears when the pointer leaves the map", () => {
+    const onHover = jest.fn();
+    renderMap({ onHover });
 
-    const onHover = layerOf().props.onHover as (i: unknown) => void;
-    act(() => {
-      onHover({ object: { properties: { fips: "06057" } }, x: 10, y: 10 });
-    });
-    act(() => {
-      onHover({ x: 10, y: 10 });
-    });
+    fireEvent.pointerEnter(pathFor("06057"));
+    fireEvent.pointerLeave(screen.getByTestId("county-map"));
 
     expect(screen.queryByRole("presentation")).not.toBeInTheDocument();
+    expect(onHover).toHaveBeenLastCalledWith(null);
   });
 
   it("does not intercept the pointer", () => {
     // A tooltip between the cursor and the county it describes flickers in
     // and out as the pointer enters it.
-    render(
-      <CountyMap
-        counties={COUNTIES}
-        mode="share"
-        selectedFips={null}
-        onSelect={jest.fn()}
-      />,
-    );
-
-    const onHover = layerOf().props.onHover as (i: unknown) => void;
-    act(() => {
-      onHover({ object: { properties: { fips: "06057" } }, x: 10, y: 10 });
-    });
-
+    renderMap();
+    fireEvent.pointerEnter(pathFor("06057"));
     expect(screen.getByRole("presentation")).toHaveClass("pointer-events-none");
   });
 });

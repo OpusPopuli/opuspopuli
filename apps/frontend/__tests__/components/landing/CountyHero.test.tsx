@@ -6,7 +6,12 @@ import { CountyHero } from "@/components/landing/CountyHero";
 let authed = false;
 let authLoading = false;
 let reducedMotion = false;
+let hydrated = true;
 let queryResult: { data?: unknown; error?: Error } = {};
+// What the browser's fallback read of the county outlines returns.
+let browserShapes: unknown = null;
+const shapeQueries: { skip?: boolean }[] = [];
+const SHAPES = { viewBox: [0, 0, 1000, 1100], shapes: [] };
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -20,41 +25,41 @@ jest.mock("@apollo/client/react", () => ({
   useQuery: () => queryResult,
 }));
 
+// The browser's read of the published outlines (#1498).
+jest.mock("@/lib/shapes/use-shape-file", () => ({
+  useRegionShapesFile: (_type: string, skip: boolean) => {
+    shapeQueries.push({ skip });
+    return skip ? null : browserShapes;
+  },
+}));
+
 jest.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ isAuthenticated: authed, isLoading: authLoading }),
 }));
 
 jest.mock("@/lib/hooks", () => ({
   usePrefersReducedMotion: () => reducedMotion,
-  // True in these specs: they assert the post-hydration tree. The false-on-
-  // server case is covered by the useHydrated spec.
-  useHydrated: () => true,
+  // True unless a spec is asserting the server's (pre-hydration) tree.
+  useHydrated: () => hydrated,
 }));
 
-// `next/dynamic` defers the map behind a promise, so under jest the hero would
-// render only its skeleton and never the stand-in below. Resolve the loader
-// eagerly; the ssr:false behaviour it models is a browser concern, not
-// something this spec is asserting.
-jest.mock("next/dynamic", () => () => {
-  const { CountyMap } = jest.requireMock("@/components/landing/CountyMap");
-  return CountyMap;
-});
-
-// The real map needs MapLibre and a WebGL context. Stand in for it with the
-// two things the hero actually drives: which county is highlighted, and the
+// Stand in for the map with the two things the hero actually drives: which county is highlighted, and the
 // callbacks that change it.
 jest.mock("@/components/landing/CountyMap", () => ({
   CountyMap: ({
+    counties,
     selectedFips,
     onSelect,
     onHover,
   }: {
+    counties: unknown[];
     selectedFips: string;
     onSelect: (f: string) => void;
     onHover: (f: string | null) => void;
   }) => (
     <div>
       <span data-testid="highlighted">{selectedFips}</span>
+      <span data-testid="shaded">{counties.length}</span>
       <button type="button" onClick={() => onSelect("06075")}>
         click sf
       </button>
@@ -95,7 +100,10 @@ beforeEach(() => {
   authed = false;
   authLoading = false;
   reducedMotion = false;
+  hydrated = true;
   queryResult = { data: { countyThresholds: COUNTIES } };
+  browserShapes = SHAPES;
+  shapeQueries.length = 0;
 });
 
 describe("CountyHero", () => {
@@ -124,14 +132,31 @@ describe("CountyHero", () => {
     expect(screen.queryByRole("complementary")).toBeNull();
   });
 
-  it("drops the map and ledger while the counties are still loading", () => {
+  it("draws the outlines unshaded, without the ledger, while the counties load (#1111)", () => {
     queryResult = {};
-    render(<CountyHero />);
+    render(<CountyHero shapes={SHAPES} />);
 
     expect(
       screen.getByRole("heading", { level: 1, name: "counties.heading" }),
     ).toBeInTheDocument();
-    expect(screen.queryByTestId("highlighted")).toBeNull();
+    expect(screen.getByTestId("shaded")).toHaveTextContent("0");
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("draws the server's tree unshaded even with counties cached in the browser", () => {
+    // Apollo restores counties from IndexedDB before hydration; shading them
+    // on the first render would not match the server's HTML.
+    hydrated = false;
+    render(<CountyHero shapes={SHAPES} />);
+
+    expect(screen.getByTestId("shaded")).toHaveTextContent("0");
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+  });
+
+  it("shades the map once hydrated with counties", () => {
+    render(<CountyHero shapes={SHAPES} />);
+    expect(screen.getByTestId("shaded")).toHaveTextContent("3");
   });
 
   it("sends a signed-out reader to explore, with the briefing behind sign-up (#1456)", () => {
@@ -265,6 +290,30 @@ describe("CountyHero", () => {
       advance(20000);
       expect(screen.getByRole("complementary")).toHaveAccessibleName(
         "Alameda County",
+      );
+    });
+  });
+
+  describe("the county outlines (#1498)", () => {
+    it("draws the outlines the server read, without asking again", () => {
+      browserShapes = null;
+      render(<CountyHero shapes={SHAPES} />);
+      expect(screen.getByTestId("highlighted")).toBeInTheDocument();
+      expect(shapeQueries.at(-1)?.skip).toBe(true);
+    });
+
+    it("reads them in the browser when the server could not", () => {
+      render(<CountyHero shapes={null} />);
+      expect(shapeQueries.at(-1)?.skip).toBe(false);
+      expect(screen.getByTestId("highlighted")).toBeInTheDocument();
+    });
+
+    it("keeps the ledger without a map when no outlines are available", () => {
+      browserShapes = null;
+      render(<CountyHero />);
+      expect(screen.queryByTestId("highlighted")).toBeNull();
+      expect(screen.getByRole("complementary")).toHaveAccessibleName(
+        "Sonoma County",
       );
     });
   });

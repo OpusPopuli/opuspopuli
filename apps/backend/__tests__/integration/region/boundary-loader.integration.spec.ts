@@ -33,6 +33,7 @@ import type { BoundaryRow } from '../../../src/apps/region/src/domains/boundary-
 import { TigerFetcher } from '../../../src/apps/region/src/domains/boundary-fetchers/tiger.fetcher';
 import { GeoportalFetcher } from '../../../src/apps/region/src/domains/boundary-fetchers/geoportal.fetcher';
 import { ShapesBuilderService } from '../../../src/apps/region/src/domains/shapes/shapes-builder.service';
+import { ShapesPublisherService } from '../../../src/apps/region/src/domains/shapes/shapes-publisher.service';
 import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
 
 // ---------------------------------------------------------------------------
@@ -163,6 +164,10 @@ describe('BoundaryLoaderService — integration (#804)', () => {
         { provide: GeoportalFetcher, useValue: mockGeoportalFetcher },
         // Real builder: these sources name no displayProjection, so it skips.
         ShapesBuilderService,
+        // Real publisher with no storage: it reports `no-storage` and never
+        // writes to the dev stack's buckets (see shapes-publisher.integration).
+        ShapesPublisherService,
+        { provide: 'STORAGE_PROVIDER', useValue: null },
       ],
     }).compile();
 

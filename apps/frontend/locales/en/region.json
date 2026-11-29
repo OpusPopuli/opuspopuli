@@ -265,5 +265,11 @@
     "create": "Create an account",
     "signIn": "Sign in",
     "dismiss": "Not now"
+  },
+  "shapes": {
+    "inset": "Outlying parts",
+    "source": "Lines:",
+    "bestEffort": "District lines come from the county's published map. Its edges don't match the county line exactly, so this map is a best effort.",
+    "bestEffortSource": "See the source map."
   }
 }

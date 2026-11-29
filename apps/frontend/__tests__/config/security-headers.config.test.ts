@@ -172,6 +172,19 @@ describe("Security Headers Configuration", () => {
       expect(cspHeader?.value).toContain("https:");
     });
 
+    it("lets the browser read the published map shapes (#1498)", async () => {
+      process.env.NEXT_PUBLIC_SHAPES_URL =
+        "https://assets.example.org/storage/v1/object/public/shapes/";
+      const configModule =
+        await import("../../config/security-headers.config.mjs");
+      const csp = configModule
+        .getSecurityHeaders()
+        .find((h: { key: string }) => h.key === "Content-Security-Policy");
+
+      const connect = /connect-src ([^;]*)/.exec(csp?.value ?? "")?.[1] ?? "";
+      expect(connect.split(" ")).toContain("https://assets.example.org");
+    });
+
     it("should include frame-ancestors none", async () => {
       const configModule =
         await import("../../config/security-headers.config.mjs");

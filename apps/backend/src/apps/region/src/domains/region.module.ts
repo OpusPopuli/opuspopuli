@@ -86,7 +86,7 @@ import { LegislativeActionLinkerService } from './legislative-action-linker.serv
 import { BoundaryLoaderService } from './boundary-loader.service';
 import { ShapesBuilderService } from './shapes/shapes-builder.service';
 import { ShapesQueryService } from './shapes/shapes-query.service';
-import { ShapesResolver } from './shapes/shapes.resolver';
+import { ShapesPublisherService } from './shapes/shapes-publisher.service';
 import { TigerFetcher } from './boundary-fetchers/tiger.fetcher';
 import { GeoportalFetcher } from './boundary-fetchers/geoportal.fetcher';
 import { LegislativeCommitteeService } from './legislative-committee.service';
@@ -318,7 +318,6 @@ const promptClientAsyncConfig = {
     GeocodingService,
     PublicJurisdictionService,
     PublicJurisdictionResolver,
-    ShapesResolver,
     ShapesQueryService,
     CommitteeRelevanceCacheLookup,
     LegislativeCommitteeRelevanceFieldResolver,
@@ -358,6 +357,7 @@ const promptClientAsyncConfig = {
     LegislativeActionLinkerService,
     BoundaryLoaderService,
     ShapesBuilderService,
+    ShapesPublisherService,
     TigerFetcher,
     GeoportalFetcher,
     // Alias for injecting the pipeline into RegionDomainService

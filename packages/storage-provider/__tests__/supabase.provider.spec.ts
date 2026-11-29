@@ -12,6 +12,8 @@ const mockStorage = {
   createSignedUploadUrl: jest.fn(),
   remove: jest.fn(),
   upload: jest.fn(),
+  getBucket: jest.fn(),
+  createBucket: jest.fn(),
 };
 
 jest.mock("@supabase/supabase-js", () => ({
@@ -232,6 +234,40 @@ describe("SupabaseStorageProvider", () => {
       );
     });
 
+    it("sets the cache lifetime when one is given", async () => {
+      mockStorage.upload.mockResolvedValue({
+        data: { path: "k" },
+        error: null,
+      });
+
+      await provider.putStream("shapes", "v/region.json", openStream, {
+        contentLength: 13,
+        contentType: "application/json",
+        cacheMaxAgeSeconds: 31_536_000,
+      });
+
+      expect(mockStorage.upload).toHaveBeenCalledWith(
+        "v/region.json",
+        expect.anything(),
+        expect.objectContaining({ cacheControl: "31536000" }),
+      );
+    });
+
+    it("leaves the provider's default cache lifetime when none is given", async () => {
+      mockStorage.upload.mockResolvedValue({
+        data: { path: "k" },
+        error: null,
+      });
+
+      await provider.putStream("archives", "bulk/abc.zip", openStream, {
+        contentLength: 13,
+      });
+
+      expect(mockStorage.upload.mock.calls[0][2]).not.toHaveProperty(
+        "cacheControl",
+      );
+    });
+
     it("surfaces an upload failure rather than swallowing it", async () => {
       // Supabase Storage enforces a per-file limit (50 MB by default) and a
       // bulk export exceeds it. The caller records the snapshot either way, so
@@ -401,5 +437,40 @@ describe("SupabaseStorageProvider", () => {
         provider.getMetadata("test-bucket", "user1/file.txt"),
       ).rejects.toThrow(StorageError);
     });
+  });
+  describe("ensureBucket", () => {
+    it("creates a missing bucket with the visibility asked for", async () => {
+      mockStorage.getBucket.mockResolvedValue({ data: null, error: null });
+      mockStorage.createBucket.mockResolvedValue({ error: null });
+
+      expect(await provider.ensureBucket("shapes", false)).toBe(true);
+      expect(mockStorage.createBucket).toHaveBeenCalledWith("shapes", {
+        public: true,
+      });
+    });
+
+    it("accepts an existing bucket that matches", async () => {
+      mockStorage.getBucket.mockResolvedValue({
+        data: { public: false },
+        error: null,
+      });
+      expect(await provider.ensureBucket("bulk-archives")).toBe(true);
+      expect(mockStorage.createBucket).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["private, asked public", false, false],
+      ["public, asked private", true, true],
+    ])(
+      "refuses an existing bucket that is %s, without changing it",
+      async (_label, isPublic, isPrivate) => {
+        mockStorage.getBucket.mockResolvedValue({
+          data: { public: isPublic },
+          error: null,
+        });
+        expect(await provider.ensureBucket("b", isPrivate)).toBe(false);
+        expect(mockStorage.createBucket).not.toHaveBeenCalled();
+      },
+    );
   });
 });

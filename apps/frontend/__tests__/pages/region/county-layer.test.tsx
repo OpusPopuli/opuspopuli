@@ -1,15 +1,23 @@
 import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useQuery } from "@apollo/client/react";
-import CountyLayerPage from "@/app/region/county/page";
+import { CountyLayerView as CountyLayerPage } from "@/app/region/county/CountyLayerView";
 import {
   GET_MEETINGS,
   GET_REPRESENTATIVES,
   MY_COUNTY_SUPERVISORS,
 } from "@/lib/graphql/region";
 import { GET_COUNTY_THRESHOLDS } from "@/lib/graphql/counties";
+import type { CountyShapes } from "@/lib/shapes";
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+
+// The browser's read of the published county drawing (#1498).
+const mockCountyShapesFile = jest.fn();
+jest.mock("@/lib/shapes/use-shape-file", () => ({
+  useCountyShapesFile: (fips: string | undefined, skip: boolean) =>
+    mockCountyShapesFile(fips, skip),
+}));
 
 // The viewed county lives in ?fips=; home always comes from the resolved
 // jurisdiction, never from the URL.
@@ -123,6 +131,45 @@ const assembly = (i: number) => ({
   scheduledAt: "2026-09-08T00:00:00Z",
 });
 
+const drawn = (fips: string): CountyShapes => ({
+  fips,
+  viewBox: [0, 0, 1000, 800],
+  outline: {
+    jurisdictionId: "c",
+    fipsCode: fips,
+    name: "County",
+    type: "COUNTY",
+    path: "M0 0 9 0 9 9Z",
+    insetPath: null,
+    source: {
+      name: "Counties 500K",
+      url: "https://example.gov/counties",
+      retrievedAt: "2026-11-27T00:00:00Z",
+    },
+  },
+  districts: ["d4", "d5"].map((id) => ({
+    jurisdictionId: id,
+    fipsCode: null,
+    name: id,
+    type: "COUNTY_SUPERVISOR_DISTRICT",
+    path: "M0 0 1 0 1 1Z",
+    insetPath: null,
+    source: {
+      name: "Supervisorial districts",
+      url: "https://example.gov/districts",
+      retrievedAt: "2026-11-27T00:00:00Z",
+    },
+  })),
+  inset: null,
+  fit: { gapShare: 0.002, overlapShare: 0, bestEffort: false },
+});
+
+let browserShapes: CountyShapes | null = null;
+
+/** Each browser read the page asked for, as { fips, skip }. */
+const shapesCalls = () =>
+  mockCountyShapesFile.mock.calls.map(([fips, skip]) => ({ fips, skip }));
+
 function setup(
   meetings: unknown[],
   supervisors: unknown[] = [],
@@ -192,6 +239,10 @@ describe("County layer page (#1195)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockFips = null;
+    browserShapes = null;
+    mockCountyShapesFile.mockImplementation((_fips: unknown, skip: boolean) =>
+      skip ? null : browserShapes,
+    );
   });
 
   it("shows only board meetings, never legislative ones", () => {
@@ -359,5 +410,78 @@ describe("County layer page (#1195)", () => {
     expect(
       screen.getByRole("link", { name: /switcher.unknown.back/ }),
     ).toHaveAttribute("href", "/region/county");
+  });
+
+  describe("the county's shape (#1498)", () => {
+    it("reads the home county's shape in the browser, filling the reader's district", () => {
+      setup([board(1)], [BOARD[4]]);
+      state.jurisdictions = [
+        COUNTY,
+        {
+          ...COUNTY,
+          jurisdiction: {
+            ...COUNTY.jurisdiction,
+            id: "d5",
+            type: "COUNTY_SUPERVISOR_DISTRICT",
+            fipsCode: "sup-5",
+          },
+        },
+      ];
+      browserShapes = drawn("06097");
+
+      render(<CountyLayerPage />);
+
+      expect(shapesCalls().at(-1)).toEqual({ fips: "06097", skip: false });
+      const tones = [
+        ...screen.getByTestId("shapes").querySelectorAll("path"),
+      ].map((p) => p.dataset.tone);
+      expect(tones).toEqual(["land", "district", "highlight"]);
+    });
+
+    it("draws the county the server read for the URL, without asking again", () => {
+      mockFips = "06055";
+      setup([board(1)]);
+
+      render(<CountyLayerPage initialShapes={drawn("06055")} />);
+
+      expect(shapesCalls().at(-1)).toMatchObject({ skip: true });
+      // Visiting: no district of theirs to fill.
+      const tones = [
+        ...screen.getByTestId("shapes").querySelectorAll("path"),
+      ].map((p) => p.dataset.tone);
+      expect(tones).toEqual(["land", "district", "district"]);
+    });
+
+    it("draws the URL's county while the reader's location is still loading", () => {
+      mockFips = "06055";
+      setup([board(1)]);
+      state = { ...state, jurisdictions: [], loading: true, source: null };
+
+      render(<CountyLayerPage initialShapes={drawn("06055")} />);
+
+      expect(screen.getByTestId("shapes")).toBeInTheDocument();
+    });
+
+    it("ignores a server read for a different county than the one shown", () => {
+      setup([board(1)]);
+      browserShapes = drawn("06097");
+
+      render(<CountyLayerPage initialShapes={drawn("06055")} />);
+
+      expect(shapesCalls().at(-1)).toEqual({ fips: "06097", skip: false });
+    });
+
+    it("never reads a ?fips= that isn't a county code", () => {
+      mockFips = "abc";
+      setup([board(1)], [BOARD[4]]);
+      render(<CountyLayerPage />);
+      expect(shapesCalls().every(({ skip }) => skip)).toBe(true);
+    });
+
+    it("draws nothing when the county has no shapes", () => {
+      setup([board(1)]);
+      render(<CountyLayerPage />);
+      expect(screen.queryByTestId("shapes")).not.toBeInTheDocument();
+    });
   });
 });

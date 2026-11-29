@@ -3444,6 +3444,9 @@ model ShapeFrame {
   jurisdiction   Jurisdiction?       @relation("ShapeFrameCounty", fields: [jurisdictionId], references: [id], onUpdate: Cascade, onDelete: Cascade)
   /// [minX, minY, width, height] in drawing units.
   viewBox        Int[]               @map("view_box")
+  /// The inset's view box, when the county has parts far from its main body
+  /// (#1498). Empty when everything fits in the main frame.
+  insetViewBox   Int[]               @map("inset_view_box")
   projectionSrid Int                 @map("projection_srid")
   /// How well the county's district plan fits its outline, as shares of the
   /// county's area. All three null when the frame has no districts.
@@ -3459,6 +3462,19 @@ model ShapeFrame {
   @@map("shape_frames")
 }
 
+/// One version of the map shapes this node published to public storage
+/// (#1498): files under `shapes/<version>/`, named by a hash of their bytes.
+/// Node-local; the corpus transfer leaves it behind.
+model ShapePublication {
+  version     String   @id
+  fileCount   Int      @map("file_count")
+  byteSize    Int      @map("byte_size")
+  publishedAt DateTime @default(now()) @map("published_at") @db.Timestamptz
+
+  @@index([publishedAt(sort: Desc)])
+  @@map("shape_publications")
+}
+
 /// One jurisdiction drawn in one frame, as ready-to-draw SVG path data.
 model JurisdictionShape {
   frameKey       String       @map("frame_key")
@@ -3466,6 +3482,8 @@ model JurisdictionShape {
   jurisdictionId String       @map("jurisdiction_id")
   jurisdiction   Jurisdiction @relation(fields: [jurisdictionId], references: [id], onUpdate: Cascade, onDelete: Cascade)
   path           String
+  /// This jurisdiction's outlying parts, in the frame's inset view box (#1498).
+  insetPath      String?      @map("inset_path")
   /// Shown beside the drawing: a shape that can't cite its source isn't stored.
   sourceName     String       @map("source_name")
   sourceUrl      String       @map("source_url")

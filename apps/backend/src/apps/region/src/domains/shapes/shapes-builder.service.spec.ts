@@ -276,6 +276,43 @@ describe('ShapesBuilderService (#1475)', () => {
     expect(sql.some((q) => q.includes('WITH c AS'))).toBe(false);
   });
 
+  it('frames a county on its main body and insets a far island (#1498)', async () => {
+    const world = twoCounties();
+    // County a: a 1000 m square main body, plus a 50 m island 5 km away.
+    world.projected[0].geom = JSON.stringify({
+      type: 'MultiPolygon',
+      coordinates: [
+        JSON.parse(square(0)).coordinates,
+        JSON.parse(square(6000, 50)).coordinates,
+      ],
+    });
+    const { builder, tx } = builderFor(world);
+
+    await builder.build(REGION, COUNTIES);
+
+    const frames = tx.shapeFrame.createMany.mock.calls[0][0].data;
+    const a = frames.find(
+      (f: { jurisdictionId: string }) => f.jurisdictionId === 'a',
+    );
+    const b = frames.find(
+      (f: { jurisdictionId: string }) => f.jurisdictionId === 'b',
+    );
+    expect(a.insetViewBox).toHaveLength(4);
+    expect(b.insetViewBox).toEqual([]);
+    const shapes = tx.jurisdictionShape.createMany.mock.calls[0][0].data;
+    const outlineA = shapes.find(
+      (s: { frameKey: string; jurisdictionId: string }) =>
+        s.frameKey === a.frameKey && s.jurisdictionId === 'a',
+    );
+    expect(outlineA.path).toMatch(/^M/);
+    expect(outlineA.insetPath).toMatch(/^M/);
+    // The district lies in the main body, so it has no inset part.
+    const district = shapes.find(
+      (s: { jurisdictionId: string }) => s.jurisdictionId === 'a-1',
+    );
+    expect(district.insetPath).toBeNull();
+  });
+
   it('leaves out one degenerate county instead of failing the build', async () => {
     const world = twoCounties();
     world.projected.push({

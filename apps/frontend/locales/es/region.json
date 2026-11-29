@@ -265,5 +265,11 @@
     "create": "Crear una cuenta",
     "signIn": "Iniciar sesión",
     "dismiss": "Ahora no"
+  },
+  "shapes": {
+    "inset": "Partes alejadas",
+    "source": "Líneas:",
+    "bestEffort": "Las líneas de los distritos provienen del mapa publicado por el condado. Sus bordes no coinciden exactamente con el límite del condado, así que este mapa es aproximado.",
+    "bestEffortSource": "Ver el mapa de origen."
   }
 }

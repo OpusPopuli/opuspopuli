@@ -15,6 +15,10 @@ import {
   ShapesBuilderService,
   type ShapesBuildResult,
 } from './shapes/shapes-builder.service';
+import {
+  type ShapesPublishResult,
+  ShapesPublisherService,
+} from './shapes/shapes-publisher.service';
 import { GeoportalFetcher } from './boundary-fetchers/geoportal.fetcher';
 import type {
   BoundaryRow,
@@ -89,6 +93,8 @@ export interface BoundaryLoadResult {
   /** The map-shapes step, last; rebuilt when either step above changed
    * anything, or when no shapes exist yet (#1475). */
   shapes?: ShapesBuildResult;
+  /** Publishing the shapes to public storage for the map (#1498). */
+  publish?: ShapesPublishResult;
   counts: {
     /** Rows already in jurisdictions before this run. */
     existing: number;
@@ -135,6 +141,7 @@ export class BoundaryLoaderService {
     private readonly tigerFetcher: TigerFetcher,
     private readonly geoportalFetcher: GeoportalFetcher,
     private readonly shapesBuilder: ShapesBuilderService,
+    private readonly shapesPublisher: ShapesPublisherService,
   ) {}
 
   /**
@@ -154,7 +161,8 @@ export class BoundaryLoaderService {
       groups,
       opts.force === true || changed,
     );
-    return { ...result, display, shapes };
+    const publish = await this.publishShapes(shapes);
+    return { ...result, display, shapes, ...(publish && { publish }) };
   }
 
   /** Region sources and enabled counties' sources, or why there are none. */
@@ -184,6 +192,26 @@ export class BoundaryLoaderService {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`BoundaryLoader: shapes build failed (${message}).`);
       return { frames: 0, shapes: 0, incompleteTypes: [], error: message };
+    }
+  }
+
+  /**
+   * Publish what the shapes step left in the database, whether it rebuilt or
+   * found them current: the first deploy after #1498 has shapes but nothing
+   * published. Not after a failed build, nor while another service is mid-
+   * replace, which would publish the shapes it is about to overwrite.
+   * Reported, never thrown, like the build.
+   */
+  private async publishShapes(
+    built: ShapesBuildResult,
+  ): Promise<ShapesPublishResult | undefined> {
+    if (built.error || built.skipped === 'busy') return undefined;
+    try {
+      return await this.shapesPublisher.publish();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`BoundaryLoader: shapes publish failed (${message}).`);
+      return { files: 0, bytes: 0, pruned: 0, error: message };
     }
   }
 

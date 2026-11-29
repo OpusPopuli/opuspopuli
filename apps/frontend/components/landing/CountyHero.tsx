@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth-context";
@@ -13,28 +12,11 @@ import {
   type CountyThreshold,
   type CountyThresholdsData,
 } from "@/lib/graphql/counties";
+import type { RegionShapes } from "@/lib/shapes";
+import { useRegionShapesFile } from "@/lib/shapes/use-shape-file";
+import { CountyMap } from "./CountyMap";
 import { CountyRail } from "./CountyRail";
 import { MapModeToggle, type MapMode } from "./MapModeToggle";
-
-/**
- * MapLibre touches `window` at construction, so the map cannot render on the
- * server: `ssr: false` is required for the build, not an optimisation. It also
- * keeps ~400-450KB of MapLibre and deck.gl out of the route's initial JS.
- * #1111 takes that further with a pre-rendered snapshot so the first paint does
- * not wait on the bundle at all.
- */
-const CountyMap = dynamic(
-  () => import("./CountyMap").then((m) => m.CountyMap),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className="aspect-[85/100] w-full max-w-[440px] animate-pulse bg-surface-alt/40"
-        aria-hidden="true"
-      />
-    ),
-  },
-);
 
 /** Sonoma: where this was built, and where a reader who does nothing lands. */
 const DEFAULT_FIPS = "06097";
@@ -48,7 +30,12 @@ const CYCLE_MS = 5000;
  * (#1105 criterion 9) beyond whether a session exists, which decides only
  * whether the map tours and which way the button points.
  */
-export function CountyHero() {
+export function CountyHero({
+  shapes: serverShapes = null,
+}: Readonly<{
+  /** The county outlines, read on the server (app/page.tsx). */
+  shapes?: RegionShapes | null;
+}>) {
   const { t } = useTranslation("landing");
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const reducedMotion = usePrefersReducedMotion();
@@ -59,6 +46,9 @@ export function CountyHero() {
   const [touring, setTouring] = useState(true);
 
   const { data, error } = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS);
+  // Read again in the browser only when the server's read failed.
+  const browserShapes = useRegionShapesFile("COUNTY", serverShapes !== null);
+  const shapes = serverShapes ?? browserShapes;
   const counties = useMemo(
     () => data?.countyThresholds ?? [],
     [data?.countyThresholds],
@@ -100,6 +90,10 @@ export function CountyHero() {
   // this column's first child and the client renders the map's Suspense
   // boundary, and React discards the whole hero and re-renders it.
   const hasData = hydrated && !error && counties.length > 0;
+  // The outlines need none of that: they are in the server's HTML, drawn
+  // unshaded until the figures arrive and shade them in (#1111). Shading
+  // from `counties` before `hydrated` would recreate the mismatch above.
+  const showMap = shapes !== null && !error;
 
   return (
     <section
@@ -124,21 +118,22 @@ export function CountyHero() {
         </div>
 
         <div className="lg:[grid-area:map]">
+          {showMap && (
+            <CountyMap
+              counties={hasData ? counties : NO_COUNTIES}
+              shapes={shapes}
+              mode={mode}
+              selectedFips={hoveredFips ?? selectedFips}
+              onSelect={choose}
+              onHover={setHoveredFips}
+              reducedMotion={reducedMotion}
+            />
+          )}
           {hasData && (
-            <>
-              <CountyMap
-                counties={counties}
-                mode={mode}
-                selectedFips={hoveredFips ?? selectedFips}
-                onSelect={choose}
-                onHover={setHoveredFips}
-                reducedMotion={reducedMotion}
-              />
-              <div className="mt-4 flex max-w-[440px] flex-wrap items-center justify-between gap-4">
-                <MapModeToggle value={mode} onChange={setMode} />
-                <Legend />
-              </div>
-            </>
+            <div className="mt-4 flex max-w-[440px] flex-wrap items-center justify-between gap-4">
+              <MapModeToggle value={mode} onChange={setMode} />
+              <Legend />
+            </div>
           )}
           {/* Below the map, not above it: the shapes make the claim, and this
               names it. Reading the attribution first asks for agreement before
@@ -158,6 +153,9 @@ export function CountyHero() {
     </section>
   );
 }
+
+/** Stable, so the map's memoised lookups survive re-renders mid-load. */
+const NO_COUNTIES: CountyThreshold[] = [];
 
 /** Falls back to the first county so the panel is never empty mid-load. */
 function pickShown(
