@@ -8,7 +8,7 @@
  * 12 hours of production logs contained none of it. Fixing it required
  * shipping code to move one log call.
  */
-import { Logger } from '@nestjs/common';
+import { ConsoleLogger, Logger } from '@nestjs/common';
 import { LogLevel } from '@opuspopuli/logging-provider';
 import {
   installStructuredLogger,
@@ -113,7 +113,8 @@ describe('installStructuredLogger (#1510)', () => {
 
   afterEach(() => {
     process.env = { ...saved };
-    Logger.overrideLogger(true);
+    // `overrideLogger(true)` would leave no logger at all; restore Nest's.
+    Logger.overrideLogger(new ConsoleLogger());
     jest.restoreAllMocks();
   });
 

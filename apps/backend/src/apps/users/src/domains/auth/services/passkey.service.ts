@@ -216,9 +216,8 @@ export class PasskeyService {
     const identifier = email || `anon_${randomUUID()}`;
     await this.storeChallenge(identifier, options.challenge, 'authentication');
 
-    this.logger.log(
-      `Generated authentication options, identifier: ${identifier}`,
-    );
+    const flow = email ? 'for an account' : 'discoverable';
+    this.logger.log(`Generated authentication options (${flow})`);
     return { options, identifier };
   }
 

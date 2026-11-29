@@ -1,4 +1,4 @@
-import { Logger } from "@nestjs/common";
+import { ConsoleLogger, Logger } from "@nestjs/common";
 import { createLogger } from "../src/logger";
 import { createNestLogger, NestLoggerSink } from "../src/nest-logger";
 import { LogLevel } from "../src/types";
@@ -17,7 +17,8 @@ describe("createNestLogger (#1510)", () => {
   });
 
   afterEach(() => {
-    Logger.overrideLogger(true);
+    // `overrideLogger(true)` would leave no logger at all; restore Nest's.
+    Logger.overrideLogger(new ConsoleLogger());
     jest.restoreAllMocks();
   });
 
@@ -93,6 +94,33 @@ describe("createNestLogger (#1510)", () => {
         "cannot start",
         undefined,
         "Boot",
+      );
+    });
+
+    it("puts a plain string after an error on its own line, as Nest does", () => {
+      // ConsoleLogger reads it as the stack slot and prints it below.
+      new Logger("Sync").error("Sync failed", "upstream said no");
+      expect(target.error).toHaveBeenCalledWith(
+        "Sync failed\nupstream said no",
+        undefined,
+        "Sync",
+      );
+    });
+
+    it("stays installed, and narrows, when Nest is given a level list", () => {
+      // What `createApplicationContext(AppModule, { logger: [...] })` does.
+      Logger.overrideLogger(["log", "warn", "error"]);
+      const logger = new Logger("Script");
+      logger.debug("hidden");
+      logger.verbose("hidden");
+      logger.log("shown");
+      logger.error("shown too");
+      expect(target.debug).not.toHaveBeenCalled();
+      expect(target.log).toHaveBeenCalledWith("shown", "Script");
+      expect(target.error).toHaveBeenCalledWith(
+        "shown too",
+        undefined,
+        "Script",
       );
     });
 

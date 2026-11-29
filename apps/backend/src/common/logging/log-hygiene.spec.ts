@@ -52,12 +52,16 @@ describe('log hygiene (#1510)', () => {
     // A service or worker `main.ts`, or an operator script that builds a
     // Nest context. Each starts a process whose every `new Logger(...)`
     // line must be redacted from the first one, including preflight's.
+    // bootstrap.ts is the services' shared NestFactory.create, called from
+    // their main.ts after the install; it is not an entry point itself.
+    const SHARED_BOOTSTRAP = join(BACKEND_SRC, 'common', 'bootstrap.ts');
     const entryPoints = sourceFiles(BACKEND_SRC).filter(
       (file) =>
         file.endsWith('/main.ts') ||
-        readFileSync(file, 'utf8').includes(
-          'NestFactory.createApplicationContext(',
-        ),
+        (file !== SHARED_BOOTSTRAP &&
+          /NestFactory\.create(?:ApplicationContext)?\(/.test(
+            readFileSync(file, 'utf8'),
+          )),
     );
 
     it('finds the services, workers and scripts', () => {

@@ -250,7 +250,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
       const userId = await this.getUserIdByUsername(username);
 
       if (!userId) {
-        throw new Error(`User not found: ${username}`);
+        throw new Error("User not found");
       }
 
       // Confirm the user by setting email_confirmed_at
@@ -262,11 +262,11 @@ export class SupabaseAuthProvider implements IAuthProvider {
         throw error;
       }
 
-      this.logger.log(`User confirmed: ${username}`);
+      this.logger.log("User confirmed");
     } catch (error) {
       this.logger.error(`Error confirming user: ${(error as Error).message}`);
       throw new AuthError(
-        `Failed to confirm user ${username}`,
+        "Failed to confirm user",
         "CONFIRM_ERROR",
         error as Error,
       );
@@ -278,7 +278,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
       const userId = await this.getUserIdByUsername(username);
 
       if (!userId) {
-        throw new Error(`User not found: ${username}`);
+        throw new Error("User not found");
       }
 
       const { error } = await this.supabase.auth.admin.deleteUser(userId);
@@ -287,12 +287,12 @@ export class SupabaseAuthProvider implements IAuthProvider {
         throw error;
       }
 
-      this.logger.log(`User deleted: ${username}`);
+      this.logger.log("User deleted");
       return true;
     } catch (error) {
       this.logger.error(`Error deleting user: ${(error as Error).message}`);
       throw new AuthError(
-        `Failed to delete user ${username}`,
+        "Failed to delete user",
         "DELETE_ERROR",
         error as Error,
       );
@@ -312,7 +312,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
     const userId = await this.getUserIdByUsername(username);
 
     if (!userId) {
-      throw new Error(`User not found: ${username}`);
+      throw new Error("User not found");
     }
 
     const { data: userData, error: getUserError } =
@@ -352,13 +352,13 @@ export class SupabaseAuthProvider implements IAuthProvider {
         }
       }
 
-      this.logger.log(`User ${username} added to group ${group}`);
+      this.logger.log(`User added to group ${group}`);
     } catch (error) {
       this.logger.error(
         `Error adding user to group: ${(error as Error).message}`,
       );
       throw new AuthError(
-        `Failed to add user ${username} to group ${group}`,
+        `Failed to add user to group ${group}`,
         "ADD_GROUP_ERROR",
         error as Error,
       );
@@ -383,13 +383,13 @@ export class SupabaseAuthProvider implements IAuthProvider {
         throw error;
       }
 
-      this.logger.log(`User ${username} removed from group ${group}`);
+      this.logger.log(`User removed from group ${group}`);
     } catch (error) {
       this.logger.error(
         `Error removing user from group: ${(error as Error).message}`,
       );
       throw new AuthError(
-        `Failed to remove user ${username} from group ${group}`,
+        `Failed to remove user from group ${group}`,
         "REMOVE_GROUP_ERROR",
         error as Error,
       );
@@ -440,7 +440,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
         : await this.getEmailByUsername(username);
 
       if (!email) {
-        throw new Error(`User not found: ${username}`);
+        throw new Error("User not found");
       }
 
       const { error } = await this.supabase.auth.resetPasswordForEmail(email);
@@ -449,14 +449,14 @@ export class SupabaseAuthProvider implements IAuthProvider {
         throw error;
       }
 
-      this.logger.log(`Forgot password initiated for: ${username}`);
+      this.logger.log("Forgot password initiated");
       return true;
     } catch (error) {
       this.logger.error(
         `Error initiating forgot password: ${(error as Error).message}`,
       );
       throw new AuthError(
-        `Failed to initiate forgot password for ${username}`,
+        "Failed to initiate forgot password",
         "FORGOT_PASSWORD_ERROR",
         error as Error,
       );
@@ -475,7 +475,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
         : await this.getEmailByUsername(username);
 
       if (!email) {
-        throw new Error(`User not found: ${username}`);
+        throw new Error("User not found");
       }
 
       // Verify the OTP token
@@ -508,14 +508,14 @@ export class SupabaseAuthProvider implements IAuthProvider {
         }
       }
 
-      this.logger.log(`Password reset confirmed for: ${username}`);
+      this.logger.log("Password reset confirmed");
       return true;
     } catch (error) {
       this.logger.error(
         `Error confirming forgot password: ${(error as Error).message}`,
       );
       throw new AuthError(
-        `Failed to confirm forgot password for ${username}`,
+        "Failed to confirm forgot password",
         "CONFIRM_FORGOT_PASSWORD_ERROR",
         error as Error,
       );

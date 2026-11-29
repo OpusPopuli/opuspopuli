@@ -195,7 +195,8 @@ redaction (in every environment), `LOG_LEVEL`, JSON in production — because
 each entry point calls `installStructuredLogger('<service>')` before preflight.
 Before #1510 none did, and every sign-in logged an email in plain text. A new
 service, worker or script must do the same, and log a record's id, never its
-email, phone or address. Workspace packages must also share the backend's one
+email, phone or address — where there is no id yet (a failed login), the
+`maskEmail`/`maskIpAddress` form from `common/utils/pii-masker`. Workspace packages must also share the backend's one
 copy of `@nestjs/common`: a second copy has its own `Logger` the override never
 reaches. `src/common/logging/log-hygiene.spec.ts` fails on any of the three —
 an entry point without the logger, a second `@nestjs/common`, or a

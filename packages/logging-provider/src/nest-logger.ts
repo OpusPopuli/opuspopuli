@@ -63,7 +63,11 @@ function splitError(args: unknown[]): ParsedCall {
   if (last !== undefined && typeof last !== "string") {
     return { messages, context };
   }
-  return { messages: messages.slice(0, -1), context, stack: last as string };
+  return {
+    messages: messages.slice(0, -1),
+    context,
+    stack: typeof last === "string" ? last : undefined,
+  };
 }
 
 function render(value: unknown): string {
@@ -82,29 +86,46 @@ function toMessage({ messages, stack }: ParsedCall): string {
   return stack ? `${text}\n${stack}` : text;
 }
 
+type NestLevel = "log" | "warn" | "debug" | "verbose" | "error" | "fatal";
+type SinkLevel = "log" | "warn" | "debug";
+
 /**
- * A Nest LoggerService that writes through `sink`. Install it with
- * `app.useLogger(createNestLogger(app.get(LOGGER)))`.
+ * A Nest LoggerService that writes through `sink`. Install it for the whole
+ * process with `Logger.overrideLogger(createNestLogger(createLogger(...)))`.
+ *
+ * The sink's own level (LOG_LEVEL) always applies. Nest's level list — the
+ * `logger: ['log', 'warn', 'error']` an app context can be created with —
+ * narrows it further, as it does for ConsoleLogger.
  */
 export function createNestLogger(sink: NestLoggerSink): LoggerService {
+  let enabled: ReadonlySet<string> | null = null;
+  const isOn = (level: NestLevel) => enabled === null || enabled.has(level);
+
   const write =
-    (level: "debug" | "log" | "warn") =>
+    (level: NestLevel, to: SinkLevel) =>
     (...args: unknown[]): void => {
+      if (!isOn(level)) return;
       const call = splitContext(args);
-      sink[level](toMessage(call), call.context);
+      sink[to](toMessage(call), call.context);
     };
 
-  const writeError = (...args: unknown[]): void => {
-    const call = splitError(args);
-    sink.error(toMessage(call), undefined, call.context);
-  };
+  const writeError =
+    (level: NestLevel) =>
+    (...args: unknown[]): void => {
+      if (!isOn(level)) return;
+      const call = splitError(args);
+      sink.error(toMessage(call), undefined, call.context);
+    };
 
   return {
-    log: write("log"),
-    warn: write("warn"),
-    debug: write("debug"),
-    verbose: write("debug"),
-    error: writeError,
-    fatal: writeError,
+    log: write("log", "log"),
+    warn: write("warn", "warn"),
+    debug: write("debug", "debug"),
+    verbose: write("verbose", "debug"),
+    error: writeError("error"),
+    fatal: writeError("fatal"),
+    setLogLevels: (levels: readonly string[]) => {
+      enabled = new Set(levels);
+    },
   };
 }
