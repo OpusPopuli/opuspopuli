@@ -158,6 +158,25 @@ describe("createNestLogger (#1510)", () => {
       expect(entry.level).toBe("info");
     });
 
+    it("redacts a value that lands in the context field", () => {
+      const out = jest.spyOn(console, "log").mockImplementation();
+      Logger.overrideLogger(
+        createNestLogger(
+          createLogger({
+            serviceName: "users-service",
+            format: "json",
+            redactPii: true,
+          }),
+        ),
+      );
+
+      // Contextless, so Nest reads the trailing string as the context.
+      Logger.log("Sign-in", "someone@example.com");
+
+      const [entry] = jsonLines(out);
+      expect(entry.context).toBe("[EMAIL_REDACTED]");
+    });
+
     it("redacts PII inside a folded stack trace", () => {
       const out = jest.spyOn(console, "error").mockImplementation();
       Logger.overrideLogger(

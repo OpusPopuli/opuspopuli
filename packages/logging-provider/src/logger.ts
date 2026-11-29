@@ -365,6 +365,9 @@ export class StructuredLogger implements ILogger, LoggerService {
     return {
       ...entry,
       message: this.redactString(entry.message),
+      // A trailing string on a contextless Nest Logger call becomes the
+      // context, so a caller's value can land here as well as in message.
+      context: entry.context ? this.redactString(entry.context) : undefined,
       meta: entry.meta ? this.redactObject(entry.meta) : undefined,
       error: entry.error
         ? {
