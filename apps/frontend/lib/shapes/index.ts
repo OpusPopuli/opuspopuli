@@ -121,38 +121,45 @@ function isManifest(value: unknown): value is ShapesManifest {
   );
 }
 
-async function readManifest(get: JsonFetcher): Promise<ShapesManifest | null> {
-  const manifest = await get(
-    `${shapesBaseUrl()}manifest.json`,
-    MANIFEST_MAX_AGE_SECONDS,
-  );
+async function readManifest(
+  get: JsonFetcher,
+  base: string,
+): Promise<ShapesManifest | null> {
+  const manifest = await get(`${base}manifest.json`, MANIFEST_MAX_AGE_SECONDS);
   return isManifest(manifest) ? manifest : null;
 }
 
 async function readPublished<T>(
   path: string | undefined,
   get: JsonFetcher,
+  base: string,
 ): Promise<T | null> {
   if (!path || !PUBLISHED_PATH.test(path)) return null;
-  const body = await get(`${shapesBaseUrl()}${path}`, FILE_MAX_AGE_SECONDS);
+  const body = await get(`${base}${path}`, FILE_MAX_AGE_SECONDS);
   return (body as T | null) ?? null;
 }
 
-/** One region layer, or null when it isn't published or can't be read. */
+/**
+ * One region layer, or null when it isn't published or can't be read.
+ * `base` is where to read from; the server may reach the files by another
+ * address than the browser does (lib/server/shapes).
+ */
 export async function readRegionShapes(
   type: string,
   get: JsonFetcher,
+  base: string = shapesBaseUrl(),
 ): Promise<RegionShapes | null> {
-  const manifest = await readManifest(get);
-  return readPublished<RegionShapes>(manifest?.region[type], get);
+  const manifest = await readManifest(get, base);
+  return readPublished<RegionShapes>(manifest?.region[type], get, base);
 }
 
 /** One county's drawing, or null when it isn't published or can't be read. */
 export async function readCountyShapes(
   fips: string | null | undefined,
   get: JsonFetcher,
+  base: string = shapesBaseUrl(),
 ): Promise<CountyShapes | null> {
   if (!isCountyFips(fips)) return null;
-  const manifest = await readManifest(get);
-  return readPublished<CountyShapes>(manifest?.counties[fips], get);
+  const manifest = await readManifest(get, base);
+  return readPublished<CountyShapes>(manifest?.counties[fips], get, base);
 }
