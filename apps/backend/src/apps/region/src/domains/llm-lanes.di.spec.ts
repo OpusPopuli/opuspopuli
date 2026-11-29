@@ -1,4 +1,4 @@
-import { Inject, Injectable, Module } from '@nestjs/common';
+import { Inject, Injectable, Logger, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { ILLMProvider } from '@opuspopuli/common';
@@ -140,27 +140,16 @@ describe('LLM inference lanes (roadmap §6.4)', () => {
     process.env.LLM_MODEL = 'olmo-3.1:32b-instruct';
     process.env.LLM_INGESTION_URL = 'http://mini:11434';
 
-    // Captured off the streams rather than by spying on `Logger.prototype`.
-    // The logger lives inside `@opuspopuli/llm-provider`, which resolves its
-    // OWN `@nestjs/common` in the pnpm workspace — so the prototype patched
-    // here is a different object and the spy silently observes nothing. What
-    // an operator actually sees is what is worth asserting anyway.
-    const written: string[] = [];
-    const capture = (chunk: unknown): boolean => {
-      written.push(String(chunk));
-      return true;
-    };
-    const err = jest
-      .spyOn(process.stderr, 'write')
-      .mockImplementation(capture as never);
-    const out = jest
-      .spyOn(process.stdout, 'write')
-      .mockImplementation(capture as never);
+    // On the Logger class itself. This used to capture the streams instead:
+    // `@opuspopuli/llm-provider` resolved its own copy of `@nestjs/common`, so
+    // a spy on this file's `Logger.prototype` saw nothing. #1510 made every
+    // workspace package share the backend's copy (log-hygiene.spec pins it),
+    // which is also why Nest's TestingLogger now swallows this warn line.
+    const warn = jest.spyOn(Logger.prototype, 'warn');
 
     const consumer = await lanes();
-
-    err.mockRestore();
-    out.mockRestore();
+    const written = warn.mock.calls.map(([message]) => String(message));
+    warn.mockRestore();
 
     // Pointing ingestion at a second host without naming its model sends the
     // ANALYSIS model there — a 32B at ~21.4GB aimed at a machine chosen for a
