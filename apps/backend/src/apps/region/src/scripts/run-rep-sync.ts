@@ -15,12 +15,14 @@
  */
 
 import { NestFactory } from '@nestjs/core';
+import { installStructuredLogger } from '../../../../common/logging/logging-config';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { RegionDomainService } from '../domains/region.service';
 import { DataType } from '@opuspopuli/region-provider';
 
 async function main(): Promise<void> {
+  installStructuredLogger('run-rep-sync');
   const logger = new Logger('run-rep-sync');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['log', 'warn', 'error'],

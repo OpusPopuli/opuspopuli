@@ -19,11 +19,13 @@
  */
 
 import { NestFactory } from '@nestjs/core';
+import { installStructuredLogger } from '../../../../common/logging/logging-config';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { LegislativeActionLinkerService } from '../domains/legislative-action-linker.service';
 
 async function main(): Promise<void> {
+  installStructuredLogger('run-relink-minutes');
   const logger = new Logger('run-relink-minutes');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['log', 'warn', 'error'],

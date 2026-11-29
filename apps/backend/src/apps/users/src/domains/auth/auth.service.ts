@@ -209,7 +209,7 @@ export class AuthService {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
       // Still return true to not reveal if email exists
-      this.logger.warn(`Magic link requested for non-existent user: ${email}`);
+      this.logger.warn('Magic link requested for an address with no account');
       return true;
     }
 
@@ -248,7 +248,7 @@ export class AuthService {
     if (existingUser) {
       // User exists, just send a login magic link instead
       this.logger.log(
-        `User already exists, sending login magic link: ${email}`,
+        `User already exists, sending login magic link: ${existingUser.id}`,
       );
       return this.sendMagicLink(email, redirectTo);
     }
@@ -286,9 +286,7 @@ export class AuthService {
       );
     }
 
-    this.logger.log(
-      `Generating tokens for passkey-authenticated user: ${user.email}`,
-    );
+    this.logger.log('Generating tokens for passkey-authenticated user');
     return this.authProvider.createSessionForUser(user.email);
   }
 
@@ -329,7 +327,7 @@ export class AuthService {
         const supabaseUserId = jwtPayload.sub as string;
         if (supabaseUserId && user.id !== supabaseUserId) {
           this.logger.log(
-            `Syncing app user ID to match Supabase auth ID for ${email}`,
+            `Syncing app user ID ${user.id} to Supabase auth ID ${supabaseUserId}`,
           );
           await this.usersService.updateUserId(user.id, supabaseUserId);
         }
@@ -338,7 +336,7 @@ export class AuthService {
       this.logger.warn(`Failed to decode JWT for ID sync — skipping`);
     }
 
-    this.logger.log(`Exchanging Supabase session for user: ${email}`);
+    this.logger.log('Exchanging Supabase session');
 
     // Return the already-valid GoTrue tokens directly.
     // No need to create a new session — GoTrue already issued valid tokens
@@ -418,7 +416,7 @@ export class AuthService {
       await this.emailService!.sendWelcomeEmail(userId, email, username);
     } catch (err) {
       this.logger.warn(
-        `Failed to send welcome email to ${email}: ${(err as Error).message}`,
+        `Failed to send welcome email to ${userId}: ${(err as Error).message}`,
       );
     }
   }

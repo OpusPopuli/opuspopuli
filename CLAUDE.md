@@ -190,6 +190,17 @@ of every line the log pipeline is parsing.
 An unrecognised value falls back to the default and warns at startup rather
 than silently selecting nothing.
 
+**Every `new Logger(...)` line goes through the structured logger** — PII
+redaction (in every environment), `LOG_LEVEL`, JSON in production — because
+each entry point calls `installStructuredLogger('<service>')` before preflight.
+Before #1510 none did, and every sign-in logged an email in plain text. A new
+service, worker or script must do the same, and log a record's id, never its
+email, phone or address. Workspace packages must also share the backend's one
+copy of `@nestjs/common`: a second copy has its own `Logger` the override never
+reaches. `src/common/logging/log-hygiene.spec.ts` fails on any of the three —
+an entry point without the logger, a second `@nestjs/common`, or a
+personal-data field the data scan finds reaching a log, error or prompt.
+
 ## SonarCloud quality gates
 
 - **Cognitive complexity ≤ 15** per function. Extract named helpers rather than nesting.

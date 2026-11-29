@@ -112,7 +112,7 @@ export class PasskeyService {
     // Store challenge for verification
     await this.storeChallenge(email, options.challenge, 'registration');
 
-    this.logger.log(`Generated registration options for user: ${email}`);
+    this.logger.log(`Generated registration options for user: ${userId}`);
     return options;
   }
 
@@ -145,7 +145,7 @@ export class PasskeyService {
     });
 
     this.logger.log(
-      `Verified registration for user: ${email}, success: ${verification.verified}`,
+      `Verified passkey registration, success: ${verification.verified}`,
     );
     return verification;
   }
@@ -283,7 +283,7 @@ export class PasskeyService {
       });
 
       this.logger.log(
-        `Verified authentication for user: ${credential.user.email}`,
+        `Verified authentication for user: ${credential.user.id}`,
       );
     }
 

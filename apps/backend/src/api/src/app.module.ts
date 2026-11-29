@@ -12,9 +12,10 @@ import { GraphQLModule } from '@nestjs/graphql';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { IncomingMessage } from 'node:http';
 import { Request, Response } from 'express';
-import { LoggingModule, LogLevel } from '@opuspopuli/logging-provider';
+import { LoggingModule } from '@opuspopuli/logging-provider';
 
 import {
+  createLoggingConfig,
   GATEWAY_THROTTLER_CONFIG,
   throttlerModuleOptions,
 } from 'src/common/config/shared-app.config';
@@ -111,19 +112,9 @@ const handleAuth = ({ req, res }: { req: Request; res: Response }) => {
       validationOptions: { abortEarly: false },
       isGlobal: true,
     }),
-    LoggingModule.forRootAsync({
-      imports: [ConfigModule],
-      useFactory: (configService: ConfigService) => ({
-        serviceName: 'api-gateway',
-        level:
-          configService.get('NODE_ENV') === 'production'
-            ? LogLevel.INFO
-            : LogLevel.DEBUG,
-        format:
-          configService.get('NODE_ENV') === 'production' ? 'json' : 'pretty',
-      }),
-      inject: [ConfigService],
-    }),
+    // The shared config, like every subgraph: until #1510 the gateway built
+    // its own, which ignored LOG_LEVEL and redacted only in production.
+    LoggingModule.forRootAsync(createLoggingConfig('api-gateway')),
     // Limits live in shared-app.config.ts alongside the subgraph ones.
     //
     // They were inline here, and that is exactly how the first fix missed:

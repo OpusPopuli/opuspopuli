@@ -18,11 +18,13 @@
  */
 
 import { NestFactory } from '@nestjs/core';
+import { installStructuredLogger } from '../../../../common/logging/logging-config';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { PropositionEmbeddingService } from '../domains/proposition-embedding.service';
 
 async function main(): Promise<void> {
+  installStructuredLogger('backfill-proposition-embeddings');
   const logger = new Logger('backfill-proposition-embeddings');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['log', 'warn', 'error'],

@@ -113,7 +113,7 @@ export class WebSocketAuthService {
         clearance: (decoded['user_metadata']?.clearance as string) || '',
       };
 
-      this.logger.debug(`WebSocket authenticated user: ${user.email}`);
+      this.logger.debug(`WebSocket authenticated user: ${user.id}`);
       return user;
     } catch (error) {
       const errorMessage =

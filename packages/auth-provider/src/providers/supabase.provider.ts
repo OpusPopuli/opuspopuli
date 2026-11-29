@@ -222,7 +222,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
           throw error;
         }
 
-        this.logger.log(`User authenticated: ${email}`);
+        this.logger.log(`User authenticated: ${data.user?.id}`);
         return data.session
           ? this.sessionToAuthResult(data.session)
           : {
@@ -236,7 +236,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
           `Error authenticating user: ${(error as Error).message}`,
         );
         throw new AuthError(
-          `Failed to authenticate user ${email}`,
+          "Failed to authenticate user",
           "AUTH_ERROR",
           error as Error,
         );
@@ -571,14 +571,14 @@ export class SupabaseAuthProvider implements IAuthProvider {
         isRegistration,
       );
 
-      this.logger.log(`${logLabel}: ${email}`);
+      this.logger.log(`${logLabel}: ${data.user?.id}`);
       return true;
     } catch (error) {
       this.logger.error(
         `Error ${logLabel.toLowerCase()}: ${(error as Error).message}`,
       );
       throw new AuthError(
-        `Failed to ${logLabel.toLowerCase()} to ${email}`,
+        `Failed to ${logLabel.toLowerCase()}`,
         errorCode,
         error as Error,
       );
@@ -627,14 +627,14 @@ export class SupabaseAuthProvider implements IAuthProvider {
         throw new Error("No session returned from magic link verification");
       }
 
-      this.logger.log(`Magic link verified for: ${email}`);
+      this.logger.log(`Magic link verified for: ${data.user?.id}`);
       return this.sessionToAuthResult(data.session);
     } catch (error) {
       this.logger.error(
         `Error verifying magic link: ${(error as Error).message}`,
       );
       throw new AuthError(
-        `Failed to verify magic link for ${email}`,
+        "Failed to verify magic link",
         "MAGIC_LINK_VERIFY_ERROR",
         error as Error,
       );
@@ -699,14 +699,14 @@ export class SupabaseAuthProvider implements IAuthProvider {
         throw new Error("No session returned from token verification");
       }
 
-      this.logger.log(`Session created for verified user: ${email}`);
+      this.logger.log(`Session created for verified user: ${data.user?.id}`);
       return this.sessionToAuthResult(data.session);
     } catch (error) {
       this.logger.error(
         `Error creating session for user: ${(error as Error).message}`,
       );
       throw new AuthError(
-        `Failed to create session for ${email}`,
+        "Failed to create session",
         "CREATE_SESSION_ERROR",
         error as Error,
       );
@@ -729,7 +729,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
         throw new Error("No email found in token");
       }
 
-      this.logger.log(`Access token validated for user: ${data.user.email}`);
+      this.logger.log(`Access token validated for user: ${data.user.id}`);
       return data.user.email;
     } catch (error) {
       this.logger.error(
