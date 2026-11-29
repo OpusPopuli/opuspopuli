@@ -43,6 +43,14 @@ services:
         NEXT_PUBLIC_HMAC_SECRET: dev-frontend-secret-key-change-in-production
     container_name: opuspopuli-frontend
     logging: *logging
+    # Server-side reads (page metadata, the sitemap, the map shapes). The
+    # NEXT_PUBLIC_* URLs above say `localhost`, which is right for the browser
+    # but is this container itself from the server, so its reads failed and
+    # the county map could not draw at all. Runtime, server-only: changing
+    # them needs a recreate, not a rebuild, and they never reach the bundle.
+    environment:
+      GRAPHQL_INTERNAL_URL: http://api:8080/api
+      SHAPES_INTERNAL_URL: http://supabase-kong:8000/storage/v1/object/public/shapes/
     ports:
       - "3300:3000"
     healthcheck:

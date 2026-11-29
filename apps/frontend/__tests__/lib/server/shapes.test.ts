@@ -45,6 +45,7 @@ const published = (extra: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
   delete process.env.NEXT_PUBLIC_SHAPES_URL;
+  delete process.env.SHAPES_INTERNAL_URL;
 });
 
 describe("fetchCountyShapes (#1498)", () => {
@@ -131,6 +132,26 @@ describe("fetchCountyShapes (#1498)", () => {
     expect(fetchImpl.mock.calls[0][0]).toBe(
       "https://assets.example.org/storage/v1/object/public/shapes/manifest.json",
     );
+  });
+
+  it("reads both files from SHAPES_INTERNAL_URL when the server has one", async () => {
+    // In the Docker stack `localhost` is the frontend container itself.
+    process.env.NEXT_PUBLIC_SHAPES_URL =
+      "http://localhost:8000/storage/v1/object/public/shapes";
+    process.env.SHAPES_INTERNAL_URL =
+      "http://supabase-kong:8000/storage/v1/object/public/shapes";
+    const INTERNAL =
+      "http://supabase-kong:8000/storage/v1/object/public/shapes/";
+    const fetchImpl = serve({
+      [`${INTERNAL}manifest.json`]: MANIFEST,
+      [`${INTERNAL}${V}/county-06075.json`]: COUNTY,
+    });
+
+    expect(await fetchCountyShapes("06075", { fetchImpl })).toEqual(COUNTY);
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      `${INTERNAL}manifest.json`,
+      `${INTERNAL}${V}/county-06075.json`,
+    ]);
   });
 });
 
