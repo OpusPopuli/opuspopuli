@@ -26,8 +26,19 @@ const MIN_SECRET_LENGTH = 32;
 
 const DEFAULT_TIMEOUT_MS = 3_000;
 
+/**
+ * The gateway, as the server reaches it. `GRAPHQL_INTERNAL_URL` is for a
+ * server that can't use the browser's address: in the local Docker stack,
+ * `localhost:3000` is the frontend container itself, while the gateway is
+ * `api:8080`. Server-only and read at request time, never inlined; unset on
+ * the Worker, which uses the public URL.
+ */
 function graphqlUrl(): string {
-  return process.env.NEXT_PUBLIC_GRAPHQL_URL || "http://localhost:3000/api";
+  return (
+    process.env.GRAPHQL_INTERNAL_URL ||
+    process.env.NEXT_PUBLIC_GRAPHQL_URL ||
+    "http://localhost:3000/api"
+  );
 }
 
 function hex(bytes: ArrayBuffer): string {

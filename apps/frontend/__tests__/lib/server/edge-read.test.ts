@@ -122,4 +122,28 @@ describe("edge reads (#1456)", () => {
       }),
     ).resolves.toBeNull();
   });
+
+  describe("which gateway the server reads", () => {
+    const ENV = ["GRAPHQL_INTERNAL_URL", "NEXT_PUBLIC_GRAPHQL_URL"] as const;
+    afterEach(() => ENV.forEach((k) => delete process.env[k]));
+
+    const firstUrl = async () => {
+      const fetchImpl = jest.fn(() => ok({ data: {} }));
+      await edgeQuery("{ x }", undefined, { ttl: 60, fetchImpl, secret: "" });
+      const [url] = fetchImpl.mock.calls[0] as unknown as [string];
+      const sent = new URL(url);
+      return sent.origin + sent.pathname;
+    };
+
+    it("uses the public URL when no internal one is set", async () => {
+      process.env.NEXT_PUBLIC_GRAPHQL_URL = ENDPOINT;
+      expect(await firstUrl()).toBe(ENDPOINT);
+    });
+
+    it("prefers GRAPHQL_INTERNAL_URL, for a server that can't reach it", async () => {
+      process.env.NEXT_PUBLIC_GRAPHQL_URL = ENDPOINT;
+      process.env.GRAPHQL_INTERNAL_URL = "http://api:8080/api";
+      expect(await firstUrl()).toBe("http://api:8080/api");
+    });
+  });
 });

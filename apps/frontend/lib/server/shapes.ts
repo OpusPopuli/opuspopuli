@@ -4,7 +4,22 @@ import {
   type RegionShapes,
   readCountyShapes,
   readRegionShapes,
+  shapesBaseUrl,
 } from "../shapes";
+
+/**
+ * Where the server reads the shapes from. Normally the public URL the
+ * browser uses too. `SHAPES_INTERNAL_URL` overrides it for a server that
+ * can't reach that address: in the local Docker stack, `localhost:8000` is
+ * the frontend container itself, while Kong is `supabase-kong:8000`. Read
+ * at request time and never `NEXT_PUBLIC_`, so it stays out of the browser
+ * bundle; unset on the Worker, where the public URL works from both sides.
+ */
+export function serverShapesBaseUrl(): string {
+  const internal = process.env.SHAPES_INTERNAL_URL;
+  if (!internal) return shapesBaseUrl();
+  return internal.endsWith("/") ? internal : `${internal}/`;
+}
 
 /**
  * These reads hold up the page's first byte, and the browser reads the same
@@ -50,12 +65,12 @@ export function fetchCountyShapes(
   fips: string | undefined,
   options: ShapesReadOptions = {},
 ): Promise<CountyShapes | null> {
-  return readCountyShapes(fips, edgeJson(options));
+  return readCountyShapes(fips, edgeJson(options), serverShapesBaseUrl());
 }
 
 /** The region's county outlines, for the landing map. Null on any failure. */
 export function fetchRegionCountyShapes(
   options: ShapesReadOptions = {},
 ): Promise<RegionShapes | null> {
-  return readRegionShapes("COUNTY", edgeJson(options));
+  return readRegionShapes("COUNTY", edgeJson(options), serverShapesBaseUrl());
 }
