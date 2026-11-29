@@ -28,14 +28,8 @@ import { join, relative } from 'node:path';
 
 const BACKEND_SRC = join(__dirname, '..', '..');
 
-function repoRoot(): string {
-  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], {
-    cwd: __dirname,
-    encoding: 'utf8',
-  });
-  if (r.status !== 0) throw new Error(`git rev-parse failed: ${r.stderr}`);
-  return r.stdout.trim();
-}
+/** apps/backend/src/common/logging → the repository root. */
+const REPO_ROOT = join(BACKEND_SRC, '..', '..', '..');
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -101,7 +95,7 @@ describe('log hygiene (#1510)', () => {
       realpathSync(require.resolve('@nestjs/common', { paths: [dir] }));
 
     const backendCopy = resolveFrom(BACKEND_SRC);
-    const packagesDir = join(repoRoot(), 'packages');
+    const packagesDir = join(REPO_ROOT, 'packages');
     const packages = readdirSync(packagesDir).filter((name) =>
       existsSync(join(packagesDir, name, 'node_modules', '@nestjs', 'common')),
     );
@@ -130,7 +124,7 @@ describe('log hygiene (#1510)', () => {
       /(^|\/)(__tests__|__mocks__|__fixtures__|test|tests)\/|\.(spec|test)\.[a-z]+$|\.(md|mdx|txt)$/i;
 
     function scanRepo(): Finding[] {
-      const root = repoRoot();
+      const root = REPO_ROOT;
       const dir = mkdtempSync(join(tmpdir(), 'data-scan-'));
       const evidence = join(dir, 'evidence.json');
       try {
