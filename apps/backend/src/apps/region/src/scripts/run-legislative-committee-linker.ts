@@ -17,11 +17,13 @@
  */
 
 import { NestFactory } from '@nestjs/core';
+import { installStructuredLogger } from '../../../../common/logging/logging-config';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { LegislativeCommitteeLinkerService } from '../domains/legislative-committee-linker.service';
 
 async function main(): Promise<void> {
+  installStructuredLogger('run-legislative-committee-linker');
   const logger = new Logger('run-legislative-committee-linker');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['log', 'warn', 'error'],

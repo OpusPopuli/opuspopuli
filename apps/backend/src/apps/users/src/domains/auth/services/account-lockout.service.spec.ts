@@ -95,15 +95,18 @@ describe('AccountLockoutService', () => {
       expect(isLocked).toBe(true);
     });
 
-    it('should log failed attempts with IP address', () => {
+    it('should log failed attempts with the email and IP masked (#1510)', () => {
       const loggerSpy = jest.spyOn(service['logger'], 'warn');
       const email = 'test@example.com';
       const ip = '192.168.1.1';
 
       service.recordFailedAttempt(email, ip);
 
-      expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining(email));
-      expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining(ip));
+      const [message] = loggerSpy.mock.calls[0] as [string];
+      expect(message).toContain('t**t@example.com');
+      expect(message).toContain('192.x.x.x');
+      expect(message).not.toContain(email);
+      expect(message).not.toContain(ip);
     });
   });
 

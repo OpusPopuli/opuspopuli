@@ -9,6 +9,7 @@ export {
 
 // Logger implementation
 export { createLogger, StructuredLogger } from "./logger";
+export { createNestLogger, NestLoggerSink } from "./nest-logger";
 
 // NestJS module
 export {

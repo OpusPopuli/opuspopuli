@@ -98,7 +98,7 @@ export class UsersService {
     } catch (error) {
       const dbError = evaluateDbError(error);
       this.logger.warn(
-        `database error creating passwordless user (${email}): ${dbError.message}`,
+        `database error creating passwordless user: ${dbError.message}`,
       );
       throw dbError;
     }

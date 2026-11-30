@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SecureLogger } from 'src/common/services/secure-logger.service';
+import { maskEmail, maskIpAddress } from 'src/common/utils/pii-masker';
 
 interface LockoutRecord {
   failedAttempts: number;
@@ -103,7 +104,8 @@ export class AccountLockoutService {
       record.lockedUntil = now + this.lockoutDuration;
 
       this.logger.warn(
-        `Account locked: ${identifier} (IP: ${ip || 'unknown'}) - ` +
+        `Account locked: ${maskEmail(identifier)} ` +
+          `(IP: ${ip ? maskIpAddress(ip) : 'unknown'}) - ` +
           `${record.failedAttempts} failed attempts. ` +
           `Locked for ${this.lockoutDuration / 60000} minutes.`,
       );
@@ -113,7 +115,8 @@ export class AccountLockoutService {
     }
 
     this.logger.warn(
-      `Failed login attempt: ${identifier} (IP: ${ip || 'unknown'}) - ` +
+      `Failed login attempt: ${maskEmail(identifier)} ` +
+        `(IP: ${ip ? maskIpAddress(ip) : 'unknown'}) - ` +
         `${record.failedAttempts}/${this.maxAttempts} attempts`,
     );
 

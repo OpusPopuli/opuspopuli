@@ -20,11 +20,13 @@
  */
 
 import { NestFactory } from '@nestjs/core';
+import { installStructuredLogger } from '../../../../common/logging/logging-config';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { EntityActivitySummaryGeneratorService } from '../domains/entity-activity-summary-generator.service';
 
 async function main(): Promise<void> {
+  installStructuredLogger('run-generate-activity-summaries');
   const logger = new Logger('run-generate-activity-summaries');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['log', 'warn', 'error'],

@@ -64,9 +64,11 @@ const PII_PATTERNS: Array<{ pattern: RegExp; replacement: string }> = [
     pattern: /\b\d{3}[-\s]?\d{2}[-\s]?\d{4}\b/g,
     replacement: "[SSN_REDACTED]",
   },
-  // Phone numbers (various formats)
+  // Phone numbers (various formats). Not preceded by a digit: without that,
+  // the last ten digits of any longer number matched, so a 19-digit FEC
+  // filing id logged as `412302023[PHONE_REDACTED]` (#1510).
   {
-    pattern: /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g,
+    pattern: /(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g,
     replacement: "[PHONE_REDACTED]",
   },
   // JWT tokens
@@ -363,6 +365,9 @@ export class StructuredLogger implements ILogger, LoggerService {
     return {
       ...entry,
       message: this.redactString(entry.message),
+      // A trailing string on a contextless Nest Logger call becomes the
+      // context, so a caller's value can land here as well as in message.
+      context: entry.context ? this.redactString(entry.context) : undefined,
       meta: entry.meta ? this.redactObject(entry.meta) : undefined,
       error: entry.error
         ? {

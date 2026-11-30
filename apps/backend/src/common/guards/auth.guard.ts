@@ -1,4 +1,5 @@
 import { resolveRequestUser } from '../utils/request-user';
+import { maskIpAddress } from '../utils/pii-masker';
 import {
   Injectable,
   ExecutionContext,
@@ -125,7 +126,7 @@ export class AuthGuard implements CanActivate {
       });
 
       this.logger.warn(
-        `Unauthenticated access attempt to ${info?.fieldName || 'unknown'} from IP: ${request?.ip || 'unknown'}`,
+        `Unauthenticated access attempt to ${info?.fieldName || 'unknown'} from IP: ${request?.ip ? maskIpAddress(request.ip) : 'unknown'}`,
       );
       // No valid user: this is UNAUTHENTICATED (not signed in), NOT FORBIDDEN.
       // The two were conflated — a `return false` becomes a ForbiddenException,

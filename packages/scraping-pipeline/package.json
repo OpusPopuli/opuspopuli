@@ -40,7 +40,7 @@
     "@opuspopuli/relationaldb-provider": "workspace:*"
   },
   "devDependencies": {
-    "@nestjs/common": "^11.1.9",
+    "@nestjs/common": "^11.1.19",
     "@nestjs/testing": "^11.1.9",
     "@opuspopuli/extraction-provider": "workspace:*",
     "@opuspopuli/llm-provider": "workspace:*",

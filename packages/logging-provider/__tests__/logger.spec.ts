@@ -503,6 +503,34 @@ describe("StructuredLogger", () => {
       expect(output.message).toBe("Contact: [PHONE_REDACTED]");
     });
 
+    it("should redact phone numbers in other formats", () => {
+      const logger = createLogger({
+        serviceName: "test-service",
+        format: "json",
+        redactPii: true,
+      });
+
+      logger.info("Call 555-123-4567 or +1 555.123.4567 or 5551234567");
+
+      const output = JSON.parse(consoleSpy.log.mock.calls[0][0]);
+      expect(output.message).toBe(
+        "Call [PHONE_REDACTED] or [PHONE_REDACTED] or [PHONE_REDACTED]",
+      );
+    });
+
+    it("should leave a longer number intact rather than redact its tail", () => {
+      const logger = createLogger({
+        serviceName: "test-service",
+        format: "json",
+        redactPii: true,
+      });
+
+      logger.info("Linked filing 4123020231234567890");
+
+      const output = JSON.parse(consoleSpy.log.mock.calls[0][0]);
+      expect(output.message).toBe("Linked filing 4123020231234567890");
+    });
+
     it("should redact JWT tokens", () => {
       const logger = createLogger({
         serviceName: "test-service",

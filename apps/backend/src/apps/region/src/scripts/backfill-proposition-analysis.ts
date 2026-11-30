@@ -28,11 +28,13 @@
  */
 
 import { NestFactory } from '@nestjs/core';
+import { installStructuredLogger } from '../../../../common/logging/logging-config';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { PropositionAnalysisService } from '../domains/proposition-analysis.service';
 
 async function main(): Promise<void> {
+  installStructuredLogger('backfill-proposition-analysis');
   const logger = new Logger('backfill-proposition-analysis');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['log', 'warn', 'error'],
