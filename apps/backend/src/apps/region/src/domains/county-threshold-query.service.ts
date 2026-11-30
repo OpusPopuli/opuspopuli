@@ -16,6 +16,8 @@ interface ThresholdRow {
   gubernatorialYear: number;
   registeredVoters: number | null;
   population: number | null;
+  populationSource: string | null;
+  populationAsOf: Date | null;
   sourceUrl: string;
   retrievedAt: Date;
 }
@@ -56,6 +58,8 @@ export class CountyThresholdQueryService {
              t.gubernatorial_year   AS "gubernatorialYear",
              t.registered_voters    AS "registeredVoters",
              t.population,
+             t.population_source    AS "populationSource",
+             t.population_as_of     AS "populationAsOf",
              t.source_url           AS "sourceUrl",
              t.retrieved_at         AS "retrievedAt"
       FROM county_thresholds t

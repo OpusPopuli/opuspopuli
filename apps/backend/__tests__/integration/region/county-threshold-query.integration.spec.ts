@@ -115,6 +115,34 @@ describe('CountyThresholdQueryService (#1108, real DB)', () => {
     }
   });
 
+  it('cites the population by its own source, apart from the votes (#1476)', async () => {
+    await db.countyThreshold.update({
+      where: { fips: '06003' },
+      data: {
+        population: 1099,
+        populationSource: 'https://www.census.gov/population-estimates.csv',
+        populationAsOf: new Date('2025-07-01'),
+      },
+    });
+
+    const counties = await svc.findAll();
+    const alpine = counties.find((c) => c.fips === '06003');
+    expect(alpine?.population).toBe(1099);
+    expect(alpine?.populationSource).toBe(
+      'https://www.census.gov/population-estimates.csv',
+    );
+    expect(alpine?.populationAsOf?.toISOString().slice(0, 10)).toBe(
+      '2025-07-01',
+    );
+    expect(alpine?.sourceUrl).toContain('19-governor.xlsx');
+
+    // No figure, no citation.
+    const placer = counties.find((c) => c.fips === '06061');
+    expect(placer?.population).toBeNull();
+    expect(placer?.populationSource).toBeNull();
+    expect(placer?.populationAsOf).toBeNull();
+  });
+
   it('returns an empty list rather than throwing when nothing is loaded', async () => {
     await cleanDatabase();
     await expect(svc.findAll()).resolves.toEqual([]);

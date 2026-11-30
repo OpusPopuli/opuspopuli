@@ -4447,6 +4447,28 @@
             "args": [],
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "populationAsOf",
+            "type": {
+              "kind": "SCALAR",
+              "name": "DateTime",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "populationSource",
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "rank",
             "type": {
               "kind": "NON_NULL",
