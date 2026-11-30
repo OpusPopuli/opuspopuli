@@ -52,13 +52,18 @@ export function CountyPreviewCard({
             source={{
               url: county.populationSource,
               date: county.populationAsOf ?? null,
+              dateKind: "asOf",
             }}
           />
         )}
         <Figure
           label={t("preview.signatures")}
           value={nf.format(county.signaturesRequired)}
-          source={{ url: county.sourceUrl, date: county.retrievedAt }}
+          source={{
+            url: county.sourceUrl,
+            date: county.retrievedAt,
+            dateKind: "retrieved",
+          }}
         />
       </dl>
       <Link
@@ -85,7 +90,13 @@ function Figure({
 }: Readonly<{
   label: string;
   value: string;
-  source: { url: string; date: string | null };
+  source: {
+    url: string;
+    date: string | null;
+    /** What the date means: the moment the figure describes, or when the
+     *  record was read. They differ, and the reader should know which. */
+    dateKind: "asOf" | "retrieved";
+  };
 }>) {
   const { t } = useTranslation("map");
   return (
@@ -104,7 +115,9 @@ function Figure({
         {source.date && (
           <>
             {", "}
-            {retrievedOn(source.date)}
+            {t(`preview.${source.dateKind}`, {
+              date: retrievedOn(source.date),
+            })}
           </>
         )}
       </dd>

@@ -12,7 +12,9 @@
     "signatures": "Signatures for a county initiative",
     "source": "Source",
     "open": "Open {{name}}",
-    "sourceFor": "for {{figure}}"
+    "sourceFor": "for {{figure}}",
+    "asOf": "as of {{date}}",
+    "retrieved": "retrieved {{date}}"
   },
   "directory": {
     "heading": "All counties",

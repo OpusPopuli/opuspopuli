@@ -204,6 +204,10 @@ describe("StatewideView (#1476)", () => {
         name: "Source for Signatures for a county initiative",
       }),
     ).toHaveAttribute("href", "https://example.gov/statement-of-vote.xlsx");
+    // What each date means: the moment the figure describes, or when the
+    // record was read.
+    expect(card).toHaveTextContent(/as of Jul 1, 2025/);
+    expect(card).toHaveTextContent(/retrieved Sep 4, 2026/);
     // The map fills the same county and outlines it on top.
     expect(mapPath("99002")).toHaveAttribute("data-active", "true");
     expect(screen.getByTestId("active-outline")).toHaveAttribute(

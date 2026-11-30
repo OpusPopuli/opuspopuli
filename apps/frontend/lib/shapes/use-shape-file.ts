@@ -56,6 +56,8 @@ function useShapeFileState<T>(
     };
   }, [key, load]);
 
+  // A skipped read has nothing to wait for.
+  if (key === null) return { value: null, settled: true };
   const current = state && state.key === key ? state : null;
   return { value: current?.value ?? null, settled: current !== null };
 }

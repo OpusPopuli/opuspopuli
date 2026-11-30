@@ -12,7 +12,9 @@
     "signatures": "Firmas para una iniciativa del condado",
     "source": "Fuente",
     "open": "Abrir {{name}}",
-    "sourceFor": "de {{figure}}"
+    "sourceFor": "de {{figure}}",
+    "asOf": "a {{date}}",
+    "retrieved": "consultado el {{date}}"
   },
   "directory": {
     "heading": "Todos los condados",
