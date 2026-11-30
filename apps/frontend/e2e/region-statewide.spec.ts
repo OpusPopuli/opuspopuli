@@ -5,9 +5,8 @@ import AxeBuilder from "@axe-core/playwright";
  * The statewide county page (#1476): a reader with no county opens one by
  * the map or by the keyboard, and no step needs the map.
  *
- * Signed out, no stored location. The API is mocked; the county outlines
- * are too, for when the server's own read of them isn't available (CI) and
- * the browser reads them instead.
+ * Signed out, no stored location. The API and the published county outlines
+ * are both mocked; the page reads the outlines in the browser.
  */
 
 const county = (fips: string, name: string, signaturesRequired: number) => ({
@@ -17,6 +16,8 @@ const county = (fips: string, name: string, signaturesRequired: number) => ({
   gubernatorialYear: 2022,
   registeredVoters: signaturesRequired * 20,
   population: signaturesRequired * 40,
+  populationSource: "https://example.gov/population.csv",
+  populationAsOf: "2025-07-01T00:00:00.000Z",
   signaturesRequired,
   shareOfRegistered: 0.05,
   rank: 1,
@@ -128,22 +129,14 @@ test.describe("Statewide county page (#1476)", () => {
 
   test("opens a county from the map", async ({ page }) => {
     await page.goto("/region");
+    // The outlines are read in the browser, from the mocked files: three
+    // large squares, so a click or tap opens directly in every project.
     const sonoma = page.locator(
       '[data-testid="statewide-map"] [data-fips="06097"]',
     );
     await expect(sonoma).toBeVisible();
     await sonoma.click();
-    // A tap on a county drawn smaller than a finger previews it instead
-    // (Q1); on a phone that depends on the real outlines' size. Either way
-    // one more step at most opens it.
-    const opened = /\/region\/county\?fips=06097$/;
-    await page.waitForURL(opened, { timeout: 2000 }).catch(async () => {
-      await page
-        .getByTestId("county-preview")
-        .getByRole("link", { name: "Open Sonoma County" })
-        .click();
-    });
-    await expect(page).toHaveURL(opened);
+    await expect(page).toHaveURL(/\/region\/county\?fips=06097$/);
   });
 
   test("passes axe", async ({ page }) => {

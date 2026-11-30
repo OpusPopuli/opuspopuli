@@ -16,11 +16,13 @@ import type { RegionShapes } from "@/lib/shapes";
 expect.extend(toHaveNoViolations);
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+// jsdom has no matchMedia; motion preference doesn't change what's tested.
+jest.mock("@/lib/hooks", () => ({ usePrefersReducedMotion: () => false }));
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 jest.mock("@/lib/shapes/use-shape-file", () => ({
-  useRegionShapesFile: () => null,
+  useRegionShapesFileState: () => ({ value: null, settled: true }),
 }));
 
 const county = (fips: string, name: string): CountyThreshold => ({
@@ -30,6 +32,8 @@ const county = (fips: string, name: string): CountyThreshold => ({
   gubernatorialYear: 2022,
   registeredVoters: 2000,
   population: 5000,
+  populationSource: "https://example.gov/population.csv",
+  populationAsOf: "2025-07-01T00:00:00.000Z",
   signaturesRequired: 100,
   shareOfRegistered: 0.05,
   rank: 1,

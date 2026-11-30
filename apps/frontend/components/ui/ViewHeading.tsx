@@ -3,31 +3,39 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/ui/cn";
 
-/** Set once any view heading has mounted in this page session. */
-let viewHeadingMounted = false;
-
 /**
- * True when this mount follows an in-app navigation rather than the page
- * the browser loaded. On first load the browser puts the reader at the top
- * already; moving focus there too would skip the header and the skip link.
+ * Whether the reader has pressed a key or a pointer since the page loaded.
+ * A view that appears after that appeared because of something they did —
+ * a link, a "Clear location", a lookup — so focus follows them to it. One
+ * that appears without it is the page loading (data arriving, a stored
+ * location resolving), where moving focus would pull a screen reader away
+ * from the top and skip the header.
  */
-function isInAppNavigation(): boolean {
-  if (viewHeadingMounted) return true;
-  const [entry] =
-    globalThis.performance?.getEntriesByType?.("navigation") ?? [];
-  return entry !== undefined && entry.name !== globalThis.location?.href;
+let readerHasActed = false;
+
+function markActed(): void {
+  readerHasActed = true;
 }
 
-/** Test seam: forget that a heading has mounted. */
+if (typeof window !== "undefined") {
+  // Capture phase, so a handler that stops propagation can't hide it.
+  window.addEventListener("pointerdown", markActed, { capture: true });
+  window.addEventListener("keydown", markActed, { capture: true });
+}
+
+/** Test seam: back to a freshly loaded page. */
 export function resetViewHeadingForTests(): void {
-  viewHeadingMounted = false;
+  readerHasActed = false;
 }
 
 /**
- * A view's H1, which takes focus when the reader arrives from another view
- * (decision 5 in docs/plans/county-map-first.md). A screen reader then
- * starts reading the new view instead of wherever focus was left, which a
- * client-side navigation otherwise keeps.
+ * A view's H1, which takes focus when the view appears because of something
+ * the reader did (decision 5 in docs/plans/county-map-first.md). A screen
+ * reader then starts reading the new view instead of wherever focus was
+ * left, which a client-side change of view otherwise keeps.
+ *
+ * Decided by what the reader did, not by counting mounts, so it behaves the
+ * same in development, where React runs effects twice, as in production.
  */
 export function ViewHeading({
   children,
@@ -36,8 +44,9 @@ export function ViewHeading({
   const ref = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (isInAppNavigation()) ref.current?.focus();
-    viewHeadingMounted = true;
+    // The router restores or resets scroll on navigation; focus must not
+    // fight it.
+    if (readerHasActed) ref.current?.focus({ preventScroll: true });
   }, []);
 
   return (

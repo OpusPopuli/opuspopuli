@@ -44,33 +44,23 @@ export function CountyPreviewCard({
       data-testid="county-preview"
     >
       <h2 className="font-serif text-xl text-content">{name}</h2>
-      <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-        {county.population !== null && (
-          <>
-            <dt className="text-content-dim">{t("preview.population")}</dt>
-            <dd className="text-right tabular-nums text-content">
-              {nf.format(county.population)}
-            </dd>
-          </>
+      <dl className="mt-3 space-y-3 text-sm">
+        {county.population !== null && county.populationSource && (
+          <Figure
+            label={t("preview.population")}
+            value={nf.format(county.population)}
+            source={{
+              url: county.populationSource,
+              date: county.populationAsOf ?? null,
+            }}
+          />
         )}
-        <dt className="text-content-dim">{t("preview.signatures")}</dt>
-        <dd className="text-right tabular-nums text-content">
-          {nf.format(county.signaturesRequired)}
-        </dd>
+        <Figure
+          label={t("preview.signatures")}
+          value={nf.format(county.signaturesRequired)}
+          source={{ url: county.sourceUrl, date: county.retrievedAt }}
+        />
       </dl>
-      <p className="mt-3 text-xs text-content-dim">
-        <SourceLink
-          source={{
-            name: t("preview.source"),
-            url: county.sourceUrl,
-            retrievedAt: county.retrievedAt,
-          }}
-        >
-          {t("preview.source")}
-        </SourceLink>
-        {", "}
-        {retrievedOn(county.retrievedAt)}
-      </p>
       <Link
         href={countyHref(county.fips)}
         // Changes with every county the pointer crosses (#1174).
@@ -79,6 +69,45 @@ export function CountyPreviewCard({
       >
         {t("preview.open", { name })}
       </Link>
+    </div>
+  );
+}
+
+/**
+ * One figure with its own record (plan §3). Population and the vote totals
+ * behind the signature count are separate publications, so each is cited
+ * by its own link and date rather than under one shared line.
+ */
+function Figure({
+  label,
+  value,
+  source,
+}: Readonly<{
+  label: string;
+  value: string;
+  source: { url: string; date: string | null };
+}>) {
+  const { t } = useTranslation("map");
+  return (
+    // A dt with two dd's: the value, and where it comes from.
+    <div className="grid grid-cols-[1fr_auto] gap-x-4">
+      <dt className="text-content-dim">{label}</dt>
+      <dd className="text-right tabular-nums text-content">{value}</dd>
+      <dd className="col-span-2 text-xs text-content-dim">
+        <SourceLink source={{ name: label, url: source.url, retrievedAt: "" }}>
+          {t("preview.source")}
+          <span className="sr-only">
+            {" "}
+            {t("preview.sourceFor", { figure: label })}
+          </span>
+        </SourceLink>
+        {source.date && (
+          <>
+            {", "}
+            {retrievedOn(source.date)}
+          </>
+        )}
+      </dd>
     </div>
   );
 }

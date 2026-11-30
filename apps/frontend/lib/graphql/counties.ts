@@ -25,6 +25,10 @@ export interface CountyThreshold {
   gubernatorialYear: number;
   registeredVoters: number | null;
   population: number | null;
+  /** The population's own record, apart from the votes in sourceUrl (#1476). */
+  populationSource: string | null;
+  /** The date the population describes; null when its source states none. */
+  populationAsOf: string | null;
   /** ceil(gubernatorialVotes * 0.10), derived server-side per request. */
   signaturesRequired: number;
   /** signaturesRequired / registeredVoters, or null when registration is unknown. */
@@ -63,6 +67,8 @@ export const GET_COUNTY_THRESHOLDS = gql`
       gubernatorialYear
       registeredVoters
       population
+      populationSource
+      populationAsOf
       signaturesRequired
       shareOfRegistered
       rank

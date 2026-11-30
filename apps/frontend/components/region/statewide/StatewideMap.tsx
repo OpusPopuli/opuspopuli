@@ -16,6 +16,12 @@ export interface StatewideMapProps {
   readonly activeFips: string | null;
   /** Show a county in the card without leaving the page. */
   readonly onPreview: (fips: string) => void;
+  /**
+   * A tap that previews instead of opening: the county was too small to have
+   * been tapped on purpose. Defaults to `onPreview`; a caller can also bring
+   * the card into view, since on a phone it is below the map.
+   */
+  readonly onTapPreview?: (fips: string) => void;
   readonly onOpen: (fips: string) => void;
 }
 
@@ -40,6 +46,7 @@ export function StatewideMap({
   shapes,
   activeFips,
   onPreview,
+  onTapPreview = onPreview,
   onOpen,
 }: StatewideMapProps) {
   // The last pointer's type, read when the click it produced arrives.
@@ -48,20 +55,21 @@ export function StatewideMap({
   if (shapes.viewBox.length !== 4) return null;
   const [, , width, height] = shapes.viewBox;
 
-  // The active county last, so its outline sits over its neighbours' borders.
-  const ordered = shapes.shapes
-    .filter((shape) => shape.path !== "" && shape.fipsCode)
-    .sort(
-      (a, b) =>
-        Number(a.fipsCode === activeFips) - Number(b.fipsCode === activeFips),
-    );
+  // A fixed order. Moving the hovered county to the end of the drawing, so
+  // its outline sat on top, moved the element between press and release,
+  // and WebKit dropped the click. The outline is a separate overlay instead.
+  const drawn = shapes.shapes.filter(
+    (shape): shape is MapShape & { fipsCode: string } =>
+      shape.path !== "" && Boolean(shape.fipsCode),
+  );
+  const active = drawn.find((shape) => shape.fipsCode === activeFips);
 
   const click = (event: MouseEvent<SVGPathElement>, fips: string) => {
     if (
       pointerType.current === "touch" &&
       isTooSmallToTap(event.currentTarget)
     ) {
-      onPreview(fips);
+      onTapPreview(fips);
       return;
     }
     onOpen(fips);
@@ -80,7 +88,7 @@ export function StatewideMap({
           pointerType.current = event.pointerType || "mouse";
         }}
       >
-        {ordered.map((shape) => (
+        {drawn.map((shape) => (
           <CountyPath
             key={shape.jurisdictionId}
             shape={shape}
@@ -89,6 +97,22 @@ export function StatewideMap({
             onClick={click}
           />
         ))}
+        {active && (
+          // Over its neighbours' shared borders; never a click target, so
+          // clicks always land on the county itself.
+          <path
+            d={active.path}
+            data-testid="active-outline"
+            style={{
+              fill: "none",
+              stroke: "var(--color-content)",
+              strokeWidth: 2,
+              pointerEvents: "none",
+            }}
+            vectorEffect="non-scaling-stroke"
+            strokeLinejoin="round"
+          />
+        )}
       </svg>
       <div className="mt-2 text-xs text-content-dim">
         <ShapeSources sources={distinctSources(shapes.shapes)} />
@@ -103,23 +127,24 @@ function CountyPath({
   onEnter,
   onClick,
 }: Readonly<{
-  shape: MapShape;
+  shape: MapShape & { fipsCode: string };
   active: boolean;
   onEnter: (fips: string) => void;
   onClick: (event: MouseEvent<SVGPathElement>, fips: string) => void;
 }>) {
-  const fips = shape.fipsCode as string;
+  const fips = shape.fipsCode;
   return (
     <path
       d={shape.path}
       data-fips={fips}
       data-active={active || undefined}
       // Hairlines in the page colour separate counties without a border
-      // around the state; the active county is filled and outlined in ink.
+      // around the state; the active county is filled, and outlined by the
+      // overlay above.
       style={{
         fill: active ? "var(--color-accent)" : "var(--map-ramp-low)",
-        stroke: active ? "var(--color-content)" : "var(--color-surface)",
-        strokeWidth: active ? 2 : 0.75,
+        stroke: "var(--color-surface)",
+        strokeWidth: 0.75,
       }}
       vectorEffect="non-scaling-stroke"
       strokeLinejoin="round"

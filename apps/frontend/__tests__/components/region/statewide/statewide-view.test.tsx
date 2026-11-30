@@ -20,15 +20,22 @@ if (typeof globalThis.PointerEvent === "undefined") {
 }
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+// jsdom has no matchMedia; motion preference doesn't change what's tested.
+jest.mock("@/lib/hooks", () => ({ usePrefersReducedMotion: () => false }));
 
 const mockPush = jest.fn();
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
-// The server read the shapes; the browser read is never needed here.
+// The view reads the outlines itself unless handed them; tests hand them
+// in, or set what the browser read returns.
+let mockShapeRead: { value: unknown; settled: boolean } = {
+  value: null,
+  settled: true,
+};
 jest.mock("@/lib/shapes/use-shape-file", () => ({
-  useRegionShapesFile: () => null,
+  useRegionShapesFileState: () => mockShapeRead,
 }));
 
 jest.mock("next/link", () => {
@@ -61,6 +68,8 @@ const county = (
   gubernatorialYear: 2022,
   registeredVoters: 2000,
   population: 5000,
+  populationSource: "https://example.gov/population.csv",
+  populationAsOf: "2025-07-01T00:00:00.000Z",
   signaturesRequired: 100,
   shareOfRegistered: 0.05,
   rank: 1,
@@ -72,7 +81,11 @@ const county = (
 
 const COUNTIES = [
   county("99003", "Yolo County", { population: 220000 }),
-  county("99001", "Alpine County", { population: null }),
+  county("99001", "Alpine County", {
+    population: null,
+    populationSource: null,
+    populationAsOf: null,
+  }),
   county("99002", "Sonoma County", { signaturesRequired: 24103 }),
 ];
 
@@ -117,6 +130,8 @@ function drawnAt(element: Element, size: number) {
 
 beforeEach(() => {
   mockPush.mockReset();
+  mockShapeRead = { value: null, settled: true };
+  Element.prototype.scrollIntoView = jest.fn();
 });
 
 describe("StatewideView (#1476)", () => {
@@ -179,12 +194,22 @@ describe("StatewideView (#1476)", () => {
     expect(
       within(card).getByRole("link", { name: "Open Sonoma County" }),
     ).toHaveAttribute("href", "/region/county?fips=99002");
-    // Every figure links to the record it came from (plan §3).
+    // Each figure links to its own record (plan §3): population and the
+    // vote totals are separate publications.
     expect(
-      within(card).getByRole("link", { name: "Where these figures come from" }),
+      within(card).getByRole("link", { name: "Source for Population" }),
+    ).toHaveAttribute("href", "https://example.gov/population.csv");
+    expect(
+      within(card).getByRole("link", {
+        name: "Source for Signatures for a county initiative",
+      }),
     ).toHaveAttribute("href", "https://example.gov/statement-of-vote.xlsx");
-    // The map outlines the same county.
+    // The map fills the same county and outlines it on top.
     expect(mapPath("99002")).toHaveAttribute("data-active", "true");
+    expect(screen.getByTestId("active-outline")).toHaveAttribute(
+      "d",
+      mapPath("99002").getAttribute("d"),
+    );
   });
 
   it("shows no population row for a county without the figure (plan §3)", () => {
@@ -233,6 +258,39 @@ describe("StatewideView (#1476)", () => {
     ).toBeInTheDocument();
   });
 
+  it("brings the card into view when a small-county tap previews (phone)", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    drawnAt(mapPath("99001"), 12);
+    fireEvent.pointerDown(mapPath("99001"), { pointerType: "touch" });
+    fireEvent.click(mapPath("99001"));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("keeps the counties in one order when one is previewed, so a click isn't lost", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    const order = () =>
+      Array.from(
+        screen.getByTestId("statewide-map").querySelectorAll("[data-fips]"),
+      ).map((path) => path.getAttribute("data-fips"));
+    const before = order();
+    fireEvent.pointerOver(mapPath("99003"), { pointerType: "mouse" });
+    expect(order()).toEqual(before);
+    expect(screen.getByTestId("active-outline")).toHaveStyle({
+      pointerEvents: "none",
+    });
+  });
+
+  it("doesn't treat the start of a tap as a hover", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    fireEvent.pointerOver(mapPath("99003"), { pointerType: "touch" });
+    expect(screen.getByTestId("county-preview")).toHaveTextContent(
+      "Point at a county",
+    );
+  });
+
   it("still opens a small county on a mouse click, where aim is precise", () => {
     setup();
     render(<StatewideView shapes={SHAPES} />);
@@ -242,9 +300,55 @@ describe("StatewideView (#1476)", () => {
     expect(mockPush).toHaveBeenCalledWith("/region/county?fips=99001");
   });
 
+  it("shows no population row when its own source isn't known (plan §3)", () => {
+    setup({
+      data: {
+        countyThresholds: [
+          county("99009", "Lone County", {
+            population: 1234,
+            populationSource: null,
+          }),
+        ],
+      },
+    });
+    render(<StatewideView shapes={SHAPES} />);
+    fireEvent.focus(screen.getByRole("link", { name: "Lone County" }));
+    const card = screen.getByTestId("county-preview");
+    expect(within(card).queryByText("Population")).not.toBeInTheDocument();
+    expect(card).not.toHaveTextContent("1,234");
+  });
+
+  it("says why the list is missing when no county is loaded", () => {
+    setup({ data: { countyThresholds: [] } });
+    render(<StatewideView shapes={SHAPES} />);
+    expect(
+      screen.getByText(/The list of counties isn't available right now/),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("county-preview")).not.toBeInTheDocument();
+  });
+
+  it("reads the outlines itself when not handed them", () => {
+    setup();
+    mockShapeRead = { value: SHAPES, settled: true };
+    render(<StatewideView />);
+    expect(screen.getByTestId("statewide-map")).toBeInTheDocument();
+  });
+
+  it("holds the map's column while the outlines load, and gives it up if they fail", () => {
+    setup();
+    mockShapeRead = { value: null, settled: false };
+    const { container, rerender } = render(<StatewideView />);
+    expect(container.firstChild).toHaveClass("lg:grid-cols-2");
+
+    mockShapeRead = { value: null, settled: true };
+    rerender(<StatewideView />);
+    expect(container.firstChild).not.toHaveClass("lg:grid-cols-2");
+    expect(listLinks()).toHaveLength(3);
+  });
+
   it("works without the map when the shapes couldn't be read", () => {
     setup();
-    render(<StatewideView shapes={null} />);
+    render(<StatewideView />);
     expect(screen.queryByTestId("statewide-map")).not.toBeInTheDocument();
     expect(listLinks()).toHaveLength(3);
   });

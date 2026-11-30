@@ -17,7 +17,7 @@ import { useCountySupervisors } from "@/lib/hooks/useCountySupervisors";
 import { VisitorLocationControl } from "@/components/region/LocateForm";
 import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { StatewideView } from "@/components/region/statewide/StatewideView";
-import type { RegionShapes } from "@/lib/shapes";
+import { ViewHeading } from "@/components/ui/ViewHeading";
 
 /**
  * "Where you live" — the three governments that claim the reader's address
@@ -33,12 +33,7 @@ import type { RegionShapes } from "@/lib/shapes";
  * there is no federal corpus to count. Both render "not counted yet", which
  * is a different sentence from zero.
  */
-export function RegionHome({
-  shapes = null,
-}: Readonly<{
-  /** The county outlines, read on the server (./page.tsx). */
-  shapes?: RegionShapes | null;
-}>) {
+export function RegionHome() {
   const { t } = useTranslation("region");
   const {
     jurisdictions,
@@ -103,7 +98,7 @@ export function RegionHome({
   if (jurisdictions.length === 0) {
     return (
       <div className="mx-auto max-w-6xl px-8 py-12">
-        <StatewideView shapes={shapes} />
+        <StatewideView />
         <div className="mt-12 max-w-3xl">
           <NoLocationState framed />
         </div>
@@ -113,7 +108,10 @@ export function RegionHome({
 
   return (
     <div className="mx-auto max-w-3xl px-8 py-12">
-      <h1 className="font-serif text-3xl text-content">{t("stack.title")}</h1>
+      {/* Takes focus when a lookup brings the reader here (decision 5). */}
+      <ViewHeading className="font-serif text-3xl text-content">
+        {t("stack.title")}
+      </ViewHeading>
       {/* The ordering is smallest-first, which fights the way every map and
           every mailing address is written. Saying so costs one line and
           saves the reader deciding the page is broken. */}

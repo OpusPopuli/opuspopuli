@@ -206,6 +206,8 @@ describe("RegionPage — the jurisdiction stack (#1194)", () => {
     expect(hrefs.indexOf("/region/state")).toBeLessThan(
       hrefs.indexOf("/region/federal"),
     );
+    // A reader with a county doesn't get the statewide way in (#1476).
+    expect(screen.queryByTestId("statewide-view")).not.toBeInTheDocument();
   });
 
   it("does not render a city layer", () => {
