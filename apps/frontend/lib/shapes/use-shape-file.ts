@@ -27,6 +27,20 @@ function useShapeFile<T>(
   key: string | null,
   load: (key: string) => Promise<T | null>,
 ): T | null {
+  return useShapeFileState(key, load).value;
+}
+
+/** A read's answer, and whether it has one yet: null alone can't tell
+ *  "still loading" from "failed". */
+export interface ShapeFileState<T> {
+  readonly value: T | null;
+  readonly settled: boolean;
+}
+
+function useShapeFileState<T>(
+  key: string | null,
+  load: (key: string) => Promise<T | null>,
+): ShapeFileState<T> {
   const [state, setState] = useState<{ key: string; value: T | null } | null>(
     null,
   );
@@ -42,7 +56,10 @@ function useShapeFile<T>(
     };
   }, [key, load]);
 
-  return state && state.key === key ? state.value : null;
+  // A skipped read has nothing to wait for.
+  if (key === null) return { value: null, settled: true };
+  const current = state && state.key === key ? state : null;
+  return { value: current?.value ?? null, settled: current !== null };
 }
 
 // Module-level, so the effect's dependencies stay stable across renders.
@@ -76,6 +93,18 @@ export function useRegionShapesFile(
   skip: boolean,
 ): RegionShapes | null {
   return useShapeFile(skip ? null : type, loadRegion);
+}
+
+/**
+ * A region layer read in the browser, with whether the read has finished, so
+ * a layout can hold the map's place while it loads and give it up only when
+ * the read failed (#1476).
+ */
+export function useRegionShapesFileState(
+  type: string,
+  skip: boolean,
+): ShapeFileState<RegionShapes> {
+  return useShapeFileState(skip ? null : type, loadRegion);
 }
 
 /** A county's drawing, read in the browser unless `skip`. */

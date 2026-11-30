@@ -8,7 +8,7 @@
 import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useQuery } from "@apollo/client/react";
-import RegionPage from "@/app/region/page";
+import { RegionHome as RegionPage } from "@/app/region/RegionHome";
 import { CountyLayerView as CountyLayerPage } from "@/app/region/county/CountyLayerView";
 import RepresentativesPage from "@/app/region/representatives/page";
 import {
@@ -17,6 +17,12 @@ import {
   MY_COUNTY_SUPERVISORS,
 } from "@/lib/graphql/region";
 import { GET_MY_ADDRESSES } from "@/lib/graphql/profile";
+
+// The statewide view has its own tests (statewide-view.test.tsx); here only
+// whether the home shows it matters.
+jest.mock("@/components/region/statewide/StatewideView", () => ({
+  StatewideView: () => <div data-testid="statewide-view" />,
+}));
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
 jest.mock("next/navigation", () => ({

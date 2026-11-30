@@ -1,0 +1,28 @@
+{
+  "county": {
+    "label": "{{name}} County"
+  },
+  "statewide": {
+    "title": "Find your county",
+    "intro": "The county is where one person counts most: a handful of elected officials decide roads, clinics, jails and land use. Choose yours, or any county, to see who decides and how to be heard."
+  },
+  "preview": {
+    "prompt": "Point at a county on the map, or choose one from the list.",
+    "population": "Population",
+    "signatures": "Signatures for a county initiative",
+    "source": "Source",
+    "open": "Open {{name}}",
+    "sourceFor": "for {{figure}}",
+    "asOf": "as of {{date}}",
+    "retrieved": "retrieved {{date}}"
+  },
+  "directory": {
+    "heading": "All counties",
+    "search": "Search counties",
+    "count_one": "{{count}} county",
+    "count_other": "{{count}} counties",
+    "none": "No county matches “{{query}}”.",
+    "entity": "counties",
+    "unavailable": "The list of counties isn't available right now. You can still find your districts by address below."
+  }
+}

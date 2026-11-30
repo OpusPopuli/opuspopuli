@@ -18,6 +18,8 @@ const row = (
   gubernatorialYear: 2022,
   registeredVoters: registered,
   population: null,
+  populationSource: null,
+  populationAsOf: null,
   sourceUrl: 'https://elections.example/sov.xlsx',
   retrievedAt: new Date('2026-09-03T00:00:00Z'),
 });

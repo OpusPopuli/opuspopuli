@@ -11,6 +11,7 @@ import enProfile from "@/locales/en/profile.json";
 import enBriefing from "@/locales/en/briefing.json";
 import enCommitments from "@/locales/en/commitments.json";
 import enRegion from "@/locales/en/region.json";
+import enMap from "@/locales/en/map.json";
 import esCommon from "@/locales/es/common.json";
 import esSettings from "@/locales/es/settings.json";
 import esOnboarding from "@/locales/es/onboarding.json";
@@ -21,6 +22,7 @@ import esProfile from "@/locales/es/profile.json";
 import esBriefing from "@/locales/es/briefing.json";
 import esCommitments from "@/locales/es/commitments.json";
 import esRegion from "@/locales/es/region.json";
+import esMap from "@/locales/es/map.json";
 
 export const defaultNS = "common";
 export const supportedLanguages = ["en", "es"] as const;
@@ -38,6 +40,7 @@ export const resources = {
     briefing: enBriefing,
     commitments: enCommitments,
     region: enRegion,
+    map: enMap,
   },
   es: {
     common: esCommon,
@@ -50,6 +53,7 @@ export const resources = {
     briefing: esBriefing,
     commitments: esCommitments,
     region: esRegion,
+    map: esMap,
   },
 } as const;
 

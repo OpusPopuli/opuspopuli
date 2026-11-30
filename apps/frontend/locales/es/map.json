@@ -1,0 +1,28 @@
+{
+  "county": {
+    "label": "Condado de {{name}}"
+  },
+  "statewide": {
+    "title": "Encuentra tu condado",
+    "intro": "El condado es donde una persona cuenta más: unos pocos funcionarios electos deciden sobre calles, clínicas, cárceles y uso del suelo. Elige el tuyo, o cualquier condado, para ver quién decide y cómo hacerte escuchar."
+  },
+  "preview": {
+    "prompt": "Señala un condado en el mapa o elige uno de la lista.",
+    "population": "Población",
+    "signatures": "Firmas para una iniciativa del condado",
+    "source": "Fuente",
+    "open": "Abrir {{name}}",
+    "sourceFor": "de {{figure}}",
+    "asOf": "a {{date}}",
+    "retrieved": "consultado el {{date}}"
+  },
+  "directory": {
+    "heading": "Todos los condados",
+    "search": "Buscar condados",
+    "count_one": "{{count}} condado",
+    "count_other": "{{count}} condados",
+    "none": "Ningún condado coincide con “{{query}}”.",
+    "entity": "condados",
+    "unavailable": "La lista de condados no está disponible en este momento. Aún puedes encontrar tus distritos con una dirección más abajo."
+  }
+}

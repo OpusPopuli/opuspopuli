@@ -70,6 +70,20 @@ export class CountyThresholdModel {
   @Field(() => Int, { nullable: true, description: 'County population.' })
   population?: number | null;
 
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'The record the population comes from — a different publication from the vote totals in sourceUrl. Null exactly when population is null: a source is never cited for a figure that is not there.',
+  })
+  populationSource?: string | null;
+
+  @Field(() => Date, {
+    nullable: true,
+    description:
+      'The date the population figure describes, as its source states it. Null when the source states none.',
+  })
+  populationAsOf?: Date | null;
+
   @Field(() => Int, {
     description:
       'ceil(gubernatorialVotes * 0.10). Derived per request, never stored, so it cannot drift from the votes it describes. Rounded UP — a fractional signature is not a thing, and rounding down would understate a legal requirement.',
