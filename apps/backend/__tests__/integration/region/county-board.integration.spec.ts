@@ -44,15 +44,19 @@ const SOURCE = {
 
 describe('countyBoard (#1481, real DB)', () => {
   let db: DbService;
+  let cache: RegionCacheService;
   let query: RegionQueryService;
 
   beforeAll(async () => {
     db = await getDbService();
-    query = new RegionQueryService(db, new RegionCacheService(memoryCache()));
   });
 
   beforeEach(async () => {
     await cleanDatabase();
+    // A fresh cache per test: the board is cached by county code, and
+    // several tests use the same county.
+    cache = new RegionCacheService(memoryCache());
+    query = new RegionQueryService(db, cache);
   });
 
   afterAll(async () => {
@@ -201,5 +205,20 @@ describe('countyBoard (#1481, real DB)', () => {
 
     expect(board.loaded).toBe(true);
     expect(board.districtLinesLoaded).toBe(false);
+  });
+
+  it("serves a repeat read from cache, and a roster sync's invalidation clears it", async () => {
+    await county('06097', 'Sonoma County');
+    await plugin('test-sonoma', '06097');
+    await roster('test-sonoma', 5);
+    expect((await query.getCountyBoard('06097')).seatCount).toBe(5);
+
+    await db.representative.deleteMany({ where: { regionId: 'test-sonoma' } });
+    // Still the cached board until the sync's invalidation runs.
+    expect((await query.getCountyBoard('06097')).seatCount).toBe(5);
+
+    // What representatives-sync does after writing a roster.
+    await cache.invalidateCache('representatives:');
+    expect((await query.getCountyBoard('06097')).loaded).toBe(false);
   });
 });

@@ -1640,6 +1640,16 @@ export class RegionQueryService {
    * county rather than by any naming convention in the district codes.
    */
   async getCountyBoard(fipsCode: string): Promise<CountyBoardRecord> {
+    // Under `representatives:`, so a roster sync's invalidation of that
+    // prefix clears it with the rest; the region cache's TTL covers a
+    // reshaped county, which happens far less often.
+    return this.cacheService.cachedQuery(
+      `representatives:countyBoard:${fipsCode}`,
+      () => this.readCountyBoard(fipsCode),
+    );
+  }
+
+  private async readCountyBoard(fipsCode: string): Promise<CountyBoardRecord> {
     const [members, districtShapes] = await Promise.all([
       this.boardRosterFor(fipsCode),
       this.db.jurisdictionShape.count({
