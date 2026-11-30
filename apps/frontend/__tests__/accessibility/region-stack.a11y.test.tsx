@@ -14,7 +14,7 @@ import { render, screen } from "@testing-library/react";
 import { axe, toHaveNoViolations } from "jest-axe";
 import "@testing-library/jest-dom";
 import { useQuery } from "@apollo/client/react";
-import RegionPage from "@/app/region/page";
+import { RegionHome as RegionPage } from "@/app/region/RegionHome";
 import {
   GET_BILLS,
   GET_REPRESENTATIVES_BY_DISTRICTS,
@@ -22,6 +22,12 @@ import {
 } from "@/lib/graphql/region";
 
 expect.extend(toHaveNoViolations);
+
+// The statewide view has its own tests (statewide-view.test.tsx); here only
+// whether the home shows it matters.
+jest.mock("@/components/region/statewide/StatewideView", () => ({
+  StatewideView: () => <div data-testid="statewide-view" />,
+}));
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
 jest.mock("@/components/region/JurisdictionsContext", () => ({

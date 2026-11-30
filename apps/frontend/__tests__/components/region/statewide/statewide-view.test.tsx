@@ -1,0 +1,304 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import { useQuery } from "@apollo/client/react";
+import i18n from "@/lib/i18n";
+import { StatewideView } from "@/components/region/statewide/StatewideView";
+import type { CountyThreshold } from "@/lib/graphql/counties";
+import type { RegionShapes } from "@/lib/shapes";
+
+// jsdom has no PointerEvent, so `pointerType` would never reach a handler
+// and every tap would read as a mouse. The smallest stand-in that carries it.
+if (typeof globalThis.PointerEvent === "undefined") {
+  class PointerEventStandIn extends MouseEvent {
+    readonly pointerType: string;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerType = init.pointerType ?? "";
+    }
+  }
+  globalThis.PointerEvent = PointerEventStandIn as typeof PointerEvent;
+}
+
+jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+
+const mockPush = jest.fn();
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
+// The server read the shapes; the browser read is never needed here.
+jest.mock("@/lib/shapes/use-shape-file", () => ({
+  useRegionShapesFile: () => null,
+}));
+
+jest.mock("next/link", () => {
+  return function MockLink({
+    children,
+    href,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    href: string;
+  }) {
+    return (
+      <a href={href} {...rest}>
+        {children}
+      </a>
+    );
+  };
+});
+
+const mockUseQuery = useQuery as jest.Mock;
+
+const county = (
+  fips: string,
+  name: string,
+  overrides: Partial<CountyThreshold> = {},
+): CountyThreshold => ({
+  fips,
+  name,
+  gubernatorialVotes: 1000,
+  gubernatorialYear: 2022,
+  registeredVoters: 2000,
+  population: 5000,
+  signaturesRequired: 100,
+  shareOfRegistered: 0.05,
+  rank: 1,
+  cheapestNeighbor: null,
+  sourceUrl: "https://example.gov/statement-of-vote.xlsx",
+  retrievedAt: "2026-09-04T14:07:08.852Z",
+  ...overrides,
+});
+
+const COUNTIES = [
+  county("99003", "Yolo County", { population: 220000 }),
+  county("99001", "Alpine County", { population: null }),
+  county("99002", "Sonoma County", { signaturesRequired: 24103 }),
+];
+
+const SHAPES: RegionShapes = {
+  viewBox: [0, 0, 100, 100],
+  shapes: COUNTIES.map((c) => ({
+    jurisdictionId: `j-${c.fips}`,
+    fipsCode: c.fips,
+    name: c.name,
+    type: "COUNTY",
+    path: "M0 0 9 0 9 9Z",
+    insetPath: null,
+    source: {
+      name: "County boundaries",
+      url: "https://example.gov/counties",
+      retrievedAt: "2026-11-27T00:00:00Z",
+    },
+  })),
+};
+
+function setup(
+  result: { data?: unknown; loading?: boolean; error?: unknown } = {
+    data: { countyThresholds: COUNTIES },
+  },
+) {
+  mockUseQuery.mockReturnValue({ loading: false, error: undefined, ...result });
+}
+
+const listLinks = () =>
+  within(screen.getByTestId("county-list"))
+    .getAllByRole("link")
+    .map((link) => link.textContent);
+
+const mapPath = (fips: string) =>
+  screen.getByTestId("statewide-map").querySelector(`[data-fips="${fips}"]`)!;
+
+/** Stands in for layout jsdom doesn't do: how big the county is drawn. */
+function drawnAt(element: Element, size: number) {
+  element.getBoundingClientRect = () =>
+    ({ width: size, height: size }) as DOMRect;
+}
+
+beforeEach(() => {
+  mockPush.mockReset();
+});
+
+describe("StatewideView (#1476)", () => {
+  it("lists every county alphabetically, with the count", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Find your county" }),
+    ).toBeInTheDocument();
+    expect(listLinks()).toEqual([
+      "Alpine County",
+      "Sonoma County",
+      "Yolo County",
+    ]);
+    expect(screen.getByTestId("county-count")).toHaveTextContent("3 counties");
+    expect(screen.getByRole("link", { name: "Sonoma County" })).toHaveAttribute(
+      "href",
+      "/region/county?fips=99002",
+    );
+  });
+
+  it("filters as the reader types, and announces the count politely", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    fireEvent.change(screen.getByLabelText("Search counties"), {
+      target: { value: "son" },
+    });
+    expect(listLinks()).toEqual(["Sonoma County"]);
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("1 county");
+    expect(status).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("says nothing matched instead of drawing an empty list", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    fireEvent.change(screen.getByLabelText("Search counties"), {
+      target: { value: "zzz" },
+    });
+    expect(screen.queryByTestId("county-list")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No county matches “zzz”.",
+    );
+  });
+
+  it("previews a county when the reader moves to it in the list", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    expect(screen.getByTestId("county-preview")).toHaveTextContent(
+      "Point at a county",
+    );
+
+    fireEvent.focus(screen.getByRole("link", { name: "Sonoma County" }));
+
+    const card = screen.getByTestId("county-preview");
+    expect(
+      within(card).getByRole("heading", { name: "Sonoma County" }),
+    ).toBeInTheDocument();
+    expect(card).toHaveTextContent("24,103");
+    expect(
+      within(card).getByRole("link", { name: "Open Sonoma County" }),
+    ).toHaveAttribute("href", "/region/county?fips=99002");
+    // Every figure links to the record it came from (plan §3).
+    expect(
+      within(card).getByRole("link", { name: "Where these figures come from" }),
+    ).toHaveAttribute("href", "https://example.gov/statement-of-vote.xlsx");
+    // The map outlines the same county.
+    expect(mapPath("99002")).toHaveAttribute("data-active", "true");
+  });
+
+  it("shows no population row for a county without the figure (plan §3)", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    fireEvent.focus(screen.getByRole("link", { name: "Alpine County" }));
+    const card = screen.getByTestId("county-preview");
+    expect(within(card).queryByText("Population")).not.toBeInTheDocument();
+    expect(
+      within(card).getByText("Signatures for a county initiative"),
+    ).toBeInTheDocument();
+  });
+
+  it("previews on hover and opens on click", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    fireEvent.pointerOver(mapPath("99003"), { pointerType: "mouse" });
+    expect(screen.getByTestId("county-preview")).toHaveTextContent(
+      "Yolo County",
+    );
+
+    fireEvent.pointerDown(mapPath("99003"), { pointerType: "mouse" });
+    fireEvent.click(mapPath("99003"));
+    expect(mockPush).toHaveBeenCalledWith("/region/county?fips=99003");
+  });
+
+  it("opens a county on tap (Q1)", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    drawnAt(mapPath("99002"), 80);
+    fireEvent.pointerDown(mapPath("99002"), { pointerType: "touch" });
+    fireEvent.click(mapPath("99002"));
+    expect(mockPush).toHaveBeenCalledWith("/region/county?fips=99002");
+  });
+
+  it("previews instead of opening a county too small to tap on purpose", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    drawnAt(mapPath("99001"), 12);
+    fireEvent.pointerDown(mapPath("99001"), { pointerType: "touch" });
+    fireEvent.click(mapPath("99001"));
+    expect(mockPush).not.toHaveBeenCalled();
+    // The card's link is the confirmation.
+    expect(
+      screen.getByRole("link", { name: "Open Alpine County" }),
+    ).toBeInTheDocument();
+  });
+
+  it("still opens a small county on a mouse click, where aim is precise", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    drawnAt(mapPath("99001"), 12);
+    fireEvent.pointerDown(mapPath("99001"), { pointerType: "mouse" });
+    fireEvent.click(mapPath("99001"));
+    expect(mockPush).toHaveBeenCalledWith("/region/county?fips=99001");
+  });
+
+  it("works without the map when the shapes couldn't be read", () => {
+    setup();
+    render(<StatewideView shapes={null} />);
+    expect(screen.queryByTestId("statewide-map")).not.toBeInTheDocument();
+    expect(listLinks()).toHaveLength(3);
+  });
+
+  it("hides the map from assistive technology", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    expect(screen.getByTestId("statewide-map")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+  });
+
+  it("shows a skeleton while the counties load, and an error when they fail", () => {
+    setup({ loading: true });
+    const { rerender } = render(<StatewideView shapes={SHAPES} />);
+    expect(screen.queryByTestId("county-list")).not.toBeInTheDocument();
+
+    setup({ error: new Error("down") });
+    rerender(<StatewideView shapes={SHAPES} />);
+    expect(screen.queryByTestId("county-list")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("county-preview")).not.toBeInTheDocument();
+  });
+});
+
+describe("StatewideView in Spanish", () => {
+  beforeEach(async () => {
+    await act(() => i18n.changeLanguage("es"));
+  });
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage("en"));
+  });
+
+  it("names counties by the pattern, not by translating them", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Encuentra tu condado" }),
+    ).toBeInTheDocument();
+    expect(listLinks()).toEqual([
+      "Condado de Alpine",
+      "Condado de Sonoma",
+      "Condado de Yolo",
+    ]);
+    expect(screen.getByRole("status")).toHaveTextContent("3 condados");
+  });
+
+  it("searches the names as shown", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    fireEvent.change(screen.getByLabelText("Buscar condados"), {
+      target: { value: "yolo" },
+    });
+    expect(listLinks()).toEqual(["Condado de Yolo"]);
+    expect(screen.getByRole("status")).toHaveTextContent("1 condado");
+  });
+});

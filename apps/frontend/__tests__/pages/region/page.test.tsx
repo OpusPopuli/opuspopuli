@@ -1,12 +1,18 @@
 import { render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useQuery } from "@apollo/client/react";
-import RegionPage from "@/app/region/page";
+import { RegionHome as RegionPage } from "@/app/region/RegionHome";
 import {
   GET_BILLS,
   GET_REPRESENTATIVES_BY_DISTRICTS,
   MY_COUNTY_SUPERVISORS,
 } from "@/lib/graphql/region";
+
+// The statewide view has its own tests (statewide-view.test.tsx); here only
+// whether the home shows it matters.
+jest.mock("@/components/region/statewide/StatewideView", () => ({
+  StatewideView: () => <div data-testid="statewide-view" />,
+}));
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
 
@@ -260,10 +266,13 @@ describe("RegionPage — the jurisdiction stack (#1194)", () => {
     expect(screen.getByText(/"value":"0"/)).toBeInTheDocument();
   });
 
-  it("prompts for an address when nothing resolved", () => {
+  it("opens on the statewide map, and still prompts for an address, when nothing resolved (#1476)", () => {
     setup({ jurisdictions: [] });
     render(<RegionPage />);
+    expect(screen.getByTestId("statewide-view")).toBeInTheDocument();
     expect(screen.getByText("stack.noAddress.title")).toBeInTheDocument();
+    // The stack's own heading is for a reader who has a county.
+    expect(screen.queryByText("stack.title")).not.toBeInTheDocument();
   });
 
   it("shows a skeleton while jurisdictions load", () => {
