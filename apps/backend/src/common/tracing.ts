@@ -30,6 +30,7 @@ import {
   httpStartOutgoingSpanHook,
   undiciStartSpanHook,
 } from './tracing-redaction';
+import { isProbeRequest } from './tracing-filters';
 
 const isDisabled =
   process.env.OTEL_TRACING_ENABLED === 'false' ||
@@ -64,7 +65,17 @@ if (!isDisabled) {
         '@opentelemetry/instrumentation-http': {
           startOutgoingSpanHook: httpStartOutgoingSpanHook,
           startIncomingSpanHook: httpStartIncomingSpanHook,
+          // Healthchecks and scrapes: a span every few seconds per service,
+          // never read (#1512).
+          ignoreIncomingRequestHook: isProbeRequest,
         },
+        // One span per middleware layer per request, each with its own
+        // `finish` listener: past ten layers Node warned
+        // MaxListenersExceeded on every response. Nest core, GraphQL and HTTP
+        // spans already show where a request went (#1512). Express 5 routes
+        // through `router`, so its own instrumentation goes too.
+        '@opentelemetry/instrumentation-router': { enabled: false },
+        '@opentelemetry/instrumentation-express': { enabled: false },
       }),
     ],
   });
