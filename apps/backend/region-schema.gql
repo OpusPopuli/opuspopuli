@@ -887,6 +887,32 @@ type MinutesPassageModel {
 }
 
 """
+A county's governing board: its members, its seat count, and whether its district lines are loaded.
+"""
+type CountyBoardModel {
+  """County FIPS code."""
+  fips: String!
+
+  """
+  Whether a roster is loaded for this county. False means the county's board isn't in the record yet, not that it has no members.
+  """
+  loaded: Boolean!
+
+  """
+  Seats on the board, counted from the loaded roster. Zero when not loaded.
+  """
+  seatCount: Int!
+
+  """The members, by district."""
+  members: [RepresentativeModel!]!
+
+  """
+  Whether the county's district lines are drawn, so a reader can be placed in one member's district.
+  """
+  districtLinesLoaded: Boolean!
+}
+
+"""
 The adjacent county with the lowest signature requirement. Null only if a county touches no other, which no California county does.
 """
 type CheapestNeighborModel {
@@ -923,6 +949,16 @@ type CountyThresholdModel {
 
   """County population."""
   population: Int
+
+  """
+  The record the population comes from — a different publication from the vote totals in sourceUrl. Null exactly when population is null: a source is never cited for a figure that is not there.
+  """
+  populationSource: String
+
+  """
+  The date the population figure describes, as its source states it. Null when the source states none.
+  """
+  populationAsOf: DateTime
 
   """
   ceil(gubernatorialVotes * 0.10). Derived per request, never stored, so it cannot drift from the votes it describes. Rounded UP — a fractional signature is not a thing, and rounding down would understate a legal requirement.
@@ -999,6 +1035,14 @@ type Query {
   The Board of Supervisors for the county among these districts, narrowed to one seat when the supervisorial district is among them.
   """
   countySupervisorsAt(ids: [ID!]!): [RepresentativeModel!]!
+
+  """
+  A county's governing board: its members, its seat count, and whether its district lines are loaded.
+  """
+  countyBoard(
+    """County FIPS code, e.g. "06097"."""
+    fips: String!
+  ): CountyBoardModel!
   regionSyncJob(jobId: ID!): RegionSyncJob
   recentRegionSyncJobs(limit: Int = 20): [RegionSyncJob!]!
   scheduledSyncJobs: [ScheduledSyncJob!]!

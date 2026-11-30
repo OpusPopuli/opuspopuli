@@ -323,6 +323,15 @@ export interface LegislativeActionFeedPage {
   hasMore: boolean;
 }
 
+/** A county's board as the query service returns it (#1481). */
+export interface CountyBoardRecord {
+  fips: string;
+  loaded: boolean;
+  seatCount: number;
+  members: RepresentativeRecord[];
+  districtLinesLoaded: boolean;
+}
+
 /**
  * RegionQueryService — owns all read/query methods extracted from the monolithic
  * RegionDomainService (issue DEBT-030). Accepts the same optional injections that
@@ -1592,14 +1601,8 @@ export class RegionQueryService {
     fipsCode: string,
     supDistrictName: () => Promise<string | undefined>,
   ): Promise<RepresentativeRecord[]> {
-    const plugin = await this.db.regionPlugin.findUnique({
-      where: { fipsCode },
-      select: { name: true, enabled: true },
-    });
-
-    if (!plugin?.enabled) return [];
-
-    const supervisors = await this.getRepresentativesByCounty(plugin.name);
+    const supervisors = await this.boardRosterFor(fipsCode);
+    if (supervisors.length === 0) return [];
 
     // Filter to the reader's own supervisorial district when one has
     // resolved (#1136). Boundaries are county-published and ingested
@@ -1624,6 +1627,50 @@ export class RegionQueryService {
     // A resolved district that matches no roster row means the boundary data
     // and the scraped roster disagree — return the board rather than nobody.
     return own.length > 0 ? own : supervisors;
+  }
+
+  /**
+   * A county's whole board, for any county (#1481): the roster, its seat
+   * count, and whether the district lines are drawn. The roster comes from
+   * {@link boardRosterFor}, as the reader-specific paths' does, so a county
+   * reads the same board however it's asked for.
+   *
+   * "Lines drawn" means the county's own map frame holds supervisorial
+   * districts (#1475): exactly what a page can draw, keyed by the frame's
+   * county rather than by any naming convention in the district codes.
+   */
+  async getCountyBoard(fipsCode: string): Promise<CountyBoardRecord> {
+    const [members, districtShapes] = await Promise.all([
+      this.boardRosterFor(fipsCode),
+      this.db.jurisdictionShape.count({
+        where: {
+          frame: { jurisdiction: { fipsCode, type: 'COUNTY' } },
+          jurisdiction: { type: 'COUNTY_SUPERVISOR_DISTRICT' },
+        },
+      }),
+    ]);
+    return {
+      fips: fipsCode,
+      loaded: members.length > 0,
+      seatCount: members.length,
+      members,
+      districtLinesLoaded: districtShapes > 0,
+    };
+  }
+
+  /**
+   * The board roster for a county, by the region plugin its FIPS code names.
+   * Empty when no plugin covers the county or it is switched off.
+   */
+  private async boardRosterFor(
+    fipsCode: string,
+  ): Promise<RepresentativeRecord[]> {
+    const plugin = await this.db.regionPlugin.findUnique({
+      where: { fipsCode },
+      select: { name: true, enabled: true },
+    });
+    if (!plugin?.enabled) return [];
+    return this.getRepresentativesByCounty(plugin.name);
   }
 
   // ─── Bills query ──────────────────────────────────────────────────────────────

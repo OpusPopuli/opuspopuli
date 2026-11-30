@@ -253,6 +253,45 @@ describe('RegionResolver', () => {
     );
   });
 
+  describe('countyBoard (#1481)', () => {
+    it("returns the county's board with members mapped for GraphQL", async () => {
+      regionService.getCountyBoard.mockResolvedValue({
+        fips: '06097',
+        loaded: true,
+        seatCount: 1,
+        members: [
+          {
+            id: 'r1',
+            externalId: 'x1',
+            name: 'Ada Member',
+            chamber: 'Board of Supervisors',
+            district: '1',
+            party: 'Nonpartisan',
+          },
+        ],
+        districtLinesLoaded: true,
+      } as never);
+
+      const board = await resolver.countyBoard({ fips: '06097' });
+
+      expect(regionService.getCountyBoard).toHaveBeenCalledWith('06097');
+      expect(board.seatCount).toBe(1);
+      expect(board.members[0]).toEqual(
+        expect.objectContaining({
+          id: 'r1',
+          name: 'Ada Member',
+          district: '1',
+        }),
+      );
+    });
+
+    it('is public and audited like any read: a county chosen from a list is not personal', () => {
+      const handler = RegionResolver.prototype.countyBoard;
+      expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBe(true);
+      expect(Reflect.getMetadata(AUDIT_METADATA_KEY, handler)).toBeUndefined();
+    });
+  });
+
   describe('regionInfo', () => {
     it('should return region info with civics merged in', async () => {
       regionService.getRegionInfo.mockReturnValue(mockRegionInfo);
