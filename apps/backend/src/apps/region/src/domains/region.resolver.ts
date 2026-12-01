@@ -109,6 +109,8 @@ import {
   UserJurisdictionModel,
 } from './models/jurisdiction.model';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
+import { CountyBoardModel } from './models/county-board.model';
+import { CountyFipsArgs } from './dto/county-fips.args';
 import { CountyThresholdModel } from './models/county-threshold.model';
 import { toPublicContribution } from './region-query.service';
 import { committeeCandidateFields } from './committee-candidate-display';
@@ -1203,6 +1205,27 @@ export class RegionResolver {
   ): Promise<RepresentativeModel[]> {
     const results = await this.regionService.getCountySupervisorsAt(ids);
     return results.map((r) => this.toRepresentativeModel(r));
+  }
+
+  /**
+   * Any county's board (#1481), for a reader browsing without a location.
+   * A county code chosen from a list isn't personal, so this is an ordinary
+   * public read, audited like any other.
+   */
+  @Public()
+  @Query(() => CountyBoardModel, {
+    description:
+      "A county's governing board: its members, its seat count, and whether its district lines are loaded.",
+  })
+  @Extensions({ complexity: 10 })
+  async countyBoard(
+    @Args() { fips }: CountyFipsArgs,
+  ): Promise<CountyBoardModel> {
+    const board = await this.regionService.getCountyBoard(fips);
+    return {
+      ...board,
+      members: board.members.map((r) => this.toRepresentativeModel(r)),
+    };
   }
 
   @Mutation(() => Int)

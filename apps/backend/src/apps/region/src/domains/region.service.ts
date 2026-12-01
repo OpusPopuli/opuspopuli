@@ -71,6 +71,7 @@ import {
   type SourceVersionRef,
 } from './ai-provenance';
 import {
+  type CountyBoardRecord,
   type LegislativeActionFeedPage,
   RegionQueryService,
 } from './region-query.service';
@@ -861,6 +862,10 @@ export class RegionDomainService {
     jurisdictionIds: readonly string[],
   ): Promise<RepresentativeRecord[]> {
     return this.queryService.getCountySupervisorsAt(jurisdictionIds);
+  }
+
+  getCountyBoard(fipsCode: string): Promise<CountyBoardRecord> {
+    return this.queryService.getCountyBoard(fipsCode);
   }
 
   getBills(
