@@ -181,6 +181,27 @@ describe('MeetingsSyncService.sync — attribution and summary jobs', () => {
     }
   });
 
+  it("stamps the provider's region on both halves of the upsert (#1482)", async () => {
+    const { svc, provider, meetingUpsert } = buildSync();
+
+    await svc.sync(provider, undefined, upsertByExternalId);
+
+    const { create, update } = meetingUpsert.mock.calls[0][0];
+    expect(create.regionId).toBe('california');
+    expect(update.regionId).toBe('california');
+  });
+
+  it("doesn't stamp a region a provider can't name", async () => {
+    const { svc, provider, meetingUpsert } = buildSync();
+    const anonymous = { ...provider, getName: undefined };
+
+    await svc.sync(anonymous, undefined, upsertByExternalId);
+
+    const { create, update } = meetingUpsert.mock.calls[0][0];
+    expect(create).not.toHaveProperty('regionId');
+    expect(update).not.toHaveProperty('regionId');
+  });
+
   it('queues only the stale summaries, under their skip-key job ids', async () => {
     const selectStale = jest.fn().mockResolvedValue({
       pending: [{ id: 'row-m-b', key: 'k1', externalId: 'ext-m-b' }],

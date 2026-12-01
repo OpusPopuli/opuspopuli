@@ -110,7 +110,11 @@ import {
 } from './models/jurisdiction.model';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
 import { CountyBoardModel } from './models/county-board.model';
-import { CountyFipsArgs } from './dto/county-fips.args';
+import {
+  CountyFipsArgs,
+  MeetingsCountArgs,
+  UpcomingMeetingsArgs,
+} from './dto/county-fips.args';
 import { CountyThresholdModel } from './models/county-threshold.model';
 import { toPublicContribution } from './region-query.service';
 import { committeeCandidateFields } from './committee-candidate-display';
@@ -1226,6 +1230,44 @@ export class RegionResolver {
       ...board,
       members: board.members.map((r) => this.toRepresentativeModel(r)),
     };
+  }
+
+  /**
+   * A county's next meetings, soonest first (#1482). Empty when no region
+   * covers the county.
+   */
+  @Public()
+  @Query(() => [MeetingModel], {
+    description:
+      "A county's next meetings, soonest first. Empty when the county's meetings aren't in the record.",
+  })
+  @Extensions({ complexity: 10 })
+  async upcomingMeetings(
+    @Args() { fips, take }: UpcomingMeetingsArgs,
+  ): Promise<MeetingModel[]> {
+    const meetings = await this.regionService.getUpcomingMeetings(fips, take);
+    return meetings.map((m) => ({
+      ...m,
+      location: m.location ?? undefined,
+      agendaUrl: m.agendaUrl ?? undefined,
+      videoUrl: m.videoUrl ?? undefined,
+    }));
+  }
+
+  /**
+   * How many meetings a county has had since a date (#1482). Null when the
+   * county's meetings aren't in the record, which isn't zero.
+   */
+  @Public()
+  @Query(() => Int, {
+    nullable: true,
+    description:
+      "How many meetings a county has had since a date. Null when the county's meetings aren't in the record.",
+  })
+  async meetingsCount(
+    @Args() { fips, since }: MeetingsCountArgs,
+  ): Promise<number | null> {
+    return this.regionService.getMeetingsCount(fips, since);
   }
 
   @Mutation(() => Int)

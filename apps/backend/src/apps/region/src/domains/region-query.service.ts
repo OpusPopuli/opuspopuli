@@ -1675,12 +1675,60 @@ export class RegionQueryService {
   private async boardRosterFor(
     fipsCode: string,
   ): Promise<RepresentativeRecord[]> {
+    const regionId = await this.regionIdForCounty(fipsCode);
+    return regionId ? this.getRepresentativesByCounty(regionId) : [];
+  }
+
+  /**
+   * The region a county's own records are filed under: the name of the
+   * enabled region plugin its FIPS code names, or null when none covers it.
+   * The one place a county code becomes a region key, for the board (#1481)
+   * and the meetings (#1482) alike.
+   */
+  private async regionIdForCounty(fipsCode: string): Promise<string | null> {
     const plugin = await this.db.regionPlugin.findUnique({
       where: { fipsCode },
       select: { name: true, enabled: true },
     });
-    if (!plugin?.enabled) return [];
-    return this.getRepresentativesByCounty(plugin.name);
+    return plugin?.enabled ? plugin.name : null;
+  }
+
+  // ─── Meetings by county (#1482) ─────────────────────────────────────────────
+
+  /**
+   * A county's next meetings, soonest first. Empty when no region covers the
+   * county. Not cached: "upcoming" moves with the clock, and a cached list
+   * would keep showing a meeting for hours after it began. The read is one
+   * plugin lookup and an indexed range on (region_id, scheduled_at).
+   */
+  async getUpcomingMeetings(
+    fipsCode: string,
+    take: number,
+    now: Date = new Date(),
+  ) {
+    const regionId = await this.regionIdForCounty(fipsCode);
+    if (!regionId) return [];
+    return this.db.meeting.findMany({
+      where: { regionId, deletedAt: null, scheduledAt: { gte: now } },
+      orderBy: { scheduledAt: 'asc' },
+      take,
+    });
+  }
+
+  /**
+   * How many meetings a county has held or scheduled since a date, for the
+   * civic-activity theme. Null when no region covers the county: "not in the
+   * record" is a different answer from zero meetings.
+   */
+  async getMeetingsCount(
+    fipsCode: string,
+    since: Date,
+  ): Promise<number | null> {
+    const regionId = await this.regionIdForCounty(fipsCode);
+    if (!regionId) return null;
+    return this.db.meeting.count({
+      where: { regionId, deletedAt: null, scheduledAt: { gte: since } },
+    });
   }
 
   // ─── Bills query ──────────────────────────────────────────────────────────────

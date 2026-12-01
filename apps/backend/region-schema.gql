@@ -1043,6 +1043,28 @@ type Query {
     """County FIPS code, e.g. "06097"."""
     fips: String!
   ): CountyBoardModel!
+
+  """
+  A county's next meetings, soonest first. Empty when the county's meetings aren't in the record.
+  """
+  upcomingMeetings(
+    """County FIPS code, e.g. "06097"."""
+    fips: String!
+
+    """How many upcoming meetings, 1 to 20."""
+    take: Int! = 3
+  ): [MeetingModel!]!
+
+  """
+  How many meetings a county has had since a date. Null when the county's meetings aren't in the record.
+  """
+  meetingsCount(
+    """County FIPS code, e.g. "06097"."""
+    fips: String!
+
+    """Count meetings scheduled on or after this."""
+    since: DateTime!
+  ): Int
   regionSyncJob(jobId: ID!): RegionSyncJob
   recentRegionSyncJobs(limit: Int = 20): [RegionSyncJob!]!
   scheduledSyncJobs: [ScheduledSyncJob!]!

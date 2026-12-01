@@ -292,6 +292,56 @@ describe('RegionResolver', () => {
     });
   });
 
+  describe('meetings by county (#1482)', () => {
+    it("returns a county's upcoming meetings with nulls as undefined", async () => {
+      regionService.getUpcomingMeetings.mockResolvedValue([
+        {
+          id: 'm1',
+          externalId: 'x',
+          title: 'Board',
+          body: 'Board of Supervisors',
+          scheduledAt: new Date('2026-12-02T17:00:00Z'),
+          location: null,
+          agendaUrl: 'https://county.example/agenda',
+          videoUrl: null,
+        },
+      ] as never);
+
+      const meetings = await resolver.upcomingMeetings({
+        fips: '06097',
+        take: 3,
+      });
+
+      expect(regionService.getUpcomingMeetings).toHaveBeenCalledWith(
+        '06097',
+        3,
+      );
+      expect(meetings[0].location).toBeUndefined();
+      expect(meetings[0].agendaUrl).toBe('https://county.example/agenda');
+    });
+
+    it('passes a null count through: not in the record is not zero', async () => {
+      regionService.getMeetingsCount.mockResolvedValue(null);
+      const since = new Date('2026-01-01');
+      await expect(
+        resolver.meetingsCount({ fips: '06003', since }),
+      ).resolves.toBeNull();
+      expect(regionService.getMeetingsCount).toHaveBeenCalledWith(
+        '06003',
+        since,
+      );
+    });
+
+    it.each(['upcomingMeetings', 'meetingsCount'] as const)(
+      '%s is public',
+      (name) => {
+        expect(
+          Reflect.getMetadata(IS_PUBLIC_KEY, RegionResolver.prototype[name]),
+        ).toBe(true);
+      },
+    );
+  });
+
   describe('regionInfo', () => {
     it('should return region info with civics merged in', async () => {
       regionService.getRegionInfo.mockReturnValue(mockRegionInfo);
