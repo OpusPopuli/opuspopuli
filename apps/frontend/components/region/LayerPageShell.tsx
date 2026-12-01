@@ -10,6 +10,8 @@ export interface LayerPageShellProps {
   readonly levelLabel: string;
   /** Sits level with the pill, hard right. */
   readonly control?: ReactNode;
+  /** The level strip (#1478), above everything else on the page. */
+  readonly nav?: ReactNode;
   readonly name: string;
   readonly meta?: string | null;
   /** "Who governs here" detail — seats, threshold, whatever the level has. */
@@ -29,6 +31,7 @@ export function LayerPageShell({
   level,
   levelLabel,
   control,
+  nav,
   name,
   meta,
   header,
@@ -36,6 +39,7 @@ export function LayerPageShell({
 }: LayerPageShellProps) {
   return (
     <div className="mx-auto max-w-3xl px-8 py-12">
+      {nav}
       <RegionPageHeader
         title={name}
         meta={meta}

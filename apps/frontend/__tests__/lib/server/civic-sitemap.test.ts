@@ -30,7 +30,9 @@ describe("civic sitemaps (#1456)", () => {
     );
     expect(urls).toContain(`${BASE}/region`);
     expect(urls).toContain(`${BASE}/region/propositions`);
-    for (const path of ["county", "state", "search", "federal"]) {
+    // The state view is open to everyone since #1478.
+    expect(urls).toContain(`${BASE}/region/state`);
+    for (const path of ["county", "city", "search", "federal"]) {
       expect(urls).not.toContain(`${BASE}/region/${path}`);
     }
   });

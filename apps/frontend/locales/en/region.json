@@ -130,7 +130,8 @@
       "threshold": "5% of the votes cast for Governor · a constitutional amendment needs {{amendment}} · Cal. Const. art. II §8(b), Elections Code §9035",
       "thresholdLead": "signatures qualify an initiative statute",
       "ledger": "What the state did",
-      "whatDid": "What the state did"
+      "whatDid": "What the state did",
+      "findYours": "Find where you live to see your own state legislators."
     },
     "federal": {
       "thin": "We ingest very little at this level, on purpose — it is the government you can least affect, and we would rather be honest about the gap than pad the page.",
