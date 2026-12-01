@@ -11,12 +11,13 @@ const METADATA_TTL_SECONDS = 6 * 3_600;
 const COUNTY_FIPS = /^\d{5}$/;
 
 const QUERY =
-  "query CountyMeta { countyThresholds { fips name population signaturesRequired } }";
+  "query CountyMeta { countyThresholds { fips name population populationSource signaturesRequired } }";
 
 interface CountyMetaRow {
   fips: string;
   name: string;
   population: number | null;
+  populationSource?: string | null;
   signaturesRequired: number;
 }
 
@@ -24,16 +25,20 @@ export function countyPath(fips: string): string {
   return `/region/county/${encodeURIComponent(fips)}`;
 }
 
-/** One line a reader can act on: what it takes to put a measure to the county. */
+/**
+ * One line a reader can act on: what it takes to put a measure to the
+ * county. Only figures the page itself shows with a source (plan §3): the
+ * population appears only with its own.
+ */
 export function describeCounty(row: CountyMetaRow): string {
   const nf = new Intl.NumberFormat("en-US");
   const people =
-    row.population === null
+    row.population === null || !row.populationSource
       ? ""
       : ` A county of ${nf.format(row.population)} people.`;
   return (
     `${nf.format(row.signaturesRequired)} signatures put a measure on the ` +
-    `${row.name} ballot.${people} Its board, its meetings, and how to be heard.`
+    `${row.name} ballot.${people}`
   );
 }
 

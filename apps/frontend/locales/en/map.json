@@ -36,7 +36,7 @@
       "nextMeeting": "Next board meeting",
       "nextMeetingLine": "Next board meeting: {{when}}",
       "agenda": "Agenda",
-      "yourSupervisor": "Your supervisor",
+      "yourSupervisor": "Your board member",
       "yourBoard": "Your board: write to any member",
       "legislators": "Your state legislators",
       "seat": "{{chamber}}, district {{district}}"
@@ -44,13 +44,14 @@
     "leverage": {
       "title": "Where your effort counts",
       "perSeat_one": "Residents per seat ({{count}} seat)",
-      "perSeat_other": "Residents per seat ({{count}} seats)",
-      "share": "That's {{share}} of the county's registered voters."
+      "perSeat_other": "Residents per seat ({{count}} seats)"
     },
     "board": {
       "title_one": "The board: {{count}} seat",
       "title_other": "The board: {{count}} seats",
       "district": "District {{district}}"
-    }
-  }
+    },
+    "entity": "this county"
+  },
+  "countiesTitle": "All counties"
 }

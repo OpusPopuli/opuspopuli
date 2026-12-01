@@ -6,6 +6,7 @@ const ROWS = {
       fips: "06097",
       name: "Sonoma County",
       population: 485_375,
+      populationSource: "https://census.example/co-est2024.csv",
       signaturesRequired: 19_746,
     },
     {
@@ -25,7 +26,7 @@ describe("countyMetadata (#1477)", () => {
     const meta = await countyMetadata("06097", query);
     expect(meta.title).toBe("Sonoma County");
     expect(meta.description).toBe(
-      "19,746 signatures put a measure on the Sonoma County ballot. A county of 485,375 people. Its board, its meetings, and how to be heard.",
+      "19,746 signatures put a measure on the Sonoma County ballot. A county of 485,375 people.",
     );
     expect(meta.alternates?.canonical).toBe("/region/county/06097");
     expect(meta.robots).toBeUndefined();
@@ -33,6 +34,12 @@ describe("countyMetadata (#1477)", () => {
 
   it("leaves out a population the record doesn't have", () => {
     expect(describeCounty(ROWS.countyThresholds[1])).not.toMatch(/people/);
+  });
+
+  it("leaves out a population without its own source (plan §3)", () => {
+    expect(
+      describeCounty({ ...ROWS.countyThresholds[0], populationSource: null }),
+    ).not.toMatch(/people/);
   });
 
   it("keeps a malformed code out of the index without a read", async () => {

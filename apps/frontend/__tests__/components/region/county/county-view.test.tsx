@@ -18,6 +18,14 @@ import {
 import type { CountyShapes } from "@/lib/shapes";
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+const mockReplace = jest.fn();
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mockReplace, push: jest.fn() }),
+}));
+// The control has its own tests; here only whether it's offered.
+jest.mock("@/components/region/LocateForm", () => ({
+  VisitorLocationControl: () => <div data-testid="location-control" />,
+}));
 jest.mock("next/link", () => {
   return function MockLink({
     children,
@@ -138,14 +146,24 @@ interface Answers {
   board?: CountyBoard;
   meetings?: CountyMeeting[];
   seat?: unknown[];
+  thresholdsError?: boolean;
+  seatLoading?: boolean;
 }
 
-function answer({ board = NO_BOARD, meetings = [], seat = [] }: Answers = {}) {
+function answer({
+  board = NO_BOARD,
+  meetings = [],
+  seat = [],
+  thresholdsError = false,
+  seatLoading = false,
+}: Answers = {}) {
   mockUseQuery.mockImplementation(
     (document: unknown, options: { skip?: boolean } = {}) => {
       if (options.skip) return { data: undefined, loading: false };
       if (document === GET_COUNTY_THRESHOLDS) {
-        return { data: { countyThresholds: [ALPINE, SONOMA] }, loading: false };
+        return thresholdsError
+          ? { data: undefined, loading: false, error: new Error("down") }
+          : { data: { countyThresholds: [ALPINE, SONOMA] }, loading: false };
       }
       if (document === GET_COUNTY_VIEW) {
         return {
@@ -154,7 +172,9 @@ function answer({ board = NO_BOARD, meetings = [], seat = [] }: Answers = {}) {
         };
       }
       if (document === COUNTY_SUPERVISORS_AT) {
-        return { data: { countySupervisorsAt: seat }, loading: false };
+        return seatLoading
+          ? { data: undefined, loading: true }
+          : { data: { countySupervisorsAt: seat }, loading: false };
       }
       if (document === GET_REPRESENTATIVES_BY_DISTRICTS) {
         return {
@@ -181,20 +201,9 @@ const sections = () =>
     screen.getByTestId("county-sections").querySelectorAll("[data-section]"),
   ).map((el) => el.getAttribute("data-section"));
 
-/** Sections in reading order on a phone, which is what `order-*` sets. */
-const readingOrder = () =>
-  Array.from(
-    screen.getByTestId("county-sections").querySelectorAll("[data-section]"),
-  )
-    .map((el) => ({
-      section: el.getAttribute("data-section"),
-      order: Number(/order-(\d)/.exec(el.className)?.[1]),
-    }))
-    .sort((a, b) => a.order - b.order)
-    .map((s) => s.section);
-
 beforeEach(() => {
   jest.clearAllMocks();
+  mockReplace.mockReset();
   mockShapes = null;
   mockPlace = { jurisdictions: [], loading: false, source: null };
 });
@@ -221,7 +230,7 @@ describe("CountyView (#1477)", () => {
     answer({ board: BOARD, meetings: [MEETING] });
     render(<CountyView fips="06097" />);
 
-    expect(readingOrder()).toEqual(["actLine", "shape", "board", "leverage"]);
+    expect(sections()).toEqual(["actLine", "shape", "board", "leverage"]);
     expect(screen.getByText(/Next board meeting: /)).toBeInTheDocument();
     expect(screen.queryByText("What you can do")).not.toBeInTheDocument();
     const board = screen.getByRole("region", { name: "The board: 5 seats" });
@@ -233,11 +242,32 @@ describe("CountyView (#1477)", () => {
     expect(screen.getByText("97,075")).toBeInTheDocument();
   });
 
-  it("puts the shape first in the source, for the wide layout's centre column", () => {
+  it("keeps the document in reading order, the order a screen reader and Tab follow", () => {
     mockShapes = { fips: "06097" } as CountyShapes;
-    answer({ board: BOARD, meetings: [MEETING] });
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer({ board: BOARD, meetings: [MEETING], seat: [member("m3", "3")] });
     render(<CountyView fips="06097" />);
-    expect(sections()[0]).toBe("shape");
+    // Your county: what you can do comes first in the document itself, not
+    // only on screen (WCAG 1.3.2, 2.4.3).
+    expect(sections()[0]).toBe("act");
+    expect(document.querySelector('[data-section="act"]')?.className).toContain(
+      "min-[1000px]:col-span-3",
+    );
+    expect(
+      document.querySelector('[data-section="shape"]')?.className,
+    ).toContain("min-[1000px]:col-start-2");
+  });
+
+  it("puts the columns in the first row when there's no Act row", () => {
+    answer();
+    render(<CountyView fips="06003" />);
+    expect(
+      document.querySelector('[data-section="leverage"]')?.className,
+    ).toContain("min-[1000px]:row-start-1");
   });
 
   it("leads your own county with what you can do (R3)", () => {
@@ -250,9 +280,9 @@ describe("CountyView (#1477)", () => {
     answer({ board: BOARD, meetings: [MEETING], seat: [member("m3", "3")] });
     render(<CountyView fips="06097" />);
 
-    expect(readingOrder()).toEqual(["act", "leverage", "shape", "board"]);
+    expect(sections()).toEqual(["act", "leverage", "shape", "board"]);
     const act = screen.getByRole("region", { name: "What you can do" });
-    expect(within(act).getByText("Your supervisor")).toBeInTheDocument();
+    expect(within(act).getByText("Your board member")).toBeInTheDocument();
     expect(within(act).getByText("Member 3")).toBeInTheDocument();
     expect(within(act).getByText("Jim Wood")).toBeInTheDocument();
     expect(within(act).getByRole("link", { name: "Agenda" })).toHaveAttribute(
@@ -274,7 +304,9 @@ describe("CountyView (#1477)", () => {
     render(<CountyView fips="06097" />);
 
     const act = screen.getByRole("region", { name: "What you can do" });
-    expect(within(act).queryByText("Your supervisor")).not.toBeInTheDocument();
+    expect(
+      within(act).queryByText("Your board member"),
+    ).not.toBeInTheDocument();
     expect(within(act).getAllByRole("listitem").length).toBeGreaterThanOrEqual(
       5,
     );
@@ -347,5 +379,84 @@ describe("CountyView (#1477)", () => {
       "href",
       "/region/counties",
     );
+  });
+
+  it("says the county couldn't be read, rather than waiting forever", () => {
+    answer({ thresholdsError: true });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByTestId("county-sections")).not.toBeInTheDocument();
+    expect(screen.getByText(/this county/i)).toBeInTheDocument();
+  });
+
+  it("waits for your own seat rather than show the whole board, then narrow it", () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer({ board: BOARD, seatLoading: true });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByTestId("county-sections")).not.toBeInTheDocument();
+  });
+
+  it("calls a seat yours only on a board with more than one seat", () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer({
+      board: { ...BOARD, seatCount: 1, members: [member("m3", "3")] },
+      seat: [member("m3", "3")],
+    });
+    render(<CountyView fips="06097" />);
+    const act = screen.getByRole("region", { name: "What you can do" });
+    expect(
+      within(act).queryByText("Your board member"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers the location control in your own county only", () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer({ board: BOARD });
+    const { unmount } = render(<CountyView fips="06097" />);
+    expect(screen.getByTestId("location-control")).toBeInTheDocument();
+    unmount();
+    render(<CountyView fips="06003" />);
+    expect(screen.queryByTestId("location-control")).not.toBeInTheDocument();
+  });
+
+  it("follows a location changed from your own county to the new county", () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer({ board: BOARD });
+    const { rerender } = render(<CountyView fips="06097" />);
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    mockPlace = {
+      jurisdictions: [row("c2", "COUNTY", "Alpine County", "06003")],
+      loading: false,
+      source: "device",
+    };
+    rerender(<CountyView fips="06097" />);
+    expect(mockReplace).toHaveBeenCalledWith("/region/county/06003");
+  });
+
+  it("stays on another county when the reader's own location is elsewhere", () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer();
+    render(<CountyView fips="06003" />);
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });

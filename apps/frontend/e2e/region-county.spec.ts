@@ -205,6 +205,17 @@ test.describe("County page (#1477), signed out", () => {
     await expect(page).toHaveURL(/\/region\/county\/06097/);
   });
 
+  test("keeps a malformed code's page out of the index", async ({ page }) => {
+    await page.goto("/region/county/sup-1");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "County not found" }),
+    ).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      /noindex/,
+    );
+  });
+
   test("says a code no county has isn't found", async ({ page }) => {
     await page.goto("/region/county/99999");
     await expect(
@@ -232,7 +243,7 @@ test.describe("County page (#1477), signed in, living in Sonoma", () => {
     await page.goto("/region/county/06097");
     const act = page.getByRole("region", { name: "What you can do" });
     await expect(act).toBeVisible();
-    await expect(act.getByText("Your supervisor")).toBeVisible();
+    await expect(act.getByText("Your board member")).toBeVisible();
     await expect(act.getByText("Lynda Hopkins")).toBeVisible();
     await expect(act.getByRole("link", { name: "Agenda" })).toBeVisible();
     expect((await sectionsInOrder(page))[0]).toBe("act");

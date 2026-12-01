@@ -599,7 +599,7 @@ test.describe("Region Page", () => {
     await page.goto("/region");
 
     const act = page.getByRole("region", { name: "What you can do" });
-    await expect(act.getByText("Your supervisor")).toBeVisible();
+    await expect(act.getByText("Your board member")).toBeVisible();
     await expect(act.getByText("Lynda Hopkins")).toBeVisible();
   });
 
@@ -1269,7 +1269,9 @@ test.describe("Region Pages - Error Handling", () => {
     // A failure resolving the reader's districts must say so rather than
     // send them on, or render an empty page: swallow-to-empty is the
     // mistake this suite exists to prevent.
-    await expect(page.locator('a[href="/region/county"]')).toHaveCount(0);
+    // Not sent on to a county: no county page link, and no redirect.
+    await expect(page.locator('a[href^="/region/county/"]')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/region$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toHaveCount(0);

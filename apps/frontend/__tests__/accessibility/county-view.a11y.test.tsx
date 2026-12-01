@@ -17,6 +17,9 @@ import { COUNTY_SUPERVISORS_AT } from "@/lib/graphql/region";
 expect.extend(toHaveNoViolations);
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
+}));
 jest.mock("@/lib/shapes/use-shape-file", () => ({
   useCountyShapesFile: () => null,
 }));

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,6 +12,7 @@ import {
   type CountyViewData,
 } from "@/lib/graphql/counties";
 import { isCountyFips } from "@/lib/shapes";
+import { countyHref } from "@/lib/region/counties";
 import { useCountyShapesFile } from "@/lib/shapes/use-shape-file";
 import { findByType } from "@/lib/region-stack";
 import {
@@ -19,13 +21,12 @@ import {
   type CountyFacts,
   type CountySection,
 } from "@/lib/region/county-sections";
-import { cn } from "@/lib/ui/cn";
-import { useCountySupervisors } from "@/lib/hooks/useCountySupervisors";
-import { useStateLegislators } from "@/lib/hooks/useStateLegislators";
+import { useCountySupervisorsStatus } from "@/lib/hooks/useCountySupervisors";
+import { useStateLegislatorsStatus } from "@/lib/hooks/useStateLegislators";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { ViewHeading } from "@/components/ui/ViewHeading";
 import { CountyShape } from "@/components/map/CountyShape";
-import { LoadingSkeleton } from "@/components/region/ListStates";
+import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { VisitorLocationControl } from "@/components/region/LocateForm";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
 import {
@@ -36,27 +37,28 @@ import {
 } from "./CountySections";
 
 /**
- * Where each section sits (§2.8). Below 1000px one column in reading order;
- * above it, the shape in the centre column (first in the source, so read
- * first), leverage on the left, the board on the right, and your county's
- * Act band across the top.
+ * Where each section sits on a wide screen (§2.8): the Act band across the
+ * top, then leverage on the left, the shape in the centre, the board on the
+ * right. The document itself is in reading order, the order a phone shows
+ * and a screen reader or the Tab key follows (WCAG 1.3.2, 2.4.3); the grid
+ * only places it. With no Act row, the columns take the first row, so no
+ * empty row sits above them.
  */
-const PLACE: Record<CountySection, string> = {
-  act: "min-[1000px]:col-span-3 min-[1000px]:row-start-1",
-  actLine: "min-[1000px]:col-span-3 min-[1000px]:row-start-1",
-  shape: "min-[1000px]:col-start-2 min-[1000px]:row-start-2",
-  leverage: "min-[1000px]:col-start-1 min-[1000px]:row-start-2",
-  board: "min-[1000px]:col-start-3 min-[1000px]:row-start-2",
-};
-
-/** Static, so Tailwind sees every class it must generate. */
-const ORDER = ["order-1", "order-2", "order-3", "order-4", "order-5"];
-
-/** The shape first in the source on wide screens; reading order otherwise. */
-function sourceOrder(sections: CountySection[]): CountySection[] {
-  return [...sections].sort(
-    (a, b) => Number(b === "shape") - Number(a === "shape"),
-  );
+function placement(section: CountySection, hasTopRow: boolean): string {
+  const row = hasTopRow
+    ? "min-[1000px]:row-start-2"
+    : "min-[1000px]:row-start-1";
+  switch (section) {
+    case "act":
+    case "actLine":
+      return "min-[1000px]:col-span-3 min-[1000px]:row-start-1";
+    case "leverage":
+      return `min-[1000px]:col-start-1 ${row}`;
+    case "shape":
+      return `min-[1000px]:col-start-2 ${row}`;
+    case "board":
+      return `min-[1000px]:col-start-3 ${row}`;
+  }
 }
 
 /**
@@ -81,8 +83,11 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   const { jurisdictions, loading: placeLoading } = useJurisdictions();
   const homeFips = findByType(jurisdictions, "COUNTY")?.jurisdiction.fipsCode;
   const isHome = homeFips === fips;
-  const supervisors = useCountySupervisors({ skip: !isHome });
-  const legislators = useStateLegislators(isHome ? jurisdictions : []);
+  const seat = useCountySupervisorsStatus({ skip: !isHome });
+  const reps = useStateLegislatorsStatus(isHome ? jurisdictions : []);
+  const supervisors = seat.supervisors;
+  const legislators = reps.legislators;
+  useFollowHomeCounty(fips, homeFips);
 
   const county = useMemo(
     () =>
@@ -93,15 +98,33 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   if (!valid || (!thresholds.loading && !county && !thresholds.error)) {
     return <CountyNotFound />;
   }
-  if (thresholds.loading || view.loading || placeLoading || !county) {
+  // The county's own record couldn't be read: say so, rather than wait on
+  // a skeleton that will never resolve.
+  if (thresholds.error && !county) {
+    return <ErrorState entity={t("countyView.entity")} />;
+  }
+  // Wait for the reader's own seat and legislators too, so the page doesn't
+  // render "your board" and then narrow it to one seat a moment later.
+  const waiting =
+    thresholds.loading ||
+    view.loading ||
+    placeLoading ||
+    seat.loading ||
+    reps.loading;
+  if (waiting || !county) {
     return <LoadingSkeleton count={4} height="h-20" />;
   }
 
   const board = view.data?.countyBoard;
   const meeting = view.data?.upcomingMeetings[0] ?? null;
-  // Your own seat only where district lines place you in one (§2.9).
+  // Your own seat only where district lines place you in one (§2.9). The
+  // seat lookup returns the whole board when it can't place you, so one row
+  // means "yours" only on a board with more than one seat.
   const ownSeat =
-    isHome && board?.districtLinesLoaded && supervisors.length === 1
+    isHome &&
+    board?.districtLinesLoaded &&
+    board.seatCount > 1 &&
+    supervisors.length === 1
       ? supervisors[0]
       : null;
 
@@ -115,6 +138,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     hasLegislators: legislators.length > 0,
   };
   const sections = countySections(facts);
+  const hasTopRow = sections[0] === "act" || sections[0] === "actLine";
   const name = label(county.name);
 
   const render: Record<CountySection, () => React.ReactNode> = {
@@ -156,16 +180,11 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         className="mt-8 flex flex-col gap-8 min-[1000px]:grid min-[1000px]:grid-cols-3 min-[1000px]:gap-10"
         data-testid="county-sections"
       >
-        {sourceOrder(sections).map((section) => (
+        {sections.map((section) => (
           <div
             key={section}
             data-section={section}
-            className={cn(
-              PLACE[section],
-              // Reading order below 1000px, whatever the source order.
-              ORDER[sections.indexOf(section)],
-              "min-[1000px]:order-none",
-            )}
+            className={placement(section, hasTopRow)}
           >
             {render[section]()}
           </div>
@@ -177,6 +196,23 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       {isHome && <VisitorLocationControl />}
     </article>
   );
+}
+
+/**
+ * A reader who changes their location from their own county's page goes to
+ * their new county, rather than staying on the old one as a visitor (#1477).
+ * Only after a change: a page opened for another county stays put.
+ */
+function useFollowHomeCounty(fips: string, homeFips: string | undefined) {
+  const router = useRouter();
+  const wasHome = useRef(homeFips === fips);
+  useEffect(() => {
+    if (homeFips === fips) {
+      wasHome.current = true;
+      return;
+    }
+    if (wasHome.current && homeFips) router.replace(countyHref(homeFips));
+  }, [fips, homeFips, router]);
 }
 
 function CountyNotFound() {

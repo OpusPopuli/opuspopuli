@@ -30,6 +30,7 @@ const RESOLVED = [
       type: "COUNTY",
       level: "COUNTY",
       stateCode: "CA",
+      fipsCode: "06097",
     },
   },
   {
@@ -112,8 +113,16 @@ describe("Breadcrumb — the layer-aware trail", () => {
     // about the rows, not about where the reader is standing.
     mockPathname.mockReturnValue("/region/meetings");
     render(<Breadcrumb segments={[{ label: "Meetings" }]} />);
-    expect(hrefs()).toEqual(["/region", "/region/county"]);
+    // The county is a page per county (#1477): the reader's own.
+    expect(hrefs()).toEqual(["/region", "/region/county/06097"]);
     expect(screen.getByText("Sonoma County")).toBeInTheDocument();
+  });
+
+  it("sends the county crumb to every county when the reader has none", () => {
+    mockJurisdictions = [];
+    mockPathname.mockReturnValue("/region/meetings");
+    render(<Breadcrumb segments={[{ label: "Meetings" }]} />);
+    expect(hrefs()).toEqual(["/region", "/region/counties"]);
   });
 
   it("leaves search unmapped — it is the axis across every layer", () => {

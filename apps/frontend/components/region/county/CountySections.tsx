@@ -79,19 +79,11 @@ export function LeverageSection({
           }}
         />
       </dl>
-      {county.shareOfRegistered !== null && (
-        <p className="mt-2 text-xs text-content-dim">
-          {t("countyView.leverage.share", {
-            share: new Intl.NumberFormat(undefined, {
-              style: "percent",
-              maximumFractionDigits: 1,
-            }).format(county.shareOfRegistered),
-          })}
-        </p>
-      )}
     </Section>
   );
 }
+
+const PLAIN_EMAIL = /^[^\s@?&#]+@[^\s@?&#]+\.[a-z]{2,}$/i;
 
 /** What a row needs of a member: a board roster row or a representative. */
 type BoardContact = Pick<
@@ -103,11 +95,14 @@ type BoardContact = Pick<
 function MemberRow({ member }: Readonly<{ member: BoardContact }>) {
   const { t } = useTranslation("map");
   const phone = member.contactInfo?.offices?.find((o) => o.phone)?.phone;
-  const email = member.contactInfo?.email;
+  // A plain address only: no query (`?bcc=…`) rides along into the
+  // reader's mail client.
+  const rawEmail = member.contactInfo?.email ?? "";
+  const email = PLAIN_EMAIL.test(rawEmail) ? rawEmail : null;
   return (
     <li className="py-2">
       <Link
-        href={`/region/representatives/${member.id}`}
+        href={`/region/representatives/${encodeURIComponent(member.id)}`}
         prefetch={false}
         className="font-semibold text-content underline-offset-2 hover:underline"
       >
@@ -253,7 +248,7 @@ export function ActBand({
               {legislators.map((rep) => (
                 <li key={rep.id}>
                   <Link
-                    href={`/region/representatives/${rep.id}`}
+                    href={`/region/representatives/${encodeURIComponent(rep.id)}`}
                     prefetch={false}
                     className="font-semibold text-content underline-offset-2 hover:underline"
                   >

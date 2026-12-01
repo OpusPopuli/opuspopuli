@@ -26,6 +26,20 @@ const NONE: readonly Representative[] = [];
 export function useCountySupervisors(
   options: { readonly skip?: boolean } = {},
 ): readonly Representative[] {
+  return useCountySupervisorsStatus(options).supervisors;
+}
+
+/**
+ * {@link useCountySupervisors} with whether the read is still in flight, so
+ * a page can wait rather than render "the whole board" and then narrow it
+ * to the reader's seat a moment later (#1477).
+ */
+export function useCountySupervisorsStatus(
+  options: { readonly skip?: boolean } = {},
+): {
+  readonly supervisors: readonly Representative[];
+  readonly loading: boolean;
+} {
   const { source, jurisdictions } = useJurisdictions();
   const skip = options.skip ?? false;
 
@@ -43,7 +57,17 @@ export function useCountySupervisors(
     fetchPolicy: "no-cache",
   });
 
-  if (source === "account") return account.data?.myCountySupervisors ?? NONE;
-  if (source === "device") return device.data?.countySupervisorsAt ?? NONE;
-  return NONE;
+  if (source === "account") {
+    return {
+      supervisors: account.data?.myCountySupervisors ?? NONE,
+      loading: account.loading,
+    };
+  }
+  if (source === "device") {
+    return {
+      supervisors: device.data?.countySupervisorsAt ?? NONE,
+      loading: device.loading,
+    };
+  }
+  return { supervisors: NONE, loading: false };
 }
