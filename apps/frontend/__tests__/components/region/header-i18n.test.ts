@@ -38,10 +38,12 @@ describe("region page headers carry no hardcoded copy (#1160)", () => {
   const files = walk(ROOT).filter((f) => headerTag(readFileSync(f, "utf8")));
 
   it("finds the headers to check", () => {
-    // Sixteen pages render the header today. The floor is set AT that
+    // Fifteen pages render the header today. The floor is set AT that
     // number, not below it: a slack floor would sleep through two pages
     // falling out of coverage, which is the exact failure it exists for.
-    expect(files.length).toBeGreaterThanOrEqual(16);
+    // (Sixteen until #1477: the county page now heads itself with the
+    // county's own name, through ViewHeading, not RegionPageHeader.)
+    expect(files.length).toBeGreaterThanOrEqual(15);
   });
 
   it.each(files)("%s passes no string literal as title or meta", (file) => {

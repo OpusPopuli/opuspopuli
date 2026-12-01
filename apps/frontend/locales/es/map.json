@@ -24,5 +24,33 @@
     "none": "Ningún condado coincide con “{{query}}”.",
     "entity": "condados",
     "unavailable": "La lista de condados no está disponible en este momento. Aún puedes encontrar tus distritos con una dirección más abajo."
+  },
+  "countyView": {
+    "allCounties": "Todos los condados",
+    "notFound": {
+      "title": "Condado no encontrado",
+      "body": "No hay ningún condado con ese código. Elige uno de la lista de todos los condados."
+    },
+    "act": {
+      "title": "Lo que puedes hacer",
+      "nextMeeting": "Próxima reunión de la junta",
+      "nextMeetingLine": "Próxima reunión de la junta: {{when}}",
+      "agenda": "Agenda",
+      "yourSupervisor": "Tu supervisor",
+      "yourBoard": "Tu junta: escribe a cualquier miembro",
+      "legislators": "Tus legisladores estatales",
+      "seat": "{{chamber}}, distrito {{district}}"
+    },
+    "leverage": {
+      "title": "Donde tu esfuerzo cuenta",
+      "perSeat_one": "Residentes por escaño ({{count}} escaño)",
+      "perSeat_other": "Residentes por escaño ({{count}} escaños)",
+      "share": "Eso es el {{share}} de los votantes registrados del condado."
+    },
+    "board": {
+      "title_one": "La junta: {{count}} escaño",
+      "title_other": "La junta: {{count}} escaños",
+      "district": "Distrito {{district}}"
+    }
   }
 }

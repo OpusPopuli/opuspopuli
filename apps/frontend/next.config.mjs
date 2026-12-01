@@ -56,6 +56,27 @@ const nextConfig = {
    * too, and in prod the browser talks to the API directly at its own origin
    * (e.g. https://api.opuspopuli.org) — no same-origin proxy is needed there.
    */
+  /**
+   * The county page's address is `/region/county/[fips]` (#1477, Q8). The two
+   * older forms redirect permanently, before a render: `?fips=` from the
+   * county layer page, and `/c/[fips]` from #1113's plan.
+   */
+  async redirects() {
+    return [
+      {
+        source: "/region/county",
+        has: [{ type: "query", key: "fips", value: "(?<fips>\\d{5})" }],
+        destination: "/region/county/:fips",
+        permanent: true,
+      },
+      {
+        source: "/c/:fips(\\d{5})",
+        destination: "/region/county/:fips",
+        permanent: true,
+      },
+    ];
+  },
+
   async rewrites() {
     if (process.env.NODE_ENV !== "development") return [];
     const target =

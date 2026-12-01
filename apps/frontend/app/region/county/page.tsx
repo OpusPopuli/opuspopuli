@@ -1,19 +1,22 @@
-import { fetchCountyShapes } from "@/lib/server/shapes";
-import { CountyLayerView } from "./CountyLayerView";
+import { permanentRedirect } from "next/navigation";
+import { countyPath } from "@/lib/server/county-metadata";
 
 /**
- * The county layer page (#1195). The view is a client component; this
- * server half reads the shape of the county the URL names (#1498), so the
- * drawing is in the page's HTML rather than waiting on the browser.
+ * The county page's old address (#1477, Q8). `?fips=` moves to
+ * `/region/county/[fips]`; with no county named, the region home sends a
+ * reader to their own county or the statewide view.
+ *
+ * next.config.mjs redirects `?fips=` before a render; this covers a request
+ * that reaches the page anyway.
  */
-export default async function CountyLayerPage({
+export default async function OldCountyPage({
   searchParams,
 }: Readonly<{
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>) {
   const { fips } = await searchParams;
-  const initialShapes = await fetchCountyShapes(
-    typeof fips === "string" ? fips : undefined,
-  );
-  return <CountyLayerView initialShapes={initialShapes} />;
+  if (typeof fips === "string" && /^\d{5}$/.test(fips)) {
+    permanentRedirect(countyPath(fips));
+  }
+  permanentRedirect("/region");
 }

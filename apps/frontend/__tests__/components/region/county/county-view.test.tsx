@@ -1,0 +1,351 @@
+import { render, screen, within } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import { useQuery } from "@apollo/client/react";
+import "@/lib/i18n";
+import { CountyView } from "@/components/region/county/CountyView";
+import {
+  GET_COUNTY_THRESHOLDS,
+  GET_COUNTY_VIEW,
+  type CountyBoard,
+  type CountyMeeting,
+  type CountyThreshold,
+} from "@/lib/graphql/counties";
+import {
+  COUNTY_SUPERVISORS_AT,
+  GET_REPRESENTATIVES_BY_DISTRICTS,
+  MY_COUNTY_SUPERVISORS,
+} from "@/lib/graphql/region";
+import type { CountyShapes } from "@/lib/shapes";
+
+jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+jest.mock("next/link", () => {
+  return function MockLink({
+    children,
+    href,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    href: string;
+  }) {
+    return (
+      <a href={href} {...rest}>
+        {children}
+      </a>
+    );
+  };
+});
+
+let mockShapes: CountyShapes | null = null;
+jest.mock("@/lib/shapes/use-shape-file", () => ({
+  useCountyShapesFile: () => mockShapes,
+}));
+// The drawing has its own tests; here only whether it's on the page.
+jest.mock("@/components/map/CountyShape", () => ({
+  CountyShape: () => <div data-testid="county-shape" />,
+}));
+
+let mockPlace: {
+  jurisdictions: unknown[];
+  loading: boolean;
+  source: "account" | "device" | null;
+} = { jurisdictions: [], loading: false, source: null };
+jest.mock("@/components/region/JurisdictionsContext", () => ({
+  useJurisdictions: () => mockPlace,
+}));
+
+const mockUseQuery = useQuery as jest.Mock;
+
+const SONOMA: CountyThreshold = {
+  fips: "06097",
+  name: "Sonoma County",
+  gubernatorialVotes: 197_460,
+  gubernatorialYear: 2022,
+  registeredVoters: 330_000,
+  population: 485_375,
+  populationSource: "https://census.example/co-est2024.csv",
+  populationAsOf: "2024-07-01T00:00:00.000Z",
+  signaturesRequired: 19_746,
+  shareOfRegistered: 0.0598,
+  rank: 50,
+  cheapestNeighbor: null,
+  sourceUrl: "https://sos.example/sov.xlsx",
+  retrievedAt: "2026-09-04T14:07:08.852Z",
+};
+const ALPINE: CountyThreshold = {
+  ...SONOMA,
+  fips: "06003",
+  name: "Alpine County",
+  population: 1_099,
+  signaturesRequired: 62,
+};
+
+const member = (id: string, district: string) => ({
+  id,
+  name: `Member ${district}`,
+  district,
+  contactInfo: {
+    email: `d${district}@county.example`,
+    offices: [{ name: "Office", phone: "(707) 565-2241" }],
+  },
+});
+
+const BOARD: CountyBoard = {
+  fips: "06097",
+  loaded: true,
+  seatCount: 5,
+  districtLinesLoaded: true,
+  members: ["1", "2", "3", "4", "5"].map((d) => member(`m${d}`, d)),
+};
+const NO_BOARD: CountyBoard = {
+  fips: "06003",
+  loaded: false,
+  seatCount: 0,
+  districtLinesLoaded: false,
+  members: [],
+};
+const MEETING: CountyMeeting = {
+  id: "mt",
+  title: "Regular Meeting",
+  body: "Board of Supervisors",
+  scheduledAt: "2026-12-08T00:00:00.000Z",
+  agendaUrl: "https://county.example/agenda",
+};
+
+const row = (id: string, type: string, name: string, fipsCode?: string) => ({
+  resolvedBy: "device",
+  resolvedAt: "",
+  jurisdiction: {
+    id,
+    name,
+    type,
+    level: "DISTRICT",
+    stateCode: "CA",
+    fipsCode,
+  },
+});
+const LOCATED_IN_SONOMA = [
+  row("c", "COUNTY", "Sonoma County", "06097"),
+  row(
+    "s",
+    "COUNTY_SUPERVISOR_DISTRICT",
+    "Sonoma County Supervisorial District 3",
+  ),
+  row("a", "STATE_ASSEMBLY_DISTRICT", "California State Assembly District 2"),
+  row("n", "STATE_SENATE_DISTRICT", "California State Senate District 2"),
+];
+
+interface Answers {
+  board?: CountyBoard;
+  meetings?: CountyMeeting[];
+  seat?: unknown[];
+}
+
+function answer({ board = NO_BOARD, meetings = [], seat = [] }: Answers = {}) {
+  mockUseQuery.mockImplementation(
+    (document: unknown, options: { skip?: boolean } = {}) => {
+      if (options.skip) return { data: undefined, loading: false };
+      if (document === GET_COUNTY_THRESHOLDS) {
+        return { data: { countyThresholds: [ALPINE, SONOMA] }, loading: false };
+      }
+      if (document === GET_COUNTY_VIEW) {
+        return {
+          data: { countyBoard: board, upcomingMeetings: meetings },
+          loading: false,
+        };
+      }
+      if (document === COUNTY_SUPERVISORS_AT) {
+        return { data: { countySupervisorsAt: seat }, loading: false };
+      }
+      if (document === GET_REPRESENTATIVES_BY_DISTRICTS) {
+        return {
+          data: {
+            representativesByDistricts: [
+              {
+                id: "a2",
+                name: "Jim Wood",
+                chamber: "Assembly",
+                district: "2",
+              },
+            ],
+          },
+          loading: false,
+        };
+      }
+      return { data: undefined, loading: false };
+    },
+  );
+}
+
+const sections = () =>
+  Array.from(
+    screen.getByTestId("county-sections").querySelectorAll("[data-section]"),
+  ).map((el) => el.getAttribute("data-section"));
+
+/** Sections in reading order on a phone, which is what `order-*` sets. */
+const readingOrder = () =>
+  Array.from(
+    screen.getByTestId("county-sections").querySelectorAll("[data-section]"),
+  )
+    .map((el) => ({
+      section: el.getAttribute("data-section"),
+      order: Number(/order-(\d)/.exec(el.className)?.[1]),
+    }))
+    .sort((a, b) => a.order - b.order)
+    .map((s) => s.section);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockShapes = null;
+  mockPlace = { jurisdictions: [], loading: false, source: null };
+});
+
+describe("CountyView (#1477)", () => {
+  it("renders a county with only its threshold as leverage alone (plan §3)", () => {
+    answer();
+    render(<CountyView fips="06003" />);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Alpine County" }),
+    ).toBeInTheDocument();
+    expect(sections()).toEqual(["leverage"]);
+    // No board, so no residents-per-seat figure, and no empty headings.
+    expect(screen.queryByText(/Residents per seat/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/The board/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/What you can do/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    expect(screen.getByText("62")).toBeInTheDocument();
+  });
+
+  it("leads another county with its shape, board and leverage, and a one-line Act (Q10)", () => {
+    mockShapes = { fips: "06097" } as CountyShapes;
+    answer({ board: BOARD, meetings: [MEETING] });
+    render(<CountyView fips="06097" />);
+
+    expect(readingOrder()).toEqual(["actLine", "shape", "board", "leverage"]);
+    expect(screen.getByText(/Next board meeting: /)).toBeInTheDocument();
+    expect(screen.queryByText("What you can do")).not.toBeInTheDocument();
+    const board = screen.getByRole("region", { name: "The board: 5 seats" });
+    expect(within(board).getAllByRole("listitem")).toHaveLength(5);
+    expect(
+      within(board).getByRole("link", { name: "d3@county.example" }),
+    ).toHaveAttribute("href", "mailto:d3@county.example");
+    // 485,375 people over 5 seats, cited to the population's own record.
+    expect(screen.getByText("97,075")).toBeInTheDocument();
+  });
+
+  it("puts the shape first in the source, for the wide layout's centre column", () => {
+    mockShapes = { fips: "06097" } as CountyShapes;
+    answer({ board: BOARD, meetings: [MEETING] });
+    render(<CountyView fips="06097" />);
+    expect(sections()[0]).toBe("shape");
+  });
+
+  it("leads your own county with what you can do (R3)", () => {
+    mockShapes = { fips: "06097" } as CountyShapes;
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer({ board: BOARD, meetings: [MEETING], seat: [member("m3", "3")] });
+    render(<CountyView fips="06097" />);
+
+    expect(readingOrder()).toEqual(["act", "leverage", "shape", "board"]);
+    const act = screen.getByRole("region", { name: "What you can do" });
+    expect(within(act).getByText("Your supervisor")).toBeInTheDocument();
+    expect(within(act).getByText("Member 3")).toBeInTheDocument();
+    expect(within(act).getByText("Jim Wood")).toBeInTheDocument();
+    expect(within(act).getByRole("link", { name: "Agenda" })).toHaveAttribute(
+      "href",
+      "https://county.example/agenda",
+    );
+  });
+
+  it("lists the whole board in your Act band when no district lines place you", () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer({
+      board: { ...BOARD, districtLinesLoaded: false },
+      seat: [member("m3", "3")],
+    });
+    render(<CountyView fips="06097" />);
+
+    const act = screen.getByRole("region", { name: "What you can do" });
+    expect(within(act).queryByText("Your supervisor")).not.toBeInTheDocument();
+    expect(within(act).getAllByRole("listitem").length).toBeGreaterThanOrEqual(
+      5,
+    );
+    // Not listed a second time.
+    expect(sections()).not.toContain("board");
+  });
+
+  it("reads a visitor's seat from their device, never the account's query (#1456)", () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer({ board: BOARD, seat: [member("m3", "3")] });
+    const { container } = render(<CountyView fips="06097" />);
+
+    const ran = (doc: unknown) =>
+      mockUseQuery.mock.calls.some(([d, o]) => d === doc && !o?.skip);
+    expect(ran(COUNTY_SUPERVISORS_AT)).toBe(true);
+    expect(ran(MY_COUNTY_SUPERVISORS)).toBe(false);
+    expect(container.querySelector('a[href^="/settings"]')).toBeNull();
+  });
+
+  it("doesn't look up your seat or legislators for another county", () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+    answer({ board: NO_BOARD });
+    render(<CountyView fips="06003" />);
+
+    const ran = (doc: unknown) =>
+      mockUseQuery.mock.calls.some(([d, o]) => d === doc && !o?.skip);
+    expect(ran(COUNTY_SUPERVISORS_AT)).toBe(false);
+    expect(ran(GET_REPRESENTATIVES_BY_DISTRICTS)).toBe(false);
+  });
+
+  it("says a well-formed code no county has isn't found", () => {
+    answer();
+    render(<CountyView fips="99999" />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "County not found" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All counties" })).toHaveAttribute(
+      "href",
+      "/region/counties",
+    );
+  });
+
+  it("refuses a malformed code without asking the API", () => {
+    answer();
+    render(<CountyView fips="sup-1" />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "County not found" }),
+    ).toBeInTheDocument();
+    expect(
+      mockUseQuery.mock.calls.every(
+        ([doc, options]) =>
+          ![GET_COUNTY_THRESHOLDS, GET_COUNTY_VIEW].includes(doc as never) ||
+          options?.skip === true,
+      ),
+    ).toBe(true);
+  });
+
+  it("links every county page to all counties (Q5)", () => {
+    answer();
+    render(<CountyView fips="06003" />);
+    expect(screen.getByRole("link", { name: "All counties" })).toHaveAttribute(
+      "href",
+      "/region/counties",
+    );
+  });
+});

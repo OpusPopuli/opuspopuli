@@ -100,6 +100,31 @@ describe("civic sitemaps (#1456)", () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  it("lists every county's page, and the page of all counties (#1477)", async () => {
+    const query = jest.fn(async () => ({
+      countyThresholds: [{ fips: "06097" }, { fips: "06003" }],
+    })) as unknown as jest.Mock & typeof edgeQuery;
+    const urls = (await civicSitemap("counties", { baseUrl: BASE, query })).map(
+      (e) => e.url,
+    );
+    expect(urls).toEqual([
+      `${BASE}/region/county/06097`,
+      `${BASE}/region/county/06003`,
+    ]);
+    const sections = (await civicSitemap("sections", { baseUrl: BASE })).map(
+      (e) => e.url,
+    );
+    expect(sections).toContain(`${BASE}/region/counties`);
+  });
+
+  it("returns an empty county sitemap when the read fails", async () => {
+    const query = jest.fn(async () => null) as unknown as jest.Mock &
+      typeof edgeQuery;
+    expect(await civicSitemap("counties", { baseUrl: BASE, query })).toEqual(
+      [],
+    );
+  });
+
   it("names each sitemap once", () => {
     expect(new Set(CIVIC_SITEMAP_IDS).size).toBe(CIVIC_SITEMAP_IDS.length);
   });

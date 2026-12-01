@@ -149,7 +149,7 @@ describe("StatewideView (#1476)", () => {
     expect(screen.getByTestId("county-count")).toHaveTextContent("3 counties");
     expect(screen.getByRole("link", { name: "Sonoma County" })).toHaveAttribute(
       "href",
-      "/region/county?fips=99002",
+      "/region/county/99002",
     );
   });
 
@@ -193,7 +193,7 @@ describe("StatewideView (#1476)", () => {
     expect(card).toHaveTextContent("24,103");
     expect(
       within(card).getByRole("link", { name: "Open Sonoma County" }),
-    ).toHaveAttribute("href", "/region/county?fips=99002");
+    ).toHaveAttribute("href", "/region/county/99002");
     // Each figure links to its own record (plan §3): population and the
     // vote totals are separate publications.
     expect(
@@ -237,7 +237,7 @@ describe("StatewideView (#1476)", () => {
 
     fireEvent.pointerDown(mapPath("99003"), { pointerType: "mouse" });
     fireEvent.click(mapPath("99003"));
-    expect(mockPush).toHaveBeenCalledWith("/region/county?fips=99003");
+    expect(mockPush).toHaveBeenCalledWith("/region/county/99003");
   });
 
   it("opens a county on tap (Q1)", () => {
@@ -246,7 +246,7 @@ describe("StatewideView (#1476)", () => {
     drawnAt(mapPath("99002"), 80);
     fireEvent.pointerDown(mapPath("99002"), { pointerType: "touch" });
     fireEvent.click(mapPath("99002"));
-    expect(mockPush).toHaveBeenCalledWith("/region/county?fips=99002");
+    expect(mockPush).toHaveBeenCalledWith("/region/county/99002");
   });
 
   it("previews instead of opening a county too small to tap on purpose", () => {
@@ -301,7 +301,7 @@ describe("StatewideView (#1476)", () => {
     drawnAt(mapPath("99001"), 12);
     fireEvent.pointerDown(mapPath("99001"), { pointerType: "mouse" });
     fireEvent.click(mapPath("99001"));
-    expect(mockPush).toHaveBeenCalledWith("/region/county?fips=99001");
+    expect(mockPush).toHaveBeenCalledWith("/region/county/99001");
   });
 
   it("shows no population row when its own source isn't known (plan §3)", () => {

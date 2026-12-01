@@ -107,3 +107,82 @@ export const STATEWIDE_INITIATIVE = {
 /** Elections Code §9118: 10% for a county initiative, 20% compels a special election. */
 export const COUNTY_INITIATIVE_RATE = 0.1;
 export const COUNTY_SPECIAL_ELECTION_RATE = 0.2;
+
+// ============================================
+// One county (#1477)
+// ============================================
+
+/** A board member, with what a reader needs to reach them. */
+export interface CountyBoardMember {
+  id: string;
+  name: string;
+  district: string;
+  party?: string | null;
+  photoUrl?: string | null;
+  contactInfo?: {
+    email?: string | null;
+    website?: string | null;
+    offices?: Array<{ name: string; phone?: string | null }> | null;
+  } | null;
+}
+
+export interface CountyBoard {
+  fips: string;
+  /** False: the board isn't in the record yet. Not the same as no members. */
+  loaded: boolean;
+  seatCount: number;
+  members: CountyBoardMember[];
+  districtLinesLoaded: boolean;
+}
+
+export interface CountyMeeting {
+  id: string;
+  title: string;
+  body: string;
+  scheduledAt: string;
+  location?: string | null;
+  agendaUrl?: string | null;
+}
+
+export interface CountyViewData {
+  countyBoard: CountyBoard;
+  upcomingMeetings: CountyMeeting[];
+}
+
+/**
+ * One county's board and its next meeting, by the county's own code
+ * (#1481, #1482). Public: a county code chosen from a list isn't personal.
+ */
+export const GET_COUNTY_VIEW = gql`
+  query GetCountyView($fips: String!) {
+    countyBoard(fips: $fips) {
+      fips
+      loaded
+      seatCount
+      districtLinesLoaded
+      members {
+        id
+        name
+        district
+        party
+        photoUrl
+        contactInfo {
+          email
+          website
+          offices {
+            name
+            phone
+          }
+        }
+      }
+    }
+    upcomingMeetings(fips: $fips, take: 1) {
+      id
+      title
+      body
+      scheduledAt
+      location
+      agendaUrl
+    }
+  }
+`;
