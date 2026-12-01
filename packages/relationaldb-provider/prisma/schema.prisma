@@ -1605,6 +1605,9 @@ model Meeting {
   agendaUrl   String?   @map("agenda_url")
   videoUrl    String?   @map("video_url")
   minutes     String?   @db.Text
+  /// The region plugin the meeting came from (#1482), the key representatives
+  /// carry. A county reaches it through region_plugins.fips_code.
+  regionId    String?   @map("region_id") @db.VarChar(100)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
@@ -1628,6 +1631,7 @@ model Meeting {
   @@index([body])
   @@index([scheduledAt])
   @@index([pipelineExecutionId])
+  @@index([regionId, scheduledAt], map: "meetings_region_id_scheduled_at_idx")
   @@map("meetings")
 }
 

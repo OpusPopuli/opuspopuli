@@ -222,6 +222,10 @@ export class MeetingsSyncService {
             location: meeting.location,
             agendaUrl: meeting.agendaUrl,
             videoUrl: meeting.videoUrl,
+            // Which region the meeting belongs to (#1482), so a county's
+            // meetings are a query rather than a filter over everyone's. Not
+            // stamped from a provider that can't name itself.
+            ...(regionId === 'unknown' ? {} : { regionId }),
             ...meetingAttribution(meeting),
           };
           return this.db.meeting.upsert({

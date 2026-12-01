@@ -868,6 +868,14 @@ export class RegionDomainService {
     return this.queryService.getCountyBoard(fipsCode);
   }
 
+  getUpcomingMeetings(fipsCode: string, take: number) {
+    return this.queryService.getUpcomingMeetings(fipsCode, take);
+  }
+
+  getMeetingsCount(fipsCode: string, since: Date): Promise<number | null> {
+    return this.queryService.getMeetingsCount(fipsCode, since);
+  }
+
   getBills(
     skip: number,
     take: number,
