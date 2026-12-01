@@ -100,7 +100,10 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   }
   // The county's own record couldn't be read: say so, rather than wait on
   // a skeleton that will never resolve.
-  if (thresholds.error && !county) {
+  // Or its board and meetings couldn't be: also an error, not a county that
+  // seems to have no board (§3 hides what has no source, so a failed read
+  // would otherwise look like a real absence).
+  if ((thresholds.error && !county) || view.error) {
     return <ErrorState entity={t("countyView.entity")} />;
   }
   // Wait for the reader's own seat and legislators too, so the page doesn't
@@ -205,13 +208,21 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
  */
 function useFollowHomeCounty(fips: string, homeFips: string | undefined) {
   const router = useRouter();
-  const wasHome = useRef(homeFips === fips);
+  // Per county: a page reused for another county starts afresh.
+  const wasHome = useRef<{ fips: string; home: boolean }>({
+    fips,
+    home: homeFips === fips,
+  });
   useEffect(() => {
-    if (homeFips === fips) {
-      wasHome.current = true;
+    if (wasHome.current.fips !== fips) {
+      wasHome.current = { fips, home: homeFips === fips };
       return;
     }
-    if (wasHome.current && homeFips) router.replace(countyHref(homeFips));
+    if (homeFips === fips) {
+      wasHome.current.home = true;
+      return;
+    }
+    if (wasHome.current.home && homeFips) router.replace(countyHref(homeFips));
   }, [fips, homeFips, router]);
 }
 

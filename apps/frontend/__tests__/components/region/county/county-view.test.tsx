@@ -147,6 +147,7 @@ interface Answers {
   meetings?: CountyMeeting[];
   seat?: unknown[];
   thresholdsError?: boolean;
+  viewError?: boolean;
   seatLoading?: boolean;
 }
 
@@ -155,6 +156,7 @@ function answer({
   meetings = [],
   seat = [],
   thresholdsError = false,
+  viewError = false,
   seatLoading = false,
 }: Answers = {}) {
   mockUseQuery.mockImplementation(
@@ -164,6 +166,9 @@ function answer({
         return thresholdsError
           ? { data: undefined, loading: false, error: new Error("down") }
           : { data: { countyThresholds: [ALPINE, SONOMA] }, loading: false };
+      }
+      if (document === GET_COUNTY_VIEW && viewError) {
+        return { data: undefined, loading: false, error: new Error("down") };
       }
       if (document === GET_COUNTY_VIEW) {
         return {
@@ -383,6 +388,13 @@ describe("CountyView (#1477)", () => {
 
   it("says the county couldn't be read, rather than waiting forever", () => {
     answer({ thresholdsError: true });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByTestId("county-sections")).not.toBeInTheDocument();
+    expect(screen.getByText(/this county/i)).toBeInTheDocument();
+  });
+
+  it("says the board couldn't be read, rather than show a county with no board", () => {
+    answer({ viewError: true });
     render(<CountyView fips="06097" />);
     expect(screen.queryByTestId("county-sections")).not.toBeInTheDocument();
     expect(screen.getByText(/this county/i)).toBeInTheDocument();

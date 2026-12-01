@@ -63,7 +63,7 @@ export async function countyMetadata(
   // A failed read is transient: generic metadata, still indexable.
   if (!data) return fallback;
 
-  const row = data.countyThresholds.find((c) => c.fips === fips);
+  const row = (data.countyThresholds ?? []).find((c) => c.fips === fips);
   // A well-formed code no county has: the page renders "not found".
   if (!row) return { ...fallback, robots: { index: false, follow: true } };
 
