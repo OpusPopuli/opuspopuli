@@ -111,7 +111,8 @@
       "follow-redirects": ">=1.16.2",
       "@node-minify/core>glob": ">=10.5.0 <11.0.0",
       "effect": ">=3.22.1 <4.0.0",
-      "class-validator": "^0.14.1"
+      "class-validator": "^0.14.1",
+      "cross-spawn": ">=7.1.0 <8.0.0"
     },
     "auditConfig": {
       "ignoreGhsas": [

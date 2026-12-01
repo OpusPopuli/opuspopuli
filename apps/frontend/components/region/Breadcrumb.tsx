@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { isLayerRoot, layerForPath } from "@/lib/region-breadcrumbs";
+import { countyHref } from "@/lib/region/counties";
 import type { UserJurisdictionData } from "@/lib/graphql/region";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import {
@@ -34,6 +35,19 @@ export interface BreadcrumbSegment {
  * Sticky at --op-header-h with the header's own translucent treatment, so
  * the trail — and, where given, the title — survive scrolling.
  */
+/**
+ * Where a layer's crumb goes. The county is a page per county (#1477): the
+ * reader's own when it's known, otherwise the list of every county.
+ */
+function layerHref(
+  layer: StackLevel,
+  jurisdictions: Parameters<typeof findByType>[0],
+): string {
+  if (layer !== "COUNTY") return `/region/${levelSlug(layer)}`;
+  const fips = findByType(jurisdictions, "COUNTY")?.jurisdiction.fipsCode;
+  return fips ? countyHref(fips) : "/region/counties";
+}
+
 /** The reader's own name for a layer — "Sonoma County", "California". */
 function layerName(
   layer: StackLevel,
@@ -81,7 +95,7 @@ export function Breadcrumb({
       label:
         layerName(layer, jurisdictions, t("layer.federal.title")) ??
         t(`stack.levels.${levelSlug(layer)}`),
-      href: onLayerRoot ? undefined : `/region/${levelSlug(layer)}`,
+      href: onLayerRoot ? undefined : layerHref(layer, jurisdictions),
     });
   }
 

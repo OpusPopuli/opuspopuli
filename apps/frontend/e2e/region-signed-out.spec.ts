@@ -64,13 +64,44 @@ const PROPOSITION = {
   updatedAt: "2024-01-01T00:00:00Z",
 };
 
+/** Sonoma's threshold record: a located visitor lands on its page (#1477). */
+const SONOMA_THRESHOLD = {
+  fips: "06097",
+  name: "Sonoma County",
+  gubernatorialVotes: 197_460,
+  gubernatorialYear: 2022,
+  registeredVoters: 330_000,
+  population: 485_375,
+  populationSource: "https://census.example/co-est2024.csv",
+  populationAsOf: "2024-07-01T00:00:00.000Z",
+  signaturesRequired: 19_746,
+  shareOfRegistered: 0.06,
+  rank: 50,
+  cheapestNeighbor: null,
+  sourceUrl: "https://sos.example/sov.xlsx",
+  retrievedAt: "2026-09-04T14:07:08.852Z",
+};
+
 const ANSWERS: Array<[RegExp, () => unknown]> = [
   [/locateJurisdictions/, () => ({ locateJurisdictions: JURISDICTIONS })],
   [/jurisdictionsByIds/, () => ({ jurisdictionsByIds: JURISDICTIONS })],
   [/countySupervisorsAt/, () => ({ countySupervisorsAt: [] })],
   [/representativesByDistricts/, () => ({ representativesByDistricts: [] })],
   [/bills\(/, () => ({ bills: { items: [], total: 0, hasMore: false } })],
-  [/countyThresholds/, () => ({ countyThresholds: [] })],
+  [
+    /countyBoard\(/,
+    () => ({
+      countyBoard: {
+        fips: "06097",
+        loaded: false,
+        seatCount: 0,
+        districtLinesLoaded: false,
+        members: [],
+      },
+      upcomingMeetings: [],
+    }),
+  ],
+  [/countyThresholds/, () => ({ countyThresholds: [SONOMA_THRESHOLD] })],
   [/regionInfo/, () => ({ regionInfo: null })],
   [
     /petitionDocumentsForProposition/,
@@ -141,7 +172,13 @@ test.describe("Region without an account (#1456)", () => {
     await page.getByLabel("ZIP code").fill("95814");
     await page.getByRole("button", { name: "Find my districts" }).click();
 
-    await expect(page.getByText("Sonoma County")).toBeVisible();
+    // Located, the visitor lands in their own county (#1477).
+    await expect(page).toHaveURL(/\/region\/county\/06097$/);
+    const county = page.getByRole("heading", {
+      level: 1,
+      name: "Sonoma County",
+    });
+    await expect(county).toBeVisible();
     const stored = await page.evaluate(() =>
       localStorage.getItem("op-visitor-jurisdictions-v1"),
     );
@@ -152,11 +189,17 @@ test.describe("Region without an account (#1456)", () => {
     );
     expect(everything).not.toContain("1315 10th St");
 
-    // A returning visitor gets the same districts back from the ids.
+    // A returning visitor gets the same districts back from the ids: still
+    // their own county, where they can change or clear the location.
     await page.reload();
-    await expect(page.getByText("Sonoma County")).toBeVisible();
+    await expect(county).toBeVisible();
 
     await page.getByRole("button", { name: "Clear location" }).click();
+    await expect(
+      page.getByRole("button", { name: "Clear location" }),
+    ).toHaveCount(0);
+    // Back at the region home, the lookup is offered again.
+    await page.goto("/region");
     await expect(
       page.getByRole("heading", { name: "Find your districts" }),
     ).toBeVisible();

@@ -22,6 +22,16 @@ import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 export function useStateLegislators(
   jurisdictions: readonly UserJurisdictionData[],
 ): readonly Representative[] {
+  return useStateLegislatorsStatus(jurisdictions).legislators;
+}
+
+/** {@link useStateLegislators} with whether the read is in flight (#1477). */
+export function useStateLegislatorsStatus(
+  jurisdictions: readonly UserJurisdictionData[],
+): {
+  readonly legislators: readonly Representative[];
+  readonly loading: boolean;
+} {
   const assembly = districtNumber(
     findByType(jurisdictions, "STATE_ASSEMBLY_DISTRICT")?.jurisdiction.name,
   );
@@ -33,7 +43,7 @@ export function useStateLegislators(
   // persisted Apollo cache, as every visitor lookup is, so "Clear location"
   // leaves no copy of them on the device.
   const { source } = useJurisdictions();
-  const { data } = useQuery<RepresentativesByDistrictsData>(
+  const { data, loading } = useQuery<RepresentativesByDistrictsData>(
     GET_REPRESENTATIVES_BY_DISTRICTS,
     {
       variables: {
@@ -45,5 +55,5 @@ export function useStateLegislators(
     },
   );
 
-  return data?.representativesByDistricts ?? [];
+  return { legislators: data?.representativesByDistricts ?? [], loading };
 }

@@ -8,7 +8,7 @@ import {
 
 describe("county helpers (#1476)", () => {
   it("links to the county page by FIPS", () => {
-    expect(countyHref("06097")).toBe("/region/county?fips=06097");
+    expect(countyHref("06097")).toBe("/region/county/06097");
   });
 
   it("folds case, accents and surrounding space for search", () => {

@@ -24,5 +24,34 @@
     "none": "No county matches “{{query}}”.",
     "entity": "counties",
     "unavailable": "The list of counties isn't available right now. You can still find your districts by address below."
-  }
+  },
+  "countyView": {
+    "allCounties": "All counties",
+    "notFound": {
+      "title": "County not found",
+      "body": "There's no county with that code. Choose one from the list of every county."
+    },
+    "act": {
+      "title": "What you can do",
+      "nextMeeting": "Next board meeting",
+      "nextMeetingLine": "Next board meeting: {{when}}",
+      "agenda": "Agenda",
+      "yourSupervisor": "Your board member",
+      "yourBoard": "Your board: write to any member",
+      "legislators": "Your state legislators",
+      "seat": "{{chamber}}, district {{district}}"
+    },
+    "leverage": {
+      "title": "Where your effort counts",
+      "perSeat_one": "Residents per seat ({{count}} seat)",
+      "perSeat_other": "Residents per seat ({{count}} seats)"
+    },
+    "board": {
+      "title_one": "The board: {{count}} seat",
+      "title_other": "The board: {{count}} seats",
+      "district": "District {{district}}"
+    },
+    "entity": "this county"
+  },
+  "countiesTitle": "All counties"
 }

@@ -1,0 +1,244 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@apollo/client/react";
+import { useTranslation } from "react-i18next";
+import {
+  GET_COUNTY_THRESHOLDS,
+  GET_COUNTY_VIEW,
+  type CountyThresholdsData,
+  type CountyViewData,
+} from "@/lib/graphql/counties";
+import { isCountyFips } from "@/lib/shapes";
+import { countyHref } from "@/lib/region/counties";
+import { useCountyShapesFile } from "@/lib/shapes/use-shape-file";
+import { findByType } from "@/lib/region-stack";
+import {
+  boardInAct,
+  countySections,
+  type CountyFacts,
+  type CountySection,
+} from "@/lib/region/county-sections";
+import { useCountySupervisorsStatus } from "@/lib/hooks/useCountySupervisors";
+import { useStateLegislatorsStatus } from "@/lib/hooks/useStateLegislators";
+import { useJurisdictions } from "@/components/region/JurisdictionsContext";
+import { ViewHeading } from "@/components/ui/ViewHeading";
+import { CountyShape } from "@/components/map/CountyShape";
+import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
+import { VisitorLocationControl } from "@/components/region/LocateForm";
+import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
+import {
+  ActBand,
+  ActLine,
+  BoardSection,
+  LeverageSection,
+} from "./CountySections";
+
+/**
+ * Where each section sits on a wide screen (§2.8): the Act band across the
+ * top, then leverage on the left, the shape in the centre, the board on the
+ * right. The document itself is in reading order, the order a phone shows
+ * and a screen reader or the Tab key follows (WCAG 1.3.2, 2.4.3); the grid
+ * only places it. With no Act row, the columns take the first row, so no
+ * empty row sits above them.
+ */
+function placement(section: CountySection, hasTopRow: boolean): string {
+  const row = hasTopRow
+    ? "min-[1000px]:row-start-2"
+    : "min-[1000px]:row-start-1";
+  switch (section) {
+    case "act":
+    case "actLine":
+      return "min-[1000px]:col-span-3 min-[1000px]:row-start-1";
+    case "leverage":
+      return `min-[1000px]:col-start-1 ${row}`;
+    case "shape":
+      return `min-[1000px]:col-start-2 ${row}`;
+    case "board":
+      return `min-[1000px]:col-start-3 ${row}`;
+  }
+}
+
+/**
+ * Any county, for anyone (#1477). In the reader's own county, what they can
+ * act on comes first (R3); another county leads with its shape, board and
+ * leverage. A section without sourced data isn't rendered (§3).
+ */
+export function CountyView({ fips }: Readonly<{ fips: string }>) {
+  const { t } = useTranslation("map");
+  const label = useCountyLabel();
+  const valid = isCountyFips(fips);
+
+  const thresholds = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS, {
+    skip: !valid,
+  });
+  const view = useQuery<CountyViewData>(GET_COUNTY_VIEW, {
+    variables: { fips },
+    skip: !valid,
+  });
+  const shapes = useCountyShapesFile(fips, !valid);
+
+  const { jurisdictions, loading: placeLoading } = useJurisdictions();
+  const homeFips = findByType(jurisdictions, "COUNTY")?.jurisdiction.fipsCode;
+  const isHome = homeFips === fips;
+  const seat = useCountySupervisorsStatus({ skip: !isHome });
+  const reps = useStateLegislatorsStatus(isHome ? jurisdictions : []);
+  const supervisors = seat.supervisors;
+  const legislators = reps.legislators;
+  useFollowHomeCounty(fips, homeFips);
+
+  const county = useMemo(
+    () =>
+      thresholds.data?.countyThresholds.find((c) => c.fips === fips) ?? null,
+    [thresholds.data, fips],
+  );
+
+  if (!valid || (!thresholds.loading && !county && !thresholds.error)) {
+    return <CountyNotFound />;
+  }
+  // The county's own record couldn't be read: say so, rather than wait on
+  // a skeleton that will never resolve.
+  // Or its board and meetings couldn't be: also an error, not a county that
+  // seems to have no board (§3 hides what has no source, so a failed read
+  // would otherwise look like a real absence).
+  if ((thresholds.error && !county) || view.error) {
+    return <ErrorState entity={t("countyView.entity")} />;
+  }
+  // Wait for the reader's own seat and legislators too, so the page doesn't
+  // render "your board" and then narrow it to one seat a moment later.
+  const waiting =
+    thresholds.loading ||
+    view.loading ||
+    placeLoading ||
+    seat.loading ||
+    reps.loading;
+  if (waiting || !county) {
+    return <LoadingSkeleton count={4} height="h-20" />;
+  }
+
+  const board = view.data?.countyBoard;
+  const meeting = view.data?.upcomingMeetings[0] ?? null;
+  // Your own seat only where district lines place you in one (§2.9). The
+  // seat lookup returns the whole board when it can't place you, so one row
+  // means "yours" only on a board with more than one seat.
+  const ownSeat =
+    isHome &&
+    board?.districtLinesLoaded &&
+    board.seatCount > 1 &&
+    supervisors.length === 1
+      ? supervisors[0]
+      : null;
+
+  const facts: CountyFacts = {
+    isHome,
+    hasThreshold: true,
+    hasShape: shapes !== null,
+    boardLoaded: Boolean(board?.loaded),
+    hasNextMeeting: meeting !== null,
+    hasOwnSeat: ownSeat !== null,
+    hasLegislators: legislators.length > 0,
+  };
+  const sections = countySections(facts);
+  const hasTopRow = sections[0] === "act" || sections[0] === "actLine";
+  const name = label(county.name);
+
+  const render: Record<CountySection, () => React.ReactNode> = {
+    act: () => (
+      <ActBand
+        meeting={meeting}
+        ownSeat={ownSeat}
+        board={boardInAct(facts) ? (board?.members ?? null) : null}
+        legislators={legislators}
+      />
+    ),
+    actLine: () => (meeting ? <ActLine meeting={meeting} /> : null),
+    shape: () => (shapes ? <CountyShape shapes={shapes} /> : null),
+    leverage: () => (
+      <LeverageSection county={county} seatCount={board?.seatCount ?? 0} />
+    ),
+    board: () =>
+      board ? (
+        <BoardSection members={board.members} seatCount={board.seatCount} />
+      ) : null,
+  };
+
+  return (
+    <article>
+      <header>
+        <ViewHeading className="font-serif text-3xl text-content">
+          {name}
+        </ViewHeading>
+        <p className="mt-1 text-sm">
+          <Link
+            href="/region/counties"
+            className="underline underline-offset-2"
+          >
+            {t("countyView.allCounties")}
+          </Link>
+        </p>
+      </header>
+      <div
+        className="mt-8 flex flex-col gap-8 min-[1000px]:grid min-[1000px]:grid-cols-3 min-[1000px]:gap-10"
+        data-testid="county-sections"
+      >
+        {sections.map((section) => (
+          <div
+            key={section}
+            data-section={section}
+            className={placement(section, hasTopRow)}
+          >
+            {render[section]()}
+          </div>
+        ))}
+      </div>
+      {/* Change or clear a visitor's saved location, from their own county,
+          until "Where do you live?" gives it a home in the header (#1479).
+          It renders nothing for a signed-in reader. */}
+      {isHome && <VisitorLocationControl />}
+    </article>
+  );
+}
+
+/**
+ * A reader who changes their location from their own county's page goes to
+ * their new county, rather than staying on the old one as a visitor (#1477).
+ * Only after a change: a page opened for another county stays put.
+ */
+function useFollowHomeCounty(fips: string, homeFips: string | undefined) {
+  const router = useRouter();
+  // Per county: a page reused for another county starts afresh.
+  const wasHome = useRef<{ fips: string; home: boolean }>({
+    fips,
+    home: homeFips === fips,
+  });
+  useEffect(() => {
+    if (wasHome.current.fips !== fips) {
+      wasHome.current = { fips, home: homeFips === fips };
+      return;
+    }
+    if (homeFips === fips) {
+      wasHome.current.home = true;
+      return;
+    }
+    if (wasHome.current.home && homeFips) router.replace(countyHref(homeFips));
+  }, [fips, homeFips, router]);
+}
+
+function CountyNotFound() {
+  const { t } = useTranslation("map");
+  return (
+    <div>
+      <ViewHeading className="font-serif text-3xl text-content">
+        {t("countyView.notFound.title")}
+      </ViewHeading>
+      <p className="mt-3 text-content-dim">{t("countyView.notFound.body")}</p>
+      <p className="mt-4">
+        <Link href="/region/counties" className="underline underline-offset-2">
+          {t("countyView.allCounties")}
+        </Link>
+      </p>
+    </div>
+  );
+}

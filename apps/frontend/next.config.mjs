@@ -40,6 +40,27 @@ const nextConfig = {
   },
 
   /**
+   * The county page's address is `/region/county/[fips]` (#1477, Q8). The two
+   * older forms redirect permanently, before a render: `?fips=` from the
+   * county layer page, and `/c/[fips]` from #1113's plan.
+   */
+  async redirects() {
+    return [
+      {
+        source: "/region/county",
+        has: [{ type: "query", key: "fips", value: "(?<fips>\\d{5})" }],
+        destination: "/region/county/:fips",
+        permanent: true,
+      },
+      {
+        source: "/c/:fips(\\d{5})",
+        destination: "/region/county/:fips",
+        permanent: true,
+      },
+    ];
+  },
+
+  /**
    * Dev-only same-origin proxy to the backend API gateway.
    *
    * The gateway seeds its CSRF token via `Set-Cookie: csrf-token=…; SameSite=Strict`.

@@ -9,7 +9,6 @@ import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useQuery } from "@apollo/client/react";
 import { RegionHome as RegionPage } from "@/app/region/RegionHome";
-import { CountyLayerView as CountyLayerPage } from "@/app/region/county/CountyLayerView";
 import RepresentativesPage from "@/app/region/representatives/page";
 import {
   COUNTY_SUPERVISORS_AT,
@@ -25,8 +24,10 @@ jest.mock("@/components/region/statewide/StatewideView", () => ({
 }));
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+const mockReplace = jest.fn();
 jest.mock("next/navigation", () => ({
   useSearchParams: () => ({ get: () => null }),
+  useRouter: () => ({ replace: mockReplace, push: jest.fn() }),
 }));
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -142,24 +143,26 @@ function neverRan(document: unknown) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockReplace.mockReset();
   mockError = null;
   answer();
 });
 
-describe("region home, signed out (#1456)", () => {
-  it("offers the lookup when the visitor has no location", () => {
+describe("region home, signed out (#1456, #1477)", () => {
+  it("offers the statewide way in and the lookup when the visitor has no location", () => {
     mockJurisdictions = [];
     render(<RegionPage />);
+    expect(screen.getByTestId("statewide-view")).toBeInTheDocument();
     expect(screen.getByTestId("locate-form")).toBeInTheDocument();
     expect(screen.queryByText("stack.noAddress.body")).not.toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("shows the visitor's seat, with no link to account settings", () => {
+  it("sends a located visitor to their own county", () => {
     mockJurisdictions = LOCATED;
-    const { container } = render(<RegionPage />);
-    expect(screen.getByText(/Chris Coursey/)).toBeInTheDocument();
-    expect(container.querySelector('a[href="/settings"]')).toBeNull();
-    expect(screen.getByTestId("location-control")).toBeInTheDocument();
+    render(<RegionPage />);
+    expect(mockReplace).toHaveBeenCalledWith("/region/county/06097");
+    expect(screen.queryByTestId("statewide-view")).not.toBeInTheDocument();
   });
 
   it("offers the lookup, not a dead end, when a saved location fails to load", () => {
@@ -174,25 +177,11 @@ describe("region home, signed out (#1456)", () => {
   it("never runs the account's supervisor query", () => {
     mockJurisdictions = LOCATED;
     render(<RegionPage />);
-    expect(neverRan(MY_COUNTY_SUPERVISORS)).toBe(true);
-  });
-});
-
-describe("county page, signed out (#1456)", () => {
-  it("offers the lookup when the visitor has no location", () => {
-    mockJurisdictions = [];
-    render(<CountyLayerPage />);
-    expect(screen.getByTestId("locate-form")).toBeInTheDocument();
-  });
-
-  it("says the seat came from this device, not an address in settings", () => {
-    mockJurisdictions = LOCATED;
-    const { container } = render(<CountyLayerPage />);
     expect(
-      screen.getByText("layer.county.resolvedFromDevice"),
-    ).toBeInTheDocument();
-    expect(container.querySelector('a[href="/settings"]')).toBeNull();
-    expect(neverRan(MY_COUNTY_SUPERVISORS)).toBe(true);
+      mockUseQuery.mock.calls.some(
+        ([doc, options]) => doc === MY_COUNTY_SUPERVISORS && !options?.skip,
+      ),
+    ).toBe(false);
   });
 });
 

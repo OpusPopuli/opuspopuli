@@ -3,12 +3,11 @@
  */
 
 /**
- * Where a county's page lives. One place, so moving the page (#1477 settles
- * `/region/county/[fips]`, with a redirect from `?fips=`) is a one-line
- * change rather than a hunt through every link.
+ * Where a county's page lives: `/region/county/[fips]` (#1477, Q8). One
+ * place for it; the older `?fips=` and `/c/` forms redirect here.
  */
 export function countyHref(fips: string): string {
-  return `/region/county?fips=${encodeURIComponent(fips)}`;
+  return `/region/county/${encodeURIComponent(fips)}`;
 }
 
 /** Case- and accent-insensitive, so "san jose" finds "San José". */

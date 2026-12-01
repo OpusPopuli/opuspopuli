@@ -29,6 +29,7 @@ const billChunkIds = Array.from(
 
 export const CIVIC_SITEMAP_IDS = [
   "sections",
+  "counties",
   "propositions",
   "representatives",
   "committees",
@@ -38,12 +39,14 @@ export const CIVIC_SITEMAP_IDS = [
 export type CivicSitemapId = (typeof CIVIC_SITEMAP_IDS)[number];
 
 /**
- * The section pages worth a search result. Left out: the county and state
- * layers and search, which show a crawler nothing but a lookup form or an
- * empty query, and federal, which the map-first design no longer links.
+ * The section pages worth a search result. Left out: the state layer and
+ * search, which show a crawler nothing but a lookup form or an empty query,
+ * and federal, which the map-first design no longer links. Each county has
+ * its own page (#1477), listed in the "counties" sitemap.
  */
 const SECTIONS = [
   "/region",
+  "/region/counties",
   "/region/propositions",
   "/region/bills",
   "/region/representatives",
@@ -145,6 +148,25 @@ function kindOf(id: string): Kind {
   return KINDS[id as "propositions" | "representatives" | "committees"];
 }
 
+const COUNTIES_QUERY = "query SitemapCounties { countyThresholds { fips } }";
+
+/** Every county's page (#1477): the county is where one person counts most. */
+async function countySitemap(
+  baseUrl: string,
+  query: Query,
+): Promise<MetadataRoute.Sitemap> {
+  const data = await query<{ countyThresholds: { fips: string }[] }>(
+    COUNTIES_QUERY,
+    undefined,
+    { ttl: DAY_SECONDS },
+  );
+  return (data?.countyThresholds ?? []).map(({ fips }) => ({
+    url: `${baseUrl}/region/county/${fips}`,
+    changeFrequency: "weekly",
+    priority: 0.8,
+  }));
+}
+
 export async function civicSitemap(
   id: string,
   deps: { readonly query?: Query; readonly baseUrl?: string } = {},
@@ -158,6 +180,10 @@ export async function civicSitemap(
       changeFrequency: "daily",
       priority: path === "/region" ? 0.9 : 0.7,
     }));
+  }
+
+  if (id === "counties") {
+    return countySitemap(baseUrl, deps.query ?? edgeQuery);
   }
 
   const pending = rowsFor(id, deps.query ?? edgeQuery);

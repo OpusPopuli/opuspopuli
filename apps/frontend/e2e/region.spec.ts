@@ -397,6 +397,8 @@ const mockCountyThresholds = [
     gubernatorialYear: 2022,
     registeredVoters: 300000,
     population: 480000,
+    populationSource: "https://census.example/co-est2024.csv",
+    populationAsOf: "2024-07-01T00:00:00.000Z",
     signaturesRequired: 40120,
     shareOfRegistered: 0.13,
     rank: 41,
@@ -417,6 +419,26 @@ const mockSupervisors = [
   },
 ];
 
+/** Sonoma's board by its code (#1481), with district lines loaded. */
+const mockCountyBoard = {
+  fips: "06097",
+  loaded: true,
+  seatCount: 5,
+  districtLinesLoaded: true,
+  members: ["1", "2", "3", "4", "5"].map((district) => ({
+    id: `sup-${district}`,
+    name: district === "5" ? "Lynda Hopkins" : `Supervisor ${district}`,
+    district,
+    party: null,
+    photoUrl: null,
+    contactInfo: {
+      email: `district${district}@county.example`,
+      website: null,
+      offices: [],
+    },
+  })),
+};
+
 const QUERY_MATCHERS: Array<[(q: string) => boolean, () => unknown]> = [
   [(q) => q.includes("myProfile"), () => ({ myProfile: null })],
   // The state layer probes bills for its recent list. Unmocked, Apollo
@@ -434,6 +456,10 @@ const QUERY_MATCHERS: Array<[(q: string) => boolean, () => unknown]> = [
   [
     (q) => q.includes("myCountySupervisors"),
     () => ({ myCountySupervisors: mockSupervisors }),
+  ],
+  [
+    (q) => q.includes("countyBoard("),
+    () => ({ countyBoard: mockCountyBoard, upcomingMeetings: [] }),
   ],
   [
     (q) => q.includes("countyThresholds"),
@@ -544,25 +570,18 @@ test.describe("Region Page", () => {
     await mockRegionGraphQL(page);
   });
 
-  test("shows the three governments that claim the address", async ({
+  test("lands a reader with a saved address in their own county (Q5)", async ({
     page,
   }) => {
     await page.goto("/region");
 
+    await expect(page).toHaveURL(/\/region\/county\/06097$/);
     await expect(
-      page.getByRole("heading", { name: "Where you live" }),
+      page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toBeVisible();
-    // Scoped to each card's own link: "California" also appears inside
-    // "California State Assembly District 2" on the same page.
     await expect(
-      page.locator('a[href="/region/county"]').first(),
-    ).toContainText("Sonoma County");
-    await expect(page.locator('a[href="/region/state"]').first()).toContainText(
-      "California",
-    );
-    await expect(
-      page.locator('a[href="/region/federal"]').first(),
-    ).toContainText("United States of America");
+      page.getByRole("link", { name: "All counties" }),
+    ).toBeVisible();
   });
 
   test("does not render a city layer", async ({ page }) => {
@@ -574,24 +593,14 @@ test.describe("Region Page", () => {
     await expect(page.locator('a[href="/region/city"]')).toHaveCount(0);
   });
 
-  test("carries the reader's seat on the county card", async ({ page }) => {
+  test("leads the reader's county with their own supervisor (R3)", async ({
+    page,
+  }) => {
     await page.goto("/region");
 
-    await expect(page.getByText(/District 5 — Lynda Hopkins/)).toBeVisible();
-  });
-
-  test("navigates into the county layer", async ({ page }) => {
-    await page.goto("/region");
-
-    await page.locator('a[href="/region/county"]').first().click();
-    await expect(page).toHaveURL(/\/region\/county/);
-  });
-
-  test("navigates into the state layer", async ({ page }) => {
-    await page.goto("/region");
-
-    await page.locator('a[href="/region/state"]').first().click();
-    await expect(page).toHaveURL(/\/region\/state/);
+    const act = page.getByRole("region", { name: "What you can do" });
+    await expect(act.getByText("Your board member")).toBeVisible();
+    await expect(act.getByText("Lynda Hopkins")).toBeVisible();
   });
 
   test("the five old destinations are still reachable from the state layer", async ({
@@ -697,7 +706,7 @@ test.describe("Propositions Page", () => {
       .filter({ hasText: "Where you live" })
       .last();
     await breadcrumb.getByRole("link", { name: /Where you live/i }).click();
-    await expect(page).toHaveURL(/\/region$/);
+    await expect(page).toHaveURL(/\/region(\/county\/06097)?$/);
   });
 });
 
@@ -1257,12 +1266,14 @@ test.describe("Region Pages - Error Handling", () => {
 
     await page.goto("/region");
 
-    // The stack is built entirely from the resolved jurisdictions, so a
-    // failure there must say so rather than render an empty page —
-    // swallow-to-empty is the mistake this suite exists to prevent.
-    await expect(page.locator('a[href="/region/county"]')).toHaveCount(0);
+    // A failure resolving the reader's districts must say so rather than
+    // send them on, or render an empty page: swallow-to-empty is the
+    // mistake this suite exists to prevent.
+    // Not sent on to a county: no county page link, and no redirect.
+    await expect(page.locator('a[href^="/region/county/"]')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/region$/);
     await expect(
-      page.getByRole("heading", { name: "Where you live" }),
+      page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toHaveCount(0);
   });
 
@@ -1380,9 +1391,9 @@ test.describe("Region Pages - Accessibility", () => {
     page,
   }) => {
     await page.goto("/region");
-    // Wait for content to load
+    // The reader lands in their county (#1477); wait for it to load.
     await expect(
-      page.getByRole("heading", { name: "Where you live" }),
+      page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toBeVisible();
 
     const violations = await checkAccessibility(page);
@@ -1601,7 +1612,7 @@ test.describe("Region Pages - Keyboard Navigation", () => {
   }) => {
     await page.goto("/region");
     await expect(
-      page.getByRole("heading", { name: "Where you live" }),
+      page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toBeVisible();
 
     // Tab through the page
@@ -1639,7 +1650,7 @@ test.describe("Region Pages - Keyboard Navigation", () => {
   test("focus should be visible on interactive elements", async ({ page }) => {
     await page.goto("/region");
     await expect(
-      page.getByRole("heading", { name: "Where you live" }),
+      page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toBeVisible();
 
     // Tab to first focusable element
@@ -1674,12 +1685,11 @@ test.describe("Region Pages - Responsive Design", () => {
     await page.goto("/region");
 
     await expect(
-      page.getByRole("heading", { name: "Where you live" }),
+      page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toBeVisible();
-    // The stack's cards, not the old data-type cards — propositions moved
-    // to the state layer.
+    // The reader's county (#1477), with every other county a tap away.
     await expect(
-      page.locator('a[href="/region/county"]').first(),
+      page.getByRole("link", { name: "All counties" }),
     ).toBeVisible();
   });
 
@@ -1718,7 +1728,7 @@ test.describe("Region Pages - Responsive Design", () => {
     await page.goto("/region");
 
     await expect(
-      page.getByRole("heading", { name: "Where you live" }),
+      page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toBeVisible();
   });
 
@@ -1825,7 +1835,7 @@ test.describe("Campaign Finance Hub Page", () => {
       .filter({ hasText: "Where you live" })
       .last();
     await breadcrumb.getByRole("link", { name: /Where you live/i }).click();
-    await expect(page).toHaveURL(/\/region$/);
+    await expect(page).toHaveURL(/\/region(\/county\/06097)?$/);
   });
 });
 

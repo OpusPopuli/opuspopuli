@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { CountyThreshold } from "@/lib/graphql/counties";
 import { countyHref } from "@/lib/region/counties";
-import { retrievedOn, SourceLink } from "@/components/map/ShapeSources";
+import { SourcedFigure } from "@/components/region/SourcedFigure";
 import { useCountyLabel } from "./useCountyLabel";
 
 /**
@@ -46,7 +46,7 @@ export function CountyPreviewCard({
       <h2 className="font-serif text-xl text-content">{name}</h2>
       <dl className="mt-3 space-y-3 text-sm">
         {county.population !== null && county.populationSource && (
-          <Figure
+          <SourcedFigure
             label={t("preview.population")}
             value={nf.format(county.population)}
             source={{
@@ -56,7 +56,7 @@ export function CountyPreviewCard({
             }}
           />
         )}
-        <Figure
+        <SourcedFigure
           label={t("preview.signatures")}
           value={nf.format(county.signaturesRequired)}
           source={{
@@ -74,53 +74,6 @@ export function CountyPreviewCard({
       >
         {t("preview.open", { name })}
       </Link>
-    </div>
-  );
-}
-
-/**
- * One figure with its own record (plan §3). Population and the vote totals
- * behind the signature count are separate publications, so each is cited
- * by its own link and date rather than under one shared line.
- */
-function Figure({
-  label,
-  value,
-  source,
-}: Readonly<{
-  label: string;
-  value: string;
-  source: {
-    url: string;
-    date: string | null;
-    /** What the date means: the moment the figure describes, or when the
-     *  record was read. They differ, and the reader should know which. */
-    dateKind: "asOf" | "retrieved";
-  };
-}>) {
-  const { t } = useTranslation("map");
-  return (
-    // A dt with two dd's: the value, and where it comes from.
-    <div className="grid grid-cols-[1fr_auto] gap-x-4">
-      <dt className="text-content-dim">{label}</dt>
-      <dd className="text-right tabular-nums text-content">{value}</dd>
-      <dd className="col-span-2 text-xs text-content-dim">
-        <SourceLink source={{ name: label, url: source.url, retrievedAt: "" }}>
-          {t("preview.source")}
-          <span className="sr-only">
-            {" "}
-            {t("preview.sourceFor", { figure: label })}
-          </span>
-        </SourceLink>
-        {source.date && (
-          <>
-            {", "}
-            {t(`preview.${source.dateKind}`, {
-              date: retrievedOn(source.date),
-            })}
-          </>
-        )}
-      </dd>
     </div>
   );
 }

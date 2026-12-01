@@ -124,7 +124,7 @@ test.describe("Statewide county page (#1476)", () => {
     await expect(page.getByTestId("county-preview")).toContainText("5,300");
 
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/region\/county\?fips=06113$/);
+    await expect(page).toHaveURL(/\/region\/county\/06113$/);
   });
 
   test("opens a county from the map", async ({ page }) => {
@@ -136,7 +136,7 @@ test.describe("Statewide county page (#1476)", () => {
     );
     await expect(sonoma).toBeVisible();
     await sonoma.click();
-    await expect(page).toHaveURL(/\/region\/county\?fips=06097$/);
+    await expect(page).toHaveURL(/\/region\/county\/06097$/);
   });
 
   test("passes axe", async ({ page }) => {
