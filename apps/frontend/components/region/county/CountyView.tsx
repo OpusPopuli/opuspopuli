@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
@@ -14,7 +14,6 @@ import {
 import { isCountyFips } from "@/lib/shapes";
 import { countyHref } from "@/lib/region/counties";
 import { useCountyShapesFile } from "@/lib/shapes/use-shape-file";
-import { findByType } from "@/lib/region-stack";
 import {
   boardInAct,
   countySections,
@@ -25,10 +24,10 @@ import { useCountySupervisorsStatus } from "@/lib/hooks/useCountySupervisors";
 import { useStateLegislatorsStatus } from "@/lib/hooks/useStateLegislators";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { ViewHeading } from "@/components/ui/ViewHeading";
+import { Button } from "@/components/ui/Button";
 import { LevelNav } from "@/components/region/LevelNav";
 import { CountyShape } from "@/components/map/CountyShape";
 import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
-import { VisitorLocationControl } from "@/components/region/LocateForm";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
 import {
   ActBand,
@@ -81,8 +80,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   });
   const shapes = useCountyShapesFile(fips, !valid);
 
-  const { jurisdictions, loading: placeLoading } = useJurisdictions();
-  const homeFips = findByType(jurisdictions, "COUNTY")?.jurisdiction.fipsCode;
+  const { jurisdictions, homeFips, loading: placeLoading } = useJurisdictions();
   const isHome = homeFips === fips;
   const seat = useCountySupervisorsStatus({ skip: !isHome });
   const reps = useStateLegislatorsStatus(isHome ? jurisdictions : []);
@@ -183,6 +181,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
             {t("countyView.allCounties")}
           </Link>
         </p>
+        <MakeHomeCounty fips={county.fips} />
       </header>
       <div
         className="mt-8 flex flex-col gap-8 min-[1000px]:grid min-[1000px]:grid-cols-3 min-[1000px]:gap-10"
@@ -198,10 +197,6 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
           </div>
         ))}
       </div>
-      {/* Change or clear a visitor's saved location, from their own county,
-          until "Where do you live?" gives it a home in the header (#1479).
-          It renders nothing for a signed-in reader. */}
-      {isHome && <VisitorLocationControl />}
     </article>
   );
 }
@@ -211,7 +206,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
  * their new county, rather than staying on the old one as a visitor (#1477).
  * Only after a change: a page opened for another county stays put.
  */
-function useFollowHomeCounty(fips: string, homeFips: string | undefined) {
+function useFollowHomeCounty(fips: string, homeFips: string | null) {
   const router = useRouter();
   // Per county: a page reused for another county starts afresh.
   const wasHome = useRef<{ fips: string; home: boolean }>({
@@ -229,6 +224,53 @@ function useFollowHomeCounty(fips: string, homeFips: string | undefined) {
     }
     if (wasHome.current.home && homeFips) router.replace(countyHref(homeFips));
   }, [fips, homeFips, router]);
+}
+
+/**
+ * "I live here", for a visitor who hasn't said where they live (#1479): the
+ * shortest way to step 1 of the where-flow, from the county they're on.
+ * Only the county's public code is kept, on this device. Nothing for a
+ * signed-in reader, whose county is their address, or a visitor who
+ * already has one (the header's location chip changes it).
+ */
+function MakeHomeCounty({ fips }: Readonly<{ fips: string }>) {
+  const { t } = useTranslation("map");
+  const { source, homeFips, setCounty } = useJurisdictions();
+  const [saved, setSaved] = useState(false);
+  // The button goes once the county is yours, and the page reorders around
+  // it: focus moves to the line saying what happened as it appears, rather
+  // than falling to the top of the document with the button.
+  const focusOnMount = useCallback(
+    (el: HTMLParagraphElement | null) => el?.focus(),
+    [],
+  );
+
+  if (source !== "device") return null;
+  if (saved && homeFips === fips) {
+    return (
+      <p
+        ref={focusOnMount}
+        tabIndex={-1}
+        className="mt-3 text-sm text-content-dim focus:outline-none"
+      >
+        {t("countyView.madeHome")}
+      </p>
+    );
+  }
+  if (homeFips) return null;
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      className="mt-3"
+      onClick={() => {
+        setCounty(fips);
+        setSaved(true);
+      }}
+    >
+      {t("countyView.makeHome")}
+    </Button>
+  );
 }
 
 function CountyNotFound() {

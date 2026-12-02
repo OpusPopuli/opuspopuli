@@ -29,7 +29,12 @@ let mockState: {
   source: "account" | "device" | null;
 } = { jurisdictions: [], loading: false, error: null, source: "account" };
 jest.mock("@/components/region/JurisdictionsContext", () => ({
-  useJurisdictions: () => mockState,
+  useJurisdictions: () => ({
+    ...mockState,
+    homeFips: jest
+      .requireActual("../../utils/home-fips")
+      .homeFipsOf(mockState.jurisdictions),
+  }),
 }));
 
 const county = (fipsCode: string) => ({

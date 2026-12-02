@@ -36,18 +36,18 @@ const CHANGE_EVENT = "op-visitor-location-change";
  * so `useSyncExternalStore` can compare snapshots by value: parsing here
  * would hand React a new array on every call and loop the render.
  */
-export function visitorLocationSnapshot(): string {
+function snapshotOf(key: string): string {
   try {
-    return globalThis.localStorage?.getItem(VISITOR_LOCATION_KEY) ?? "";
+    return globalThis.localStorage?.getItem(key) ?? "";
   } catch {
     return "";
   }
 }
 
-/** Subscribe to changes from this tab and others. Returns the unsubscribe. */
-export function subscribeVisitorLocation(onChange: () => void): () => void {
+/** Subscribe to one key's changes, from this tab and others. */
+function subscribeTo(key: string, onChange: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === VISITOR_LOCATION_KEY) onChange();
+    if (event.key === null || event.key === key) onChange();
   };
   globalThis.addEventListener?.("storage", onStorage);
   globalThis.addEventListener?.(CHANGE_EVENT, onChange);
@@ -55,6 +55,15 @@ export function subscribeVisitorLocation(onChange: () => void): () => void {
     globalThis.removeEventListener?.("storage", onStorage);
     globalThis.removeEventListener?.(CHANGE_EVENT, onChange);
   };
+}
+
+export function visitorLocationSnapshot(): string {
+  return snapshotOf(VISITOR_LOCATION_KEY);
+}
+
+/** Subscribe to changes from this tab and others. Returns the unsubscribe. */
+export function subscribeVisitorLocation(onChange: () => void): () => void {
+  return subscribeTo(VISITOR_LOCATION_KEY, onChange);
 }
 
 /** Parse a snapshot into ids. Anything malformed reads as no location. */
@@ -96,6 +105,53 @@ export function clearVisitorJurisdictionIds(): void {
     globalThis.localStorage?.removeItem(VISITOR_LOCATION_KEY);
   } catch {
     // Nothing to do: if storage can't be written, nothing was kept in it.
+    return;
+  }
+  announceChange();
+}
+
+// ─── The visitor's county (#1479) ──────────────────────────────────────────
+
+/**
+ * The county a visitor chose, by its public FIPS code: step 1 of "Where do
+ * you live?". Kept beside the district ids, on the device only (Q6): a
+ * cookie would travel to the server on every request. A county code chosen
+ * from a list names no one, but it's still cleared with the rest.
+ */
+export const VISITOR_COUNTY_KEY = "op-visitor-county-v1";
+
+const COUNTY_FIPS = /^\d{5}$/;
+
+export function visitorCountySnapshot(): string {
+  return snapshotOf(VISITOR_COUNTY_KEY);
+}
+
+/** The stored county, or null when there's none or it isn't a county code. */
+export function parseVisitorCounty(raw: string): string | null {
+  return COUNTY_FIPS.test(raw) ? raw : null;
+}
+
+export function subscribeVisitorCounty(onChange: () => void): () => void {
+  return subscribeTo(VISITOR_COUNTY_KEY, onChange);
+}
+
+export function writeVisitorCounty(fips: string): boolean {
+  if (!COUNTY_FIPS.test(fips)) return false;
+  try {
+    globalThis.localStorage?.setItem(VISITOR_COUNTY_KEY, fips);
+  } catch {
+    return false;
+  }
+  announceChange();
+  return true;
+}
+
+/** Everything a visitor's location left on the device: districts and county. */
+export function clearVisitorLocation(): void {
+  try {
+    globalThis.localStorage?.removeItem(VISITOR_LOCATION_KEY);
+    globalThis.localStorage?.removeItem(VISITOR_COUNTY_KEY);
+  } catch {
     return;
   }
   announceChange();

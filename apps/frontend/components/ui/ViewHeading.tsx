@@ -40,7 +40,13 @@ export function resetViewHeadingForTests(): void {
 export function ViewHeading({
   children,
   className,
-}: Readonly<{ children: React.ReactNode; className?: string }>) {
+  describedBy,
+}: Readonly<{
+  children: React.ReactNode;
+  className?: string;
+  /** What's read with the heading when it takes focus: "Step 2 of 3". */
+  describedBy?: string;
+}>) {
   const ref = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -55,6 +61,7 @@ export function ViewHeading({
       // Focusable from script only: it isn't a control, so it stays out of
       // the tab order.
       tabIndex={-1}
+      aria-describedby={describedBy}
       className={cn("focus:outline-none", className)}
     >
       {children}

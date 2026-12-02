@@ -39,13 +39,9 @@ export interface BreadcrumbSegment {
  * Where a layer's crumb goes. The county is a page per county (#1477): the
  * reader's own when it's known, otherwise the list of every county.
  */
-function layerHref(
-  layer: StackLevel,
-  jurisdictions: Parameters<typeof findByType>[0],
-): string {
+function layerHref(layer: StackLevel, homeFips: string | null): string {
   if (layer !== "COUNTY") return `/region/${levelSlug(layer)}`;
-  const fips = findByType(jurisdictions, "COUNTY")?.jurisdiction.fipsCode;
-  return fips ? countyHref(fips) : "/region/counties";
+  return homeFips ? countyHref(homeFips) : "/region/counties";
 }
 
 /** The reader's own name for a layer — "Sonoma County", "California". */
@@ -75,7 +71,7 @@ export function Breadcrumb({
   const pathname = usePathname() ?? "";
   const { t } = useTranslation("region");
 
-  const { jurisdictions } = useJurisdictions();
+  const { jurisdictions, homeFips } = useJurisdictions();
 
   const layer = layerForPath(pathname);
   const trail: BreadcrumbSegment[] = [
@@ -95,7 +91,7 @@ export function Breadcrumb({
       label:
         layerName(layer, jurisdictions, t("layer.federal.title")) ??
         t(`stack.levels.${levelSlug(layer)}`),
-      href: onLayerRoot ? undefined : layerHref(layer, jurisdictions),
+      href: onLayerRoot ? undefined : layerHref(layer, homeFips),
     });
   }
 

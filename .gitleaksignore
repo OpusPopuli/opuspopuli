@@ -7,3 +7,8 @@
 # visitor's district ids are kept (#1456), not a credential. The rule
 # matches any constant named like a key that is assigned a string.
 b90489b16788fefe35990520b33512fe5752a699:apps/frontend/lib/visitor-location.ts:generic-api-key:14
+
+# generic-api-key on the visitor's county storage key constant in
+# visitor-location.ts: the localStorage key name under which a visitor's
+# chosen county code is kept (#1479), not a credential.
+2036e924b22e0e8ef10f5056fe5b356eee1ae91c:apps/frontend/lib/visitor-location.ts:generic-api-key:112

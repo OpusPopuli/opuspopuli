@@ -7,6 +7,9 @@ import type { CountyThreshold } from "@/lib/graphql/counties";
 import { byName, countyHref, filterByName } from "@/lib/region/counties";
 import { useCountyLabel } from "./useCountyLabel";
 
+const ITEM =
+  "inline-block py-1 text-left text-content underline-offset-2 hover:underline";
+
 /**
  * Every county as a link, with a search (#1476). This is the map's
  * equivalent for the keyboard and for screen readers (WCAG 2.1.1): nothing
@@ -18,10 +21,17 @@ import { useCountyLabel } from "./useCountyLabel";
 export function CountyDirectory({
   counties,
   onPreview,
+  onChoose,
 }: Readonly<{
   counties: readonly CountyThreshold[];
   /** Show a county in the card as the reader moves through the list. */
-  onPreview: (fips: string) => void;
+  onPreview?: (fips: string) => void;
+  /**
+   * Choose a county rather than open it: "Where do you live?" (#1479).
+   * Each county is then a button, since it changes something rather than
+   * going somewhere.
+   */
+  onChoose?: (fips: string) => void;
 }>) {
   const { t, i18n } = useTranslation("map");
   const label = useCountyLabel();
@@ -75,17 +85,27 @@ export function CountyDirectory({
         <ul className="mt-2 gap-x-6 sm:columns-2" data-testid="county-list">
           {matches.map(({ county, name }) => (
             <li key={county.fips} className="break-inside-avoid">
-              <Link
-                href={countyHref(county.fips)}
-                // A list of every county: one prefetch each would be
-                // dozens of Worker requests per scroll (#1174).
-                prefetch={false}
-                className="inline-block py-1 text-content underline-offset-2 hover:underline"
-                onFocus={() => onPreview(county.fips)}
-                onMouseEnter={() => onPreview(county.fips)}
-              >
-                {name}
-              </Link>
+              {onChoose ? (
+                <button
+                  type="button"
+                  className={ITEM}
+                  onClick={() => onChoose(county.fips)}
+                >
+                  {name}
+                </button>
+              ) : (
+                <Link
+                  href={countyHref(county.fips)}
+                  // A list of every county: one prefetch each would be
+                  // dozens of Worker requests per scroll (#1174).
+                  prefetch={false}
+                  className={ITEM}
+                  onFocus={() => onPreview?.(county.fips)}
+                  onMouseEnter={() => onPreview?.(county.fips)}
+                >
+                  {name}
+                </Link>
+              )}
             </li>
           ))}
         </ul>

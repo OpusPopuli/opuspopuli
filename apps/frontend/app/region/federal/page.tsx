@@ -11,7 +11,6 @@ import { LoadingSkeleton } from "@/components/region/ListStates";
 import { findByType } from "@/lib/region-stack";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { NoLocationState } from "@/components/region/NoLocationState";
-import { VisitorLocationControl } from "@/components/region/LocateForm";
 
 /**
  * The federal layer page (#1197).
@@ -79,7 +78,6 @@ export default function FederalLayerPage() {
           count={<BuildingTag label={t("layer.building")} />}
         />
       </LayerSection>
-      <VisitorLocationControl />
     </LayerPageShell>
   );
 }

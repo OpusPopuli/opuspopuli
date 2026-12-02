@@ -2,7 +2,7 @@
  * The region pages for a visitor without an account (#1456).
  *
  * Signed-in behaviour is covered by each page's own test; these cover what
- * changes signed out: the lookup instead of a settings link, supervisors
+ * changes signed out: "Where do you live?" (#1479) instead of a settings link, supervisors
  * and legislators from the device's districts, and no guarded query.
  */
 import { render, screen } from "@testing-library/react";
@@ -55,11 +55,6 @@ jest.mock("next/image", () => {
 jest.mock("@/components/region/RegionPageHeader", () => ({
   RegionPageHeader: ({ title }: { title?: string }) => <h1>{title}</h1>,
 }));
-// The form and the control have their own tests; here only their presence.
-jest.mock("@/components/region/LocateForm", () => ({
-  LocateForm: () => <div data-testid="locate-form" />,
-  VisitorLocationControl: () => <div data-testid="location-control" />,
-}));
 
 let mockJurisdictions: unknown[] = [];
 let mockError: unknown = null;
@@ -69,6 +64,9 @@ jest.mock("@/components/region/JurisdictionsContext", () => ({
     loading: false,
     error: mockError,
     source: "device",
+    homeFips: jest
+      .requireActual("../../utils/home-fips")
+      .homeFipsOf(mockJurisdictions),
     setLocation: jest.fn(),
     clearLocation: jest.fn(),
   }),
@@ -149,11 +147,11 @@ beforeEach(() => {
 });
 
 describe("region home, signed out (#1456, #1477)", () => {
-  it("offers the statewide way in and the lookup when the visitor has no location", () => {
+  it("offers the statewide way in and 'Where do you live?' when the visitor has no location", () => {
     mockJurisdictions = [];
-    render(<RegionPage />);
+    const { container } = render(<RegionPage />);
     expect(screen.getByTestId("statewide-view")).toBeInTheDocument();
-    expect(screen.getByTestId("locate-form")).toBeInTheDocument();
+    expect(container.querySelector('a[href="/region/where"]')).not.toBeNull();
     expect(screen.queryByText("stack.noAddress.body")).not.toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
   });
@@ -165,13 +163,13 @@ describe("region home, signed out (#1456, #1477)", () => {
     expect(screen.queryByTestId("statewide-view")).not.toBeInTheDocument();
   });
 
-  it("offers the lookup, not a dead end, when a saved location fails to load", () => {
+  it("offers 'Where do you live?', not a dead end, when a saved location fails to load", () => {
     // A 429 or a gateway blip on jurisdictionsByIds: the visitor must still
     // be able to set or change their location.
     mockJurisdictions = [];
     mockError = new Error("Too many requests");
-    render(<RegionPage />);
-    expect(screen.getByTestId("locate-form")).toBeInTheDocument();
+    const { container } = render(<RegionPage />);
+    expect(container.querySelector('a[href="/region/where"]')).not.toBeNull();
   });
 
   it("never runs the account's supervisor query", () => {
@@ -186,10 +184,10 @@ describe("region home, signed out (#1456, #1477)", () => {
 });
 
 describe("representatives page, signed out (#1456)", () => {
-  it("offers the lookup instead of a link to address settings", () => {
+  it("offers 'Where do you live?' instead of a link to address settings", () => {
     mockJurisdictions = [];
     const { container } = render(<RepresentativesPage />);
-    expect(screen.getByTestId("locate-form")).toBeInTheDocument();
+    expect(container.querySelector('a[href="/region/where"]')).not.toBeNull();
     expect(container.querySelector('a[href="/settings/addresses"]')).toBeNull();
   });
 

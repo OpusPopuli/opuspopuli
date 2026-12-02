@@ -236,9 +236,6 @@
     "finding": "Looking up…",
     "promise": "We use this once to find your districts and don't keep it. Only the list of your districts is saved, on this device.",
     "privacyLink": "How we handle your location",
-    "saved": "Showing the districts for a location saved on this device.",
-    "change": "Change location",
-    "clear": "Clear location",
     "problems": {
       "denied": "Location access is turned off for this site. You can enter an address instead.",
       "insecure": "Your location can only be shared on a secure (https) page. You can enter an address instead.",

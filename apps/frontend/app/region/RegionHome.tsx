@@ -5,17 +5,15 @@ import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { NoLocationState } from "@/components/region/NoLocationState";
-import { VisitorLocationControl } from "@/components/region/LocateForm";
 import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { StatewideView } from "@/components/region/statewide/StatewideView";
-import { findByType } from "@/lib/region-stack";
 import { countyHref } from "@/lib/region/counties";
 
 /**
  * The region home (#1474). A reader whose county is known goes straight to
  * it (Q5), where "All counties" is one tap away; anyone else starts from the
- * state's map and every county (#1476), with the address lookup below until
- * "Where do you live?" replaces it (#1479).
+ * state's map and every county (#1476), and the way into "Where do you
+ * live?" (#1479).
  *
  * Replaces the three-card "Where you live" stack (#1194): the county view
  * (#1477) now carries the reader's supervisor and state legislators.
@@ -23,8 +21,7 @@ import { countyHref } from "@/lib/region/counties";
 export function RegionHome() {
   const { t } = useTranslation("region");
   const router = useRouter();
-  const { jurisdictions, loading, error, source } = useJurisdictions();
-  const homeFips = findByType(jurisdictions, "COUNTY")?.jurisdiction.fipsCode;
+  const { homeFips, loading, error, source } = useJurisdictions();
 
   useEffect(() => {
     // Replace, not push: Back from the county shouldn't land on a page that
@@ -55,11 +52,7 @@ export function RegionHome() {
     <div className="mx-auto max-w-6xl px-8 py-12">
       <StatewideView />
       <div className="mt-12 max-w-3xl">
-        {jurisdictions.length === 0 ? (
-          <NoLocationState framed />
-        ) : (
-          <VisitorLocationControl />
-        )}
+        <NoLocationState framed />
       </div>
     </div>
   );

@@ -8,7 +8,6 @@ import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useMutation } from "@apollo/client/react";
 import {
   LocateForm,
-  VisitorLocationControl,
   classifyLocateError,
   geolocationSupport,
 } from "@/components/region/LocateForm";
@@ -244,38 +243,5 @@ describe("LocateForm (#1456)", () => {
   it("has no axe violations", async () => {
     const { container } = render(<LocateForm />);
     expect(await axe(container)).toHaveNoViolations();
-  });
-});
-
-describe("VisitorLocationControl (#1456)", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockUseMutation.mockReturnValue([locate]);
-  });
-
-  it("renders nothing for a signed-in reader, whose location is in settings", () => {
-    mockState = { source: "account", jurisdictions: [{}] };
-    const { container } = render(<VisitorLocationControl />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("renders nothing for a visitor with no location yet", () => {
-    mockState = { source: "device", jurisdictions: [] };
-    const { container } = render(<VisitorLocationControl />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("lets a visitor change or clear a saved location", async () => {
-    mockState = { source: "device", jurisdictions: [{}] };
-    const { container } = render(<VisitorLocationControl />);
-    const change = screen.getByRole("button", { name: "locate.change" });
-    expect(change).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(change);
-    expect(change).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("locate.title")).toBeInTheDocument();
-    expect(await axe(container)).toHaveNoViolations();
-
-    fireEvent.click(screen.getByRole("button", { name: "locate.clear" }));
-    expect(mockClearLocation).toHaveBeenCalled();
   });
 });

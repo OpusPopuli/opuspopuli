@@ -51,6 +51,9 @@ let mockJurisdictions: unknown[] = RESOLVED;
 jest.mock("@/components/region/JurisdictionsContext", () => ({
   useJurisdictions: () => ({
     jurisdictions: mockJurisdictions,
+    homeFips: jest
+      .requireActual("../../utils/home-fips")
+      .homeFipsOf(mockJurisdictions),
     loading: false,
     error: null,
   }),
