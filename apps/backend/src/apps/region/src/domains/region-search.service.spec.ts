@@ -74,6 +74,7 @@ describe('RegionSearchService', () => {
         rows: [],
         billCount: 0,
         propositionCount: 0,
+        committeeCount: 0,
         matched: 0,
       });
       expect(queryRaw).toHaveBeenCalledTimes(1);

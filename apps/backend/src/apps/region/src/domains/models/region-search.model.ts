@@ -9,6 +9,7 @@ import {
 } from '@nestjs/graphql';
 import { BillModel } from './bill.model';
 import { PropositionModel } from './proposition.model';
+import { LegislativeCommitteeModel } from './legislative-committee.model';
 import { JurisdictionLevelGQL } from './jurisdiction.model';
 
 /**
@@ -25,6 +26,8 @@ import { JurisdictionLevelGQL } from './jurisdiction.model';
 export enum SearchResultType {
   BILL = 'BILL',
   PROPOSITION = 'PROPOSITION',
+  /** Legislative committees, by name and description (#1480). */
+  COMMITTEE = 'COMMITTEE',
 }
 
 registerEnumType(SearchResultType, {
@@ -32,12 +35,21 @@ registerEnumType(SearchResultType, {
   description: 'Restrict unified search to one entity type',
 });
 
+export type RegionSearchResult =
+  | BillModel
+  | PropositionModel
+  | LegislativeCommitteeModel;
+
 export const RegionSearchEntity = createUnionType({
   name: 'RegionSearchEntity',
-  description: 'A bill or proposition returned by unified search',
-  types: () => [BillModel, PropositionModel] as const,
-  resolveType(value: BillModel | PropositionModel) {
-    return 'billNumber' in value ? BillModel : PropositionModel;
+  description:
+    'A bill, proposition or legislative committee returned by unified search',
+  types: () =>
+    [BillModel, PropositionModel, LegislativeCommitteeModel] as const,
+  resolveType(value: RegionSearchResult) {
+    if ('billNumber' in value) return BillModel;
+    if ('memberCount' in value) return LegislativeCommitteeModel;
+    return PropositionModel;
   },
 });
 
@@ -102,7 +114,7 @@ export const STATE_JURISDICTION: ResultJurisdictionModel = {
 @ObjectType('RegionSearchItem')
 export class RegionSearchItemModel {
   @Field(() => RegionSearchEntity)
-  result!: BillModel | PropositionModel;
+  result!: RegionSearchResult;
 
   /**
    * `ts_headline` output with the match wrapped in the fixed markers
@@ -175,6 +187,7 @@ export enum SearchSuggestionKind {
   DIRECT = 'DIRECT',
   BILL = 'BILL',
   PROPOSITION = 'PROPOSITION',
+  COMMITTEE = 'COMMITTEE',
 }
 
 registerEnumType(SearchSuggestionKind, {

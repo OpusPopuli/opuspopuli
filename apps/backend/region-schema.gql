@@ -319,6 +319,64 @@ type PaginatedPropositions {
   hasMore: Boolean!
 }
 
+type LegislativeCommitteeModel {
+  id: ID!
+  externalId: String!
+  name: String!
+  chamber: String!
+  url: String
+  description: String
+  memberCount: Int!
+  relevanceExplanation: String
+}
+
+type LegislativeCommitteeMemberModel {
+  representativeId: ID!
+  name: String!
+  role: String
+  party: String
+  photoUrl: String
+}
+
+type LegislativeCommitteeHearingModel {
+  id: ID!
+  title: String!
+  scheduledAt: DateTime!
+  agendaUrl: String
+}
+
+type LegislativeCommitteeDetailModel {
+  id: ID!
+  externalId: String!
+  name: String!
+  chamber: String!
+  url: String
+  description: String
+  memberCount: Int!
+  members: [LegislativeCommitteeMemberModel!]!
+  hearings: [LegislativeCommitteeHearingModel!]!
+  activitySummary: String
+  activitySummaryGeneratedAt: DateTime
+  activitySummaryWindowDays: Float
+
+  """
+  How `description` was produced (#1450). Written from the committee's chamber and name only, so it names no source.
+  """
+  descriptionProvenance: AiProvenanceModel
+
+  """How `activitySummary` was produced (#1450)."""
+  activitySummaryProvenance: AiProvenanceModel
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  relevanceExplanation: String
+}
+
+type PaginatedLegislativeCommittees {
+  items: [LegislativeCommitteeModel!]!
+  total: Int!
+  hasMore: Boolean!
+}
+
 type JurisdictionModel {
   id: ID!
   fipsCode: String
@@ -377,6 +435,7 @@ type SearchTypeCount {
 enum SearchResultType {
   BILL
   PROPOSITION
+  COMMITTEE
 }
 
 type RegionSearchItem {
@@ -386,8 +445,10 @@ type RegionSearchItem {
   jurisdiction: ResultJurisdiction!
 }
 
-"""A bill or proposition returned by unified search"""
-union RegionSearchEntity = Bill | PropositionModel
+"""
+A bill, proposition or legislative committee returned by unified search
+"""
+union RegionSearchEntity = Bill | PropositionModel | LegislativeCommitteeModel
 
 type PaginatedRegionSearch {
   items: [RegionSearchItem!]!
@@ -412,6 +473,7 @@ enum SearchSuggestionKind {
   DIRECT
   BILL
   PROPOSITION
+  COMMITTEE
 }
 
 type FundingBasisModel {
@@ -768,64 +830,6 @@ type IndependentExpenditureModel {
 
 type PaginatedIndependentExpenditures {
   items: [IndependentExpenditureModel!]!
-  total: Int!
-  hasMore: Boolean!
-}
-
-type LegislativeCommitteeModel {
-  id: ID!
-  externalId: String!
-  name: String!
-  chamber: String!
-  url: String
-  description: String
-  memberCount: Int!
-  relevanceExplanation: String
-}
-
-type LegislativeCommitteeMemberModel {
-  representativeId: ID!
-  name: String!
-  role: String
-  party: String
-  photoUrl: String
-}
-
-type LegislativeCommitteeHearingModel {
-  id: ID!
-  title: String!
-  scheduledAt: DateTime!
-  agendaUrl: String
-}
-
-type LegislativeCommitteeDetailModel {
-  id: ID!
-  externalId: String!
-  name: String!
-  chamber: String!
-  url: String
-  description: String
-  memberCount: Int!
-  members: [LegislativeCommitteeMemberModel!]!
-  hearings: [LegislativeCommitteeHearingModel!]!
-  activitySummary: String
-  activitySummaryGeneratedAt: DateTime
-  activitySummaryWindowDays: Float
-
-  """
-  How `description` was produced (#1450). Written from the committee's chamber and name only, so it names no source.
-  """
-  descriptionProvenance: AiProvenanceModel
-
-  """How `activitySummary` was produced (#1450)."""
-  activitySummaryProvenance: AiProvenanceModel
-  createdAt: DateTime!
-  updatedAt: DateTime!
-  relevanceExplanation: String
-}
-
-type PaginatedLegislativeCommittees {
-  items: [LegislativeCommitteeModel!]!
   total: Int!
   hasMore: Boolean!
 }

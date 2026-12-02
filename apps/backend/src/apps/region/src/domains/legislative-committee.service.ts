@@ -60,6 +60,37 @@ export interface LegislativeCommitteeDetail {
   updatedAt: Date;
 }
 
+/** The columns a committee summary (list row, search result) is built from. */
+const SUMMARY_SELECT = {
+  id: true,
+  externalId: true,
+  name: true,
+  chamber: true,
+  url: true,
+  description: true,
+  _count: { select: { assignments: true } },
+} as const;
+
+function toSummary(r: {
+  id: string;
+  externalId: string;
+  name: string;
+  chamber: string;
+  url: string | null;
+  description: string | null;
+  _count: { assignments: number };
+}): LegislativeCommitteeListItem {
+  return {
+    id: r.id,
+    externalId: r.externalId,
+    name: r.name,
+    chamber: r.chamber,
+    url: r.url,
+    description: r.description,
+    memberCount: r._count.assignments,
+  };
+}
+
 const HEARING_LIMIT = 10;
 const HEARING_WINDOW_MONTHS = 12;
 const ROLE_SORT_ORDER = ['Chair', 'Vice Chair', 'Member'];
@@ -108,15 +139,7 @@ export class LegislativeCommitteeService {
     const [rows, total] = await Promise.all([
       this.db.legislativeCommittee.findMany({
         where,
-        select: {
-          id: true,
-          externalId: true,
-          name: true,
-          chamber: true,
-          url: true,
-          description: true,
-          _count: { select: { assignments: true } },
-        },
+        select: SUMMARY_SELECT,
         orderBy: [{ chamber: 'asc' }, { name: 'asc' }],
         skip,
         // Fetch one extra to compute hasMore without a second count query.
@@ -126,17 +149,25 @@ export class LegislativeCommitteeService {
     ]);
 
     const hasMore = rows.length > take;
-    const items = rows.slice(0, take).map((r) => ({
-      id: r.id,
-      externalId: r.externalId,
-      name: r.name,
-      chamber: r.chamber,
-      url: r.url,
-      description: r.description,
-      memberCount: r._count.assignments,
-    }));
+    const items = rows.slice(0, take).map(toSummary);
 
     return { items, total, hasMore };
+  }
+
+  /**
+   * Summaries for the given ids, in no particular order: search (#1480)
+   * hydrates its ranked page from these and keeps its own order. A
+   * deleted committee is left out, as the list leaves it out.
+   */
+  async findByIds(
+    ids: readonly string[],
+  ): Promise<LegislativeCommitteeListItem[]> {
+    if (!this.db || ids.length === 0) return [];
+    const rows = await this.db.legislativeCommittee.findMany({
+      where: { id: { in: [...ids] }, deletedAt: null },
+      select: SUMMARY_SELECT,
+    });
+    return rows.map(toSummary);
   }
 
   /**

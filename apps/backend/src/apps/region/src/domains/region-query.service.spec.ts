@@ -1979,7 +1979,8 @@ describe('RegionQueryService — searchRegion additive fields (#1180)', () => {
         rows: [],
         billCount: 7,
         propositionCount: 3,
-        matched: 10,
+        committeeCount: 2,
+        matched: 12,
       }),
     };
     const db = {
@@ -1999,14 +2000,18 @@ describe('RegionQueryService — searchRegion additive fields (#1180)', () => {
 
   // The state an empty result set otherwise hides: "we searched there and
   // found nothing" reads identically to "we never looked".
-  it('reports both corpora as searched when no type filter is given', async () => {
+  it('reports every corpus as searched when no type filter is given', async () => {
     const page = await buildService().searchRegion(
       'wildfire',
       undefined,
       0,
       10,
     );
-    expect([...page.searchedTypes].sort()).toEqual(['BILL', 'PROPOSITION']);
+    expect([...page.searchedTypes].sort()).toEqual([
+      'BILL',
+      'COMMITTEE',
+      'PROPOSITION',
+    ]);
   });
 
   it('narrows searchedTypes to the filtered corpus', async () => {
@@ -2031,6 +2036,7 @@ describe('RegionQueryService — searchRegion additive fields (#1180)', () => {
     expect(page.counts).toEqual([
       { type: SearchResultType.BILL, count: page.billCount },
       { type: SearchResultType.PROPOSITION, count: page.propositionCount },
+      { type: SearchResultType.COMMITTEE, count: 2 },
     ]);
   });
 
@@ -2043,6 +2049,6 @@ describe('RegionQueryService — searchRegion additive fields (#1180)', () => {
       0,
       10,
     );
-    expect(page.counts.map((c) => c.count)).toEqual([7, 3]);
+    expect(page.counts.map((c) => c.count)).toEqual([7, 3, 2]);
   });
 });

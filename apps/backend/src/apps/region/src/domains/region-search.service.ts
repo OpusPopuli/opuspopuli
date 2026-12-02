@@ -10,7 +10,8 @@ import {
 } from './models/region-search.model';
 
 /**
- * Lexical search over bills and propositions (#1153, spec
+ * Lexical search over bills, propositions and legislative committees
+ * (#1153, #1480; spec
  * docs/plans/SPEC-bills-propositions-search.md).
  *
  * This service is the SQL ranking engine only: it returns ranked ids,
@@ -98,9 +99,30 @@ export interface RankedIdPage {
   total: number;
 }
 
+/**
+ * A committee's searchable text, built per query rather than stored: the
+ * table holds about a hundred rows, so a scan costs less than a column, a
+ * trigger and an index to keep in step. The name carries the most weight.
+ */
+const COMMITTEE_VECTOR = Prisma.sql`(
+  setweight(to_tsvector('english', c.name), 'A') ||
+  setweight(to_tsvector('english', c.chamber), 'B') ||
+  setweight(to_tsvector('english', coalesce(c.description, '')), 'C')
+)`;
+
+/** Added to a committee's rank when its name is the whole query. */
+const EXACT_NAME_BOOST = 100;
+
+/** A substring pattern for ILIKE, with its own wildcards taken literally. */
+function containsPattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
+export type UnifiedSearchKind = 'BILL' | 'PROPOSITION' | 'COMMITTEE';
+
 export interface UnifiedSearchRow {
   id: string;
-  kind: 'BILL' | 'PROPOSITION';
+  kind: UnifiedSearchKind;
   rank: number;
   snippet: string | null;
 }
@@ -111,6 +133,8 @@ export interface UnifiedSearchPage {
   billCount: number;
   /** Corpus-wide proposition matches — unaffected by the type filter. */
   propositionCount: number;
+  /** Corpus-wide committee matches — unaffected by the type filter. */
+  committeeCount: number;
   /** Matches after the type filter — what pagination is over. */
   matched: number;
 }
@@ -303,64 +327,84 @@ export class RegionSearchService {
   ): Promise<UnifiedSearchPage> {
     const query = sanitizeSearchQuery(rawQuery);
     if (await this.isEmptyQuery(query)) {
-      return { rows: [], billCount: 0, propositionCount: 0, matched: 0 };
+      return {
+        rows: [],
+        billCount: 0,
+        propositionCount: 0,
+        committeeCount: 0,
+        matched: 0,
+      };
     }
 
-    const includeBills = type !== SearchResultType.PROPOSITION;
-    const includeProps = type !== SearchResultType.BILL;
+    const includes = (t: SearchResultType) => type === undefined || type === t;
+    const include = {
+      bills: includes(SearchResultType.BILL),
+      props: includes(SearchResultType.PROPOSITION),
+      committees: includes(SearchResultType.COMMITTEE),
+    };
 
     // Facet counts are ALWAYS unfiltered: they exist so the UI can label
     // the type chips ("Bills · 40") and let the user switch to a facet
     // they can't currently see. Counting only the included arm made
     // "Bills · 0" render while 40 bills matched (#1154 review).
-    const { billCount, propositionCount } = await this.unifiedCounts(query);
+    const counts = await this.unifiedCounts(query);
     const matched =
-      (includeBills ? billCount : 0) + (includeProps ? propositionCount : 0);
+      (include.bills ? counts.billCount : 0) +
+      (include.props ? counts.propositionCount : 0) +
+      (include.committees ? counts.committeeCount : 0);
     const window = this.clampToWindow(skip, take);
     if (matched === 0 || !window) {
-      return { rows: [], billCount, propositionCount, matched };
+      return { rows: [], ...counts, matched };
     }
 
     const rows = await this.unifiedPage(
       query,
-      includeBills,
-      includeProps,
+      include,
       window.skip,
       window.take,
     );
-    return { rows, billCount, propositionCount, matched };
+    return { rows, ...counts, matched };
   }
 
-  /** Both facet counts in one round trip, always across the full corpus. */
-  private async unifiedCounts(
-    query: string,
-  ): Promise<{ billCount: number; propositionCount: number }> {
+  /** Every facet count in one round trip, always across the full corpus. */
+  private async unifiedCounts(query: string): Promise<{
+    billCount: number;
+    propositionCount: number;
+    committeeCount: number;
+  }> {
     const rows = await this.db.$queryRaw<
-      { bill_count: bigint; proposition_count: bigint }[]
+      {
+        bill_count: bigint;
+        proposition_count: bigint;
+        committee_count: bigint;
+      }[]
     >`
       SELECT
         (SELECT count(*) FROM bills b
           WHERE b.search_vector @@ ${this.tsquery(query)})::bigint AS bill_count,
         (SELECT count(*) FROM propositions p
           WHERE p.search_vector @@ ${this.tsquery(query)}
-            AND p.deleted_at IS NULL)::bigint AS proposition_count
+            AND p.deleted_at IS NULL)::bigint AS proposition_count,
+        (SELECT count(*) FROM legislative_committees c
+          WHERE ${COMMITTEE_VECTOR} @@ ${this.tsquery(query)}
+            AND c.deleted_at IS NULL)::bigint AS committee_count
     `;
     return {
       billCount: Number(rows[0]?.bill_count ?? 0),
       propositionCount: Number(rows[0]?.proposition_count ?? 0),
+      committeeCount: Number(rows[0]?.committee_count ?? 0),
     };
   }
 
   private async unifiedPage(
     query: string,
-    includeBills: boolean,
-    includeProps: boolean,
+    include: { bills: boolean; props: boolean; committees: boolean },
     skip: number,
     take: number,
   ): Promise<UnifiedSearchRow[]> {
     // `WHERE FALSE` arms keep the UNION shape stable while a type filter
     // is active — the planner prunes them; only the SQL stays simple.
-    const billArm = includeBills
+    const billArm = include.bills
       ? Prisma.sql`
           (SELECT b.id, 'BILL' AS kind,
                  ts_rank_cd(b.search_vector, ${this.tsquery(query)}) AS rank,
@@ -370,7 +414,7 @@ export class RegionSearchService {
           ORDER BY rank DESC LIMIT ${MAX_SEARCH_WINDOW})`
       : Prisma.sql`(SELECT NULL::text AS id, 'BILL' AS kind, 0::float4 AS rank, NULL::date AS sort_date WHERE FALSE)`;
 
-    const propArm = includeProps
+    const propArm = include.props
       ? Prisma.sql`
           (SELECT p.id, 'PROPOSITION' AS kind,
                  ts_rank_cd(p.search_vector, ${this.tsquery(query)}) AS rank,
@@ -381,9 +425,25 @@ export class RegionSearchService {
           ORDER BY rank DESC LIMIT ${MAX_SEARCH_WINDOW})`
       : Prisma.sql`(SELECT NULL::text AS id, 'PROPOSITION' AS kind, 0::float4 AS rank, NULL::date AS sort_date WHERE FALSE)`;
 
+    const committeeArm = include.committees
+      ? Prisma.sql`
+          (SELECT c.id, 'COMMITTEE' AS kind,
+                 ts_rank_cd(${COMMITTEE_VECTOR}, ${this.tsquery(query)})
+                   -- A committee named exactly what was typed is a direct
+                   -- hit, as a bill number is: it leads, rather than sit
+                   -- behind every bill that mentions the word.
+                   + CASE WHEN lower(c.name) = lower(${query})
+                       THEN ${EXACT_NAME_BOOST} ELSE 0 END AS rank,
+                 c.updated_at::date AS sort_date
+          FROM legislative_committees c
+          WHERE ${COMMITTEE_VECTOR} @@ ${this.tsquery(query)}
+            AND c.deleted_at IS NULL
+          ORDER BY rank DESC LIMIT ${MAX_SEARCH_WINDOW})`
+      : Prisma.sql`(SELECT NULL::text AS id, 'COMMITTEE' AS kind, 0::float4 AS rank, NULL::date AS sort_date WHERE FALSE)`;
+
     // Per-arm ORDER BY rank LIMIT lets Postgres top-N heapsort each leg
     // instead of materializing a full sort of every match; combined with
-    // clampToWindow this bounds the merge at 2×MAX_SEARCH_WINDOW rows.
+    // clampToWindow this bounds the merge at 3×MAX_SEARCH_WINDOW rows.
     //
     // Snippet source: the searchable text minus the title (the title
     // renders highlighted separately on the card). Bills = subject + AI
@@ -394,7 +454,9 @@ export class RegionSearchService {
     // headlining 256 KiB per row is not). ts_headline runs on the
     // LIMITed page only, never the full match set.
     return this.db.$queryRaw<UnifiedSearchRow[]>`
-      WITH matches AS (${billArm} UNION ALL ${propArm}),
+      WITH matches AS (
+        ${billArm} UNION ALL ${propArm} UNION ALL ${committeeArm}
+      ),
       page AS (
         SELECT id, kind, rank, sort_date
         FROM matches
@@ -402,18 +464,23 @@ export class RegionSearchService {
         LIMIT ${take} OFFSET ${skip}
       )
       SELECT page.id, page.kind, page.rank::float8 AS rank,
-        CASE WHEN page.kind = 'BILL' THEN ts_headline(
+        CASE page.kind WHEN 'BILL' THEN ts_headline(
           'english',
           concat_ws(' ', b.subject, b.ai_summary->>'plainEnglishSummary', b.last_action),
           ${this.tsquery(query)}, ${HEADLINE_OPTIONS}
-        ) ELSE ts_headline(
+        ) WHEN 'PROPOSITION' THEN ts_headline(
           'english',
           concat_ws(' ', p.summary, left(coalesce(p.full_text, ''), 20000)),
+          ${this.tsquery(query)}, ${HEADLINE_OPTIONS}
+        ) ELSE ts_headline(
+          'english', coalesce(c.description, ''),
           ${this.tsquery(query)}, ${HEADLINE_OPTIONS}
         ) END AS snippet
       FROM page
       LEFT JOIN bills b ON page.kind = 'BILL' AND b.id = page.id
       LEFT JOIN propositions p ON page.kind = 'PROPOSITION' AND p.id = page.id
+      LEFT JOIN legislative_committees c
+        ON page.kind = 'COMMITTEE' AND c.id = page.id
       ORDER BY page.rank DESC, page.sort_date DESC NULLS LAST, page.id ASC
     `;
   }
@@ -439,18 +506,22 @@ export class RegionSearchService {
       return direct.slice(0, take);
     }
 
-    // Reserve slots for propositions or the (much larger) bill corpus
-    // crowds them out of every typeahead: bills fill remaining minus
-    // whatever propositions actually return, never the whole budget.
+    // Reserve slots for propositions and committees or the (much larger)
+    // bill corpus crowds them out of every typeahead: bills fill remaining
+    // minus whatever the others actually return, never the whole budget.
     const propSlots = Math.min(2, Math.max(remaining - 1, 0));
-    const [bills, props] = await Promise.all([
+    const committeeSlots = Math.min(2, Math.max(remaining - 1 - propSlots, 0));
+    const [bills, props, committees] = await Promise.all([
       this.suggestBills(query, direct, remaining),
       propSlots > 0
         ? this.suggestPropositions(query, propSlots)
         : Promise.resolve([]),
+      committeeSlots > 0
+        ? this.suggestCommittees(query, committeeSlots)
+        : Promise.resolve([]),
     ]);
-    const billTake = remaining - props.length;
-    return [...direct, ...bills.slice(0, billTake), ...props];
+    const billTake = remaining - props.length - committees.length;
+    return [...direct, ...bills.slice(0, billTake), ...props, ...committees];
   }
 
   private async directMatches(
@@ -528,6 +599,38 @@ export class RegionSearchService {
       kind: SearchSuggestionKind.PROPOSITION,
       label: r.title,
       sublabel: r.external_id,
+      jurisdiction: STATE_JURISDICTION,
+    }));
+  }
+
+  /**
+   * Committees by name as the reader types it ("approp" finds
+   * Appropriations, which full text alone wouldn't until the word is
+   * whole), then by full text over name, chamber and description.
+   */
+  private async suggestCommittees(
+    query: string,
+    limit: number,
+  ): Promise<SearchSuggestionModel[]> {
+    const pattern = containsPattern(query);
+    const rows = await this.db.$queryRaw<
+      { id: string; name: string; chamber: string }[]
+    >`
+      SELECT c.id, c.name, c.chamber
+      FROM legislative_committees c
+      WHERE c.deleted_at IS NULL
+        AND (c.name ILIKE ${pattern}
+             OR ${COMMITTEE_VECTOR} @@ ${this.tsquery(query)})
+      ORDER BY (c.name ILIKE ${pattern}) DESC,
+               ts_rank_cd(${COMMITTEE_VECTOR}, ${this.tsquery(query)}) DESC,
+               c.name ASC
+      LIMIT ${limit}
+    `;
+    return rows.map((r) => ({
+      id: r.id,
+      kind: SearchSuggestionKind.COMMITTEE,
+      label: r.name,
+      sublabel: r.chamber,
       jurisdiction: STATE_JURISDICTION,
     }));
   }
