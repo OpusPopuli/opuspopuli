@@ -130,8 +130,7 @@ function stillCurrent(located: Located | null, storedIds: readonly string[]) {
 }
 
 /**
- * The reader's resolved jurisdictions, fetched once for the whole region
- * section.
+ * The reader's resolved jurisdictions, fetched once for the whole site.
  *
  * This exists so the breadcrumb can name the government it is pointing at
  * ("Sonoma County", not "County") without every page that renders a trail

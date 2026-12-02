@@ -42,11 +42,17 @@
   "navigation": {
     "backToApp": "Volver a la App",
     "scanPetition": "Escanear una petición",
-    "whereYouLive": "Dónde vives",
-    "explore": "Explorar",
     "search": "Buscar",
     "signIn": "Iniciar sesión",
-    "createAccount": "Crear cuenta"
+    "createAccount": "Crear cuenta",
+    "label": "Sitio",
+    "briefing": "Resumen",
+    "profile": "Perfil",
+    "profileSettings": "Configuración del perfil",
+    "openMenu": "Abrir menú",
+    "closeMenu": "Cerrar menú",
+    "home": "Opus Populi — inicio",
+    "loading": "Cargando…"
   },
   "accessibility": {
     "languageChanged": "Idioma cambiado a Espanol",

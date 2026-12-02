@@ -2262,8 +2262,12 @@ export const GET_BILL_BRIEF = gql`
 export const SNIPPET_START = "⟪";
 export const SNIPPET_END = "⟫";
 
-export type SearchResultType = "BILL" | "PROPOSITION";
-export type SearchSuggestionKind = "DIRECT" | "BILL" | "PROPOSITION";
+export type SearchResultType = "BILL" | "PROPOSITION" | "COMMITTEE";
+export type SearchSuggestionKind =
+  | "DIRECT"
+  | "BILL"
+  | "PROPOSITION"
+  | "COMMITTEE";
 
 export interface SearchSuggestion {
   id: string;
@@ -2317,8 +2321,17 @@ export interface SearchPropositionResult {
   electionDate?: string | null;
 }
 
+/** A legislative committee (#1480): Search is the way to one by name. */
+export interface SearchCommitteeResult {
+  __typename: "LegislativeCommitteeModel";
+  id: string;
+  name: string;
+  chamber: string;
+  memberCount: number;
+}
+
 export interface RegionSearchItem {
-  result: SearchBillResult | SearchPropositionResult;
+  result: SearchBillResult | SearchPropositionResult | SearchCommitteeResult;
   snippet?: string | null;
   rank: number;
 }
@@ -2328,8 +2341,8 @@ export interface RegionSearchData {
     items: RegionSearchItem[];
     total: number;
     hasMore: boolean;
-    billCount: number;
-    propositionCount: number;
+    /** Corpus-wide matches per type: what the facet chips show. */
+    counts: { type: SearchResultType; count: number }[];
   };
 }
 
@@ -2380,12 +2393,20 @@ export const REGION_SEARCH = gql`
             status
             electionDate
           }
+          ... on LegislativeCommitteeModel {
+            id
+            name
+            chamber
+            memberCount
+          }
         }
       }
       total
       hasMore
-      billCount
-      propositionCount
+      counts {
+        type
+        count
+      }
     }
   }
 `;

@@ -59,11 +59,27 @@ const mockResult = {
         electionDate: "2026-11-03T00:00:00Z",
       },
     },
+    {
+      rank: 2.1,
+      snippet: "oversight of ⟪wildfire⟫ coverage",
+      result: {
+        __typename: "LegislativeCommitteeModel",
+        id: "c1",
+        name: "Insurance",
+        chamber: "Assembly",
+        memberCount: 14,
+      },
+    },
   ],
-  total: 42,
+  total: 47,
   hasMore: true,
   billCount: 40,
   propositionCount: 5,
+  counts: [
+    { type: "BILL", count: 40 },
+    { type: "PROPOSITION", count: 5 },
+    { type: "COMMITTEE", count: 2 },
+  ],
 };
 
 let mockQueryResult = {
@@ -105,12 +121,20 @@ describe("SearchPage (#1154)", () => {
   });
 
   describe("result rendering", () => {
-    it("renders both entity kinds from the union", () => {
+    it("renders every entity kind from the union", () => {
       render(<SearchPage />);
       expect(screen.getByText("AB 1236")).toBeInTheDocument();
       expect(
         screen.getByText("Wildfire Response Bond Act"),
       ).toBeInTheDocument();
+    });
+
+    it("renders a committee, linked to its page (#1480)", () => {
+      render(<SearchPage />);
+      const card = screen.getByRole("link", { name: /Insurance/ });
+      expect(card).toHaveAttribute("href", "/region/legislative-committees/c1");
+      expect(card).toHaveTextContent("Assembly");
+      expect(card).toHaveTextContent("14 members");
     });
 
     it("renders snippet markers as <mark>, never literal sentinels", () => {
@@ -131,6 +155,20 @@ describe("SearchPage (#1154)", () => {
       expect(
         screen.getByRole("radio", { name: /Propositions · 5/ }),
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole("radio", { name: /Committees · 2/ }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("radio", { name: /All · 47/ }),
+      ).toBeInTheDocument();
+    });
+
+    it("filters to committees from the URL", () => {
+      searchParams = new URLSearchParams("q=wildfire&type=COMMITTEE");
+      render(<SearchPage />);
+      expect(
+        screen.getByRole("radio", { name: /Committees · 2/ }),
+      ).toHaveAttribute("aria-checked", "true");
     });
 
     it("setType writes the filter to the URL and resets to page 1", async () => {
@@ -169,14 +207,14 @@ describe("SearchPage (#1154)", () => {
   describe("summary line", () => {
     it("includes the breakdown when nothing is filtered", () => {
       render(<SearchPage />);
-      expect(liveRegion()).toHaveTextContent("42 results");
+      expect(liveRegion()).toHaveTextContent("47 results");
       expect(liveRegion()).toHaveTextContent("40 bills");
     });
 
     it("omits the breakdown when a filter is active, so the scales cannot contradict", () => {
       searchParams = new URLSearchParams("q=wildfire&type=BILL");
       render(<SearchPage />);
-      expect(liveRegion()).toHaveTextContent("42 results");
+      expect(liveRegion()).toHaveTextContent("47 results");
       expect(liveRegion()).not.toHaveTextContent("propositions");
     });
   });
@@ -184,7 +222,7 @@ describe("SearchPage (#1154)", () => {
   describe("pagination", () => {
     it("passes the filtered total and hasMore through to the pager", () => {
       render(<SearchPage />);
-      expect(screen.getByText(/Showing 1 - 10 of 42/)).toBeInTheDocument();
+      expect(screen.getByText(/Showing 1 - 10 of 47/)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
       expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
     });
@@ -195,7 +233,7 @@ describe("SearchPage (#1154)", () => {
 
       await user.click(screen.getByRole("button", { name: "Next" }));
 
-      expect(screen.getByText(/Showing 11 - 20 of 42/)).toBeInTheDocument();
+      expect(screen.getByText(/Showing 11 - 20 of 47/)).toBeInTheDocument();
       expect(replace).not.toHaveBeenCalled();
     });
   });
@@ -236,6 +274,7 @@ describe("SearchPage (#1154)", () => {
             hasMore: false,
             billCount: 0,
             propositionCount: 0,
+            counts: [],
           },
         },
         loading: false,

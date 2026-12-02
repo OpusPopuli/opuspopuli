@@ -5,7 +5,6 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { ReadingNotice } from "@/components/ReadingNotice";
 import { CivicsProvider } from "@/components/civics/CivicsContext";
-import { JurisdictionsProvider } from "@/components/region/JurisdictionsContext";
 import { LoadingSkeleton } from "@/components/region/ListStates";
 
 /**
@@ -24,9 +23,9 @@ export default function RegionLayout({
   children: React.ReactNode;
 }>) {
   return (
-    // Around the header too: its location chip (#1479) reads and clears
-    // the same location the pages do.
-    <JurisdictionsProvider>
+    // The reader's location comes from the root layout's
+    // JurisdictionsProvider, which the header's chip shares (#1480).
+    <>
       <Header />
       {/* Before anything else on a first visit, what kind of record this is
           (#962). Dismissed once, per device. */}
@@ -48,6 +47,6 @@ export default function RegionLayout({
         </Suspense>
       </CivicsProvider>
       <Footer />
-    </JurisdictionsProvider>
+    </>
   );
 }

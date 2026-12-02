@@ -10,6 +10,7 @@ import {
 } from "@/components/region/NoLocationState";
 import { useHomeCounty } from "@/components/region/useHomeCounty";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
+import { countyHref } from "@/lib/region/counties";
 
 const CHIP =
   "inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm text-content hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -17,8 +18,8 @@ const CHIP =
 /**
  * The reader's county, in the header (#1479), with Change and Clear.
  *
- * Renders nothing outside the region pages' `JurisdictionsProvider`, where
- * there's no location to show, and nothing while sign-in is still being
+ * Renders nothing outside a `JurisdictionsProvider` (the root layout has
+ * one, so that's only ever a test), and nothing while sign-in is still being
  * read, so it never flashes the wrong state.
  */
 export function LocationChip({
@@ -99,6 +100,7 @@ function Chip({ onNavigate }: Readonly<{ onNavigate?: () => void }>) {
           open={open}
           setOpen={setOpen}
           toggle={toggle}
+          homeHref={countyHref(homeFips)}
           onNavigate={onNavigate}
           onClear={() => {
             setOpen(false);
@@ -129,6 +131,7 @@ function Menu({
   open,
   setOpen,
   toggle,
+  homeHref,
   onNavigate,
   onClear,
 }: Readonly<{
@@ -138,6 +141,8 @@ function Menu({
   open: boolean;
   setOpen: (update: (was: boolean) => boolean) => void;
   toggle: React.RefObject<HTMLButtonElement | null>;
+  /** Your county's page: the header's way back to it (#1480). */
+  homeHref: string;
   onNavigate?: () => void;
   onClear: () => void;
 }>) {
@@ -166,6 +171,21 @@ function Menu({
             {visitor ? t("chip.onDevice") : t("chip.fromAccount")}
           </p>
           <ul className="mt-3 flex flex-col gap-2">
+            <li>
+              <Link
+                href={homeHref}
+                prefetch={false}
+                className="font-semibold underline underline-offset-2"
+                onClick={() => {
+                  setOpen(() => false);
+                  onNavigate?.();
+                }}
+              >
+                {county
+                  ? t("chip.toCounty", { county })
+                  : t("chip.toYourCounty")}
+              </Link>
+            </li>
             <li>
               <Link
                 href={visitor ? WHERE_HREF : ADDRESSES_HREF}

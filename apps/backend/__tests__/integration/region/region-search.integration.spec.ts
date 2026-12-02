@@ -22,6 +22,7 @@ import {
 import { PropositionStatusGQL } from '../../../src/apps/region/src/domains/models/proposition.model';
 import { RegionQueryService } from '../../../src/apps/region/src/domains/region-query.service';
 import { RegionCacheService } from '../../../src/apps/region/src/domains/region-cache.service';
+import { LegislativeCommitteeService } from '../../../src/apps/region/src/domains/legislative-committee.service';
 import { BillLifecycle } from '../../../src/apps/region/src/domains/models/bill.model';
 import {
   SearchResultType,
@@ -83,7 +84,7 @@ describe('Region search (#1153, real DB)', () => {
       db,
       new RegionCacheService(memoryCache()),
       undefined,
-      undefined,
+      new LegislativeCommitteeService(db),
       undefined,
       undefined,
       search,
@@ -145,6 +146,32 @@ describe('Region search (#1153, real DB)', () => {
           title: 'Deleted wildfire measure',
           summary: 'A soft-deleted wildfire proposition.',
           status: 'withdrawn',
+          deletedAt: new Date('2026-01-01'),
+        },
+      ],
+    });
+
+    // Committees (#1480). None of the live ones mention wildfire, so the
+    // bill/proposition counts above stay what they were; the deleted one
+    // does, and must never be found.
+    await db.legislativeCommittee.createMany({
+      data: [
+        {
+          externalId: 'assembly:insurance',
+          name: 'Insurance',
+          chamber: 'Assembly',
+          description: 'Hears bills on property and casualty coverage.',
+        },
+        {
+          externalId: 'senate:appropriations',
+          name: 'Appropriations',
+          chamber: 'Senate',
+          description: 'Reviews the fiscal effect of every bill.',
+        },
+        {
+          externalId: 'senate:wildfire-oversight',
+          name: 'Wildfire Oversight',
+          chamber: 'Senate',
           deletedAt: new Date('2026-01-01'),
         },
       ],
@@ -500,5 +527,125 @@ describe('Region search (#1153, real DB)', () => {
     expect(result.items).toHaveLength(1);
     expect(result.items[0].billNumber).toBe('AB 1236');
     expect(result.hasMore).toBe(true);
+  });
+
+  // ── committees (#1480) ────────────────────────────────────────────────
+
+  it('finds committees by name and description, and never a deleted one', async () => {
+    const byName = await search.searchUnified(
+      'appropriations',
+      undefined,
+      0,
+      10,
+    );
+    expect(byName.committeeCount).toBe(1);
+    expect(byName.rows.map((r) => r.kind)).toEqual(['COMMITTEE']);
+
+    const byDescription = await search.searchUnified(
+      'casualty',
+      undefined,
+      0,
+      10,
+    );
+    expect(byDescription.committeeCount).toBe(1);
+    expect(byDescription.rows[0]?.snippet).toContain(
+      `${SNIPPET_START}casualty${SNIPPET_END}`,
+    );
+
+    const deleted = await search.searchUnified('oversight', undefined, 0, 10);
+    expect(deleted.committeeCount).toBe(0);
+    expect(deleted.rows).toEqual([]);
+  });
+
+  it('ranks a committee named exactly as typed ahead of bills that mention it', async () => {
+    // "insurance" is in a bill title (weight A) too; the committee leads.
+    const page = await search.searchUnified('Insurance', undefined, 0, 10);
+    expect(page.billCount).toBeGreaterThan(0);
+    expect(page.rows[0]).toMatchObject({ kind: 'COMMITTEE' });
+  });
+
+  it('filters to committees while keeping every facet count', async () => {
+    const page = await search.searchUnified(
+      'insurance',
+      SearchResultType.COMMITTEE,
+      0,
+      10,
+    );
+    expect(page.rows.every((r) => r.kind === 'COMMITTEE')).toBe(true);
+    expect(page.matched).toBe(1);
+    expect(page.committeeCount).toBe(1);
+    expect(page.billCount).toBeGreaterThan(0);
+  });
+
+  it('hydrates committees into the union, with every corpus searched and counted', async () => {
+    const page = await query.searchRegion('appropriations', undefined, 0, 10);
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0].result).toMatchObject({
+      name: 'Appropriations',
+      chamber: 'Senate',
+      memberCount: 0,
+    });
+    expect([...page.searchedTypes].sort()).toEqual([
+      'BILL',
+      'COMMITTEE',
+      'PROPOSITION',
+    ]);
+    expect(page.counts).toContainEqual({
+      type: SearchResultType.COMMITTEE,
+      count: 1,
+    });
+  });
+
+  it('suggests a committee from part of its name as the reader types', async () => {
+    const rows = await search.suggest('approp', 8);
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        kind: SearchSuggestionKind.COMMITTEE,
+        label: 'Appropriations',
+        sublabel: 'Senate',
+      }),
+    );
+  });
+
+  it('takes typed wildcards literally in committee suggestions', async () => {
+    // "_" would match any one letter, so unescaped this finds
+    // Appropriations by name; its full text matches nothing.
+    const rows = await search.suggest('appro_riations', 8);
+    expect(
+      rows.filter((r) => r.kind === SearchSuggestionKind.COMMITTEE),
+    ).toEqual([]);
+  });
+
+  it('leads the typeahead with a committee whose name begins as typed', async () => {
+    const rows = await search.suggest('insurance', 8);
+    expect(rows[0]).toMatchObject({
+      kind: SearchSuggestionKind.COMMITTEE,
+      label: 'Insurance',
+    });
+  });
+
+  it('keeps the exact-name lead out of the rank clients see', async () => {
+    const page = await search.searchUnified('Insurance', undefined, 0, 10);
+    expect(page.rows[0].kind).toBe('COMMITTEE');
+    expect(page.rows[0].rank).toBeLessThan(10);
+  });
+
+  it('reserves committee slots in the typeahead alongside bills', async () => {
+    await db.bill.createMany({
+      data: Array.from({ length: 12 }, (_, i) =>
+        billFixture({
+          externalId: `20252026AB8${String(i).padStart(2, '0')}`,
+          billNumber: `AB 8${String(i).padStart(2, '0')}`,
+          measureTypeCode: 'AB',
+          title: `Insurance rate review ${i}`,
+          lastActionDate: new Date('2026-06-01'),
+        }),
+      ),
+    });
+    const rows = await search.suggest('insurance', 8);
+    expect(rows).toHaveLength(8);
+    expect(rows.some((r) => r.kind === SearchSuggestionKind.COMMITTEE)).toBe(
+      true,
+    );
   });
 });

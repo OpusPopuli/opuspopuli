@@ -55,10 +55,16 @@ function rowHref(row: Row, query: string): string {
   // be a bad path segment, never structure.
   const { suggestion } = row;
   const id = encodeURIComponent(suggestion.id);
-  return suggestion.kind === "PROPOSITION"
-    ? `/region/propositions/${id}`
-    : `/region/bills/${id}`;
+  return `${SUGGESTION_PATH[suggestion.kind]}/${id}`;
 }
+
+/** Where each kind of suggestion opens. A DIRECT row is a bill. */
+const SUGGESTION_PATH: Record<SearchSuggestionKind, string> = {
+  DIRECT: "/region/bills",
+  BILL: "/region/bills",
+  PROPOSITION: "/region/propositions",
+  COMMITTEE: "/region/legislative-committees",
+};
 
 /**
  * Global header search with typeahead (#1154). WAI-ARIA combobox
@@ -261,6 +267,11 @@ export function HeaderSearch() {
         {suggestion.kind === "DIRECT" && (
           <span className="shrink-0 text-xs text-content-dim">
             {t("search.jumpToBill")}
+          </span>
+        )}
+        {suggestion.kind === "COMMITTEE" && (
+          <span className="shrink-0 text-xs text-content-dim">
+            {t("search.committeeTag")}
           </span>
         )}
       </li>

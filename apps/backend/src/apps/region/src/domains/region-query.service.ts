@@ -15,6 +15,7 @@ import {
 import { LegislativeCommitteeLinkerService } from './legislative-committee-linker.service';
 import {
   LegislativeCommitteeService,
+  type LegislativeCommitteeListItem,
   type LegislativeCommitteeDetail,
   type PaginatedLegislativeCommittees as PaginatedLegislativeCommitteesShape,
 } from './legislative-committee.service';
@@ -35,6 +36,7 @@ import {
   SNIPPET_START,
   type BillSearchFilters,
   type PropositionSearchFilters,
+  type UnifiedSearchKind,
   type UnifiedSearchRow,
 } from './region-search.service';
 import {
@@ -42,7 +44,9 @@ import {
   RegionSearchItemModel,
   SearchResultType,
   STATE_JURISDICTION,
+  type RegionSearchResult,
 } from './models/region-search.model';
+import type { LegislativeCommitteeModel } from './models/legislative-committee.model';
 
 import { PaginatedMeetings } from './models/meeting.model';
 import {
@@ -337,6 +341,17 @@ export interface CountyBoardRecord {
  * RegionDomainService (issue DEBT-030). Accepts the same optional injections that
  * the query methods need but nothing more.
  */
+/** A committee summary as the search union's committee member (#1480). */
+function toCommitteeModel(
+  c: LegislativeCommitteeListItem,
+): LegislativeCommitteeModel {
+  return {
+    ...c,
+    url: c.url ?? undefined,
+    description: c.description ?? undefined,
+  };
+}
+
 @Injectable()
 export class RegionQueryService {
   private readonly logger = new Logger(RegionQueryService.name, {
@@ -1855,22 +1870,27 @@ export class RegionQueryService {
     skip: number,
     take: number,
   ): Promise<PaginatedRegionSearchModel> {
-    const { rows, billCount, propositionCount, matched } =
+    const { rows, billCount, propositionCount, committeeCount, matched } =
       await this.requireSearchService().searchUnified(query, type, skip, take);
 
-    const billIds = rows.filter((r) => r.kind === 'BILL').map((r) => r.id);
-    const propIds = rows
-      .filter((r) => r.kind === 'PROPOSITION')
-      .map((r) => r.id);
-    const [bills, propositions] = await Promise.all([
-      this.hydrateBills(billIds),
-      this.hydratePropositions(propIds),
+    const idsOf = (kind: UnifiedSearchKind) =>
+      rows.filter((r) => r.kind === kind).map((r) => r.id);
+    const [bills, propositions, committees] = await Promise.all([
+      this.hydrateBills(idsOf('BILL')),
+      this.hydratePropositions(idsOf('PROPOSITION')),
+      this.legislativeCommittees?.findByIds(idsOf('COMMITTEE')) ?? [],
     ]);
-    const billById = new Map(bills.map((b) => [b.id, b]));
-    const propById = new Map(propositions.map((p) => [p.id, p]));
+    const byKind = new Map<UnifiedSearchKind, Map<string, RegionSearchResult>>([
+      ['BILL', new Map(bills.map((b) => [b.id, b]))],
+      ['PROPOSITION', new Map(propositions.map((p) => [p.id, p]))],
+      [
+        'COMMITTEE',
+        new Map(committees.map((c) => [c.id, toCommitteeModel(c)] as const)),
+      ],
+    ]);
 
     const items = rows
-      .map((row) => this.toSearchItem(row, billById, propById))
+      .map((row) => this.toSearchItem(row, byKind))
       .filter((item): item is RegionSearchItemModel => item !== null);
 
     // `total`/`hasMore` describe the FILTERED result set (what the user is
@@ -1885,7 +1905,11 @@ export class RegionQueryService {
     // from "never looked there" (#1180).
     const searchedTypes = type
       ? [type]
-      : [SearchResultType.BILL, SearchResultType.PROPOSITION];
+      : [
+          SearchResultType.BILL,
+          SearchResultType.PROPOSITION,
+          SearchResultType.COMMITTEE,
+        ];
 
     return {
       items,
@@ -1899,17 +1923,16 @@ export class RegionQueryService {
       counts: [
         { type: SearchResultType.BILL, count: billCount },
         { type: SearchResultType.PROPOSITION, count: propositionCount },
+        { type: SearchResultType.COMMITTEE, count: committeeCount },
       ],
     };
   }
 
   private toSearchItem(
     row: UnifiedSearchRow,
-    billById: Map<string, BillModel>,
-    propById: Map<string, PropositionModel>,
+    byKind: Map<UnifiedSearchKind, Map<string, RegionSearchResult>>,
   ): RegionSearchItemModel | null {
-    const result =
-      row.kind === 'BILL' ? billById.get(row.id) : propById.get(row.id);
+    const result = byKind.get(row.kind)?.get(row.id);
     if (!result) return null;
     // A headline that never highlighted anything is noise, not context:
     // title-only matches with empty source text yield '', and source text
