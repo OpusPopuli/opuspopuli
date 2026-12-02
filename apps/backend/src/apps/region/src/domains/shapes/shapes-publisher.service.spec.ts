@@ -6,6 +6,7 @@
  */
 import type { IStorageProvider } from '@opuspopuli/common';
 import { type DbService, Prisma } from '@opuspopuli/relationaldb-provider';
+import * as card from './county-card';
 import {
   MANIFEST_KEY,
   SHAPES_BUCKET,
@@ -484,6 +485,26 @@ describe('ShapesPublisherService share cards (#1113)', () => {
       (await pngBody(storage, MANIFEST_KEY)).body.toString('utf8'),
     );
     expect(manifest).not.toHaveProperty('cards');
+  });
+
+  it('publishes the shapes without any cards when a render fails', async () => {
+    const render = jest
+      .spyOn(card, 'renderCountyCard')
+      .mockResolvedValueOnce(Buffer.from('png'))
+      .mockRejectedValueOnce(new Error('binding missing'));
+    try {
+      const { publisher, storage } = setup({
+        thresholds: [threshold('06075', 100), threshold('06097', 100)],
+      });
+
+      const result = await publisher.publish();
+
+      expect(result.files).toBe(4);
+      expect(keys(storage).some((k) => k.includes('card-'))).toBe(false);
+      expect(keys(storage)).toContain(MANIFEST_KEY);
+    } finally {
+      render.mockRestore();
+    }
   });
 
   it('never puts a FIPS that is not a plain code into a card key', async () => {

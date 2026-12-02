@@ -216,25 +216,41 @@ export class ShapesPublisherService {
       orderBy: { fips: 'asc' },
     });
     const outlines = new Map(frames.flatMap(outlineEntry));
-    for (const row of thresholds) {
-      if (!SAFE_FIPS.test(row.fips)) continue;
-      const card = await renderCountyCard(
-        {
-          name: row.jurisdiction.name,
-          signaturesRequired: CountyThresholdQueryService.signaturesFor(
-            row.gubernatorialVotes,
-          ),
-          electionYear: row.gubernatorialYear,
-          sourceUrl: row.sourceUrl,
-          legalBasis: row.legalBasisCitation
-            ? { citation: row.legalBasisCitation }
-            : null,
-          outline: outlines.get(row.fips) ?? null,
-        },
-        this.fontDir,
+    // All or none, and never at the map's expense: a render that throws (the
+    // native binding missing from an image, a path resvg refuses) publishes
+    // the shapes without cards, rather than fail the whole publication.
+    const cards: RenderedFiles = new Map();
+    try {
+      for (const row of thresholds) {
+        if (!SAFE_FIPS.test(row.fips)) continue;
+        const card = await renderCountyCard(
+          {
+            name: row.jurisdiction.name,
+            signaturesRequired: CountyThresholdQueryService.signaturesFor(
+              row.gubernatorialVotes,
+            ),
+            electionYear: row.gubernatorialYear,
+            sourceUrl: row.sourceUrl,
+            legalBasis: row.legalBasisCitation
+              ? { citation: row.legalBasisCitation }
+              : null,
+            outline: outlines.get(row.fips) ?? null,
+          },
+          this.fontDir,
+        );
+        cards.set(`card-${row.fips}.png`, {
+          body: card,
+          contentType: PNG_TYPE,
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `ShapesPublisher: share cards not drawn (${message}); publishing without them.`,
       );
-      files.set(`card-${row.fips}.png`, { body: card, contentType: PNG_TYPE });
+      return;
     }
+    for (const [name, card] of cards) files.set(name, card);
     sortInPlace(files);
   }
 
