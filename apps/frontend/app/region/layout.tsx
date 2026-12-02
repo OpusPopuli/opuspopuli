@@ -24,30 +24,30 @@ export default function RegionLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <>
+    // Around the header too: its location chip (#1479) reads and clears
+    // the same location the pages do.
+    <JurisdictionsProvider>
       <Header />
       {/* Before anything else on a first visit, what kind of record this is
           (#962). Dismissed once, per device. */}
       <ReadingNotice />
-      <JurisdictionsProvider>
-        <CivicsProvider>
-          {/* Pages here now render at build time: with the wall gone,
-              nothing stops them. A page that reads the query string
-              (useSearchParams) needs a Suspense boundary to do that, or the
-              build fails; one here covers them all, and keeps the header,
-              notice and footer server-rendered. */}
-          <Suspense
-            fallback={
-              <div className="mx-auto max-w-3xl px-8 py-12">
-                <LoadingSkeleton count={3} height="h-20" />
-              </div>
-            }
-          >
-            {children}
-          </Suspense>
-        </CivicsProvider>
-      </JurisdictionsProvider>
+      <CivicsProvider>
+        {/* Pages here now render at build time: with the wall gone,
+            nothing stops them. A page that reads the query string
+            (useSearchParams) needs a Suspense boundary to do that, or the
+            build fails; one here covers them all, and keeps the header,
+            notice and footer server-rendered. */}
+        <Suspense
+          fallback={
+            <div className="mx-auto max-w-3xl px-8 py-12">
+              <LoadingSkeleton count={3} height="h-20" />
+            </div>
+          }
+        >
+          {children}
+        </Suspense>
+      </CivicsProvider>
       <Footer />
-    </>
+    </JurisdictionsProvider>
   );
 }

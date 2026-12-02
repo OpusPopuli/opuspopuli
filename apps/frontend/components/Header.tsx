@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { Sunflower } from "@/components/brand";
 import { InstallAppButton } from "@/components/install/InstallAppButton";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
+import { LocationChip } from "@/components/region/LocationChip";
 import { buttonVariants } from "@/components/ui/Button";
 
 export function Header() {
@@ -196,6 +197,7 @@ export function Header() {
 
         {/* Desktop nav */}
         <nav className="hidden md:flex items-center gap-4">
+          <LocationChip />
           <ThemeToggle />
           <LanguageToggle />
           {renderDesktopNav()}
@@ -252,6 +254,9 @@ export function Header() {
         >
           <div className="max-w-6xl mx-auto px-8 py-4 flex flex-col gap-3">
             <div className="flex items-center justify-end gap-2">
+              <span className="mr-auto">
+                <LocationChip />
+              </span>
               <ThemeToggle />
               <LanguageToggle />
             </div>

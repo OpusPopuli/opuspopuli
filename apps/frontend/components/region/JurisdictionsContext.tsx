@@ -19,11 +19,17 @@ import {
   type MyJurisdictionsData,
   type UserJurisdictionData,
 } from "@/lib/graphql/region";
+import { findByType } from "@/lib/region-stack";
 import {
   clearVisitorJurisdictionIds,
+  clearVisitorLocation,
+  parseVisitorCounty,
   parseVisitorJurisdictionIds,
+  subscribeVisitorCounty,
   subscribeVisitorLocation,
+  visitorCountySnapshot,
   visitorLocationSnapshot,
+  writeVisitorCounty,
   writeVisitorJurisdictionIds,
 } from "@/lib/visitor-location";
 
@@ -39,10 +45,22 @@ export interface JurisdictionsState {
   readonly loading: boolean;
   readonly error: unknown;
   readonly source: JurisdictionSource;
+  /**
+   * The reader's own county, by FIPS code (#1479): the county their
+   * districts resolved to, else, for a visitor, the county they chose
+   * without an address. The one answer to "which county is yours?", so
+   * every page agrees on it.
+   */
+  readonly homeFips: string | null;
+  /** False outside the provider, where nothing can be changed. */
+  readonly available: boolean;
   /** A visitor's located districts. Ignored when signed in, where the
    *  location is the account's address and changes in settings. */
   readonly setLocation: (jurisdictions: readonly JurisdictionData[]) => void;
-  /** Forget a visitor's location on this device. */
+  /** A visitor's county, chosen from the list: step 1 of "Where do you
+   *  live?". Ignored when signed in. */
+  readonly setCounty: (fips: string) => void;
+  /** Forget a visitor's location on this device: districts and county. */
   readonly clearLocation: () => void;
 }
 
@@ -53,9 +71,15 @@ const JurisdictionsContext = createContext<JurisdictionsState>({
   loading: false,
   error: null,
   source: null,
+  homeFips: null,
+  available: false,
   setLocation: noop,
+  setCounty: noop,
   clearLocation: noop,
 });
+
+const countyFipsOf = (rows: readonly UserJurisdictionData[]): string | null =>
+  findByType(rows, "COUNTY")?.jurisdiction.fipsCode ?? null;
 
 /** A device location in the shape the region pages already read. */
 function fromDevice(rows: readonly JurisdictionData[]): UserJurisdictionData[] {
@@ -145,61 +169,109 @@ export function JurisdictionsProvider({
   const [located, setLocated] = useState<Located | null>(null);
   const current = stillCurrent(located, storedIds);
 
+  // The county a visitor chose, kept beside the districts.
+  const storedCountyRaw = useSyncExternalStore(
+    subscribeVisitorCounty,
+    visitorCountySnapshot,
+    serverSnapshot,
+  );
+  const storedCounty =
+    storedCountyRaw === null ? null : parseVisitorCounty(storedCountyRaw);
+
   const device = useQuery<JurisdictionsByIdsData>(JURISDICTIONS_BY_IDS, {
     variables: { ids: storedIds },
     skip: source !== "device" || current || storedIds.length === 0,
     fetchPolicy: "no-cache",
   });
 
+  const deviceRows = useMemo(
+    () =>
+      current ? (located?.rows ?? []) : (device.data?.jurisdictionsByIds ?? []),
+    [current, located, device.data?.jurisdictionsByIds],
+  );
+  const deviceFips =
+    deviceRows.find((r) => r.type === "COUNTY")?.fipsCode ?? null;
+
   const setLocation = useCallback(
     (rows: readonly JurisdictionData[]) => {
       if (source !== "device") return;
       const persisted = writeVisitorJurisdictionIds(rows.map((r) => r.id));
+      // The districts name the county, and they win over one chosen from
+      // the list: an address is the more exact answer.
+      const county = rows.find((r) => r.type === "COUNTY")?.fipsCode;
+      if (county) writeVisitorCounty(county);
       setLocated({ rows, persisted });
     },
     [source],
   );
 
+  const setCounty = useCallback(
+    (fips: string) => {
+      if (source !== "device") return;
+      // Districts from another county no longer describe where you live:
+      // choosing a new county starts the location over.
+      const previous = deviceFips ?? storedCounty;
+      if (previous !== null && previous !== fips) {
+        setLocated(null);
+        clearVisitorJurisdictionIds();
+      }
+      writeVisitorCounty(fips);
+    },
+    [source, deviceFips, storedCounty],
+  );
+
   const clearLocation = useCallback(() => {
     setLocated(null);
-    clearVisitorJurisdictionIds();
+    clearVisitorLocation();
   }, []);
 
   const value = useMemo<JurisdictionsState>(() => {
-    const shared = { source, setLocation, clearLocation };
+    const shared = {
+      source,
+      available: true,
+      setLocation,
+      setCounty,
+      clearLocation,
+    };
     if (source === "account") {
       return {
         ...shared,
         jurisdictions: account.data?.myJurisdictions ?? [],
+        homeFips: countyFipsOf(account.data?.myJurisdictions ?? []),
         loading: account.loading,
         error: account.error,
       };
     }
     if (source === "device") {
-      const rows = current
-        ? (located?.rows ?? [])
-        : (device.data?.jurisdictionsByIds ?? []);
+      const jurisdictions = fromDevice(deviceRows);
       return {
         ...shared,
-        jurisdictions: fromDevice(rows),
+        jurisdictions,
+        homeFips: countyFipsOf(jurisdictions) ?? storedCounty,
         loading: stored === null || device.loading,
         error: device.error,
       };
     }
-    return { ...shared, jurisdictions: [], loading: true, error: null };
+    return {
+      ...shared,
+      jurisdictions: [],
+      homeFips: null,
+      loading: true,
+      error: null,
+    };
   }, [
     source,
     setLocation,
+    setCounty,
     clearLocation,
     account.data?.myJurisdictions,
     account.loading,
     account.error,
-    located,
-    current,
-    device.data?.jurisdictionsByIds,
+    deviceRows,
     device.loading,
     device.error,
     stored,
+    storedCounty,
   ]);
 
   return (

@@ -153,74 +153,166 @@ test.describe("Region without an account (#1456)", () => {
     expect(accountOnlyFieldsIn(sent)).toEqual([]);
   });
 
+  test("the where-flow is accessible at each step (#1479)", async ({
+    page,
+  }) => {
+    const check = async () => {
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(results.violations).toEqual([]);
+    };
+    await page.goto("/region/where");
+    await expect(
+      page.getByRole("button", { name: "Sonoma County" }),
+    ).toBeVisible();
+    await check();
+    await page.getByRole("button", { name: "Sonoma County" }).click();
+    await expect(page.getByLabel("Street address")).toBeVisible();
+    await check();
+    await page.getByRole("button", { name: "Skip this step" }).click();
+    await expect(
+      page.getByRole("link", { name: "Go to Sonoma County" }),
+    ).toBeVisible();
+    await check();
+  });
+
   test("opens the region instead of sending the visitor to sign in", async ({
     page,
   }) => {
     await page.goto("/region");
     await expect(page).toHaveURL(/\/region$/);
     await expect(
-      page.getByRole("heading", { name: "Find your districts" }),
+      page.getByText(/Choose your county to see its board/),
     ).toBeVisible();
   });
 
-  test("finds districts from an address, keeps only their ids, and forgets them on request", async ({
+  test("walks 'Where do you live?' with the keyboard alone, keeping only codes and ids (#1479)", async ({
+    page,
+    browserName,
+  }) => {
+    // WebKit's Tab skips links unless the OS says otherwise; Alt+Tab is
+    // its keyboard-only path through them.
+    const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+    const tabTo = async (target: ReturnType<Page["locator"]>) => {
+      for (let i = 0; i < 60; i += 1) {
+        if (await target.evaluate((el) => el === document.activeElement)) {
+          return;
+        }
+        await page.keyboard.press(tab);
+      }
+      throw new Error("never reached by Tab");
+    };
+
+    await page.goto("/region/where");
+    // The page's own controls: the header's chip is a link of the same
+    // name, never one of these.
+    const main = page;
+
+    // Step 1: the county, from the searchable list.
+    await expect(main.getByText("Step 1 of 3")).toBeVisible();
+    const search = main.getByLabel("Search counties");
+    await tabTo(search);
+    await page.keyboard.type("sono");
+    const sonoma = main.getByRole("button", { name: "Sonoma County" });
+    await tabTo(sonoma);
+    await page.keyboard.press("Enter");
+
+    // Step 2: the address, used once. Its heading takes focus.
+    const step2 = main.getByRole("heading", {
+      level: 1,
+      name: "Your districts (optional)",
+    });
+    await expect(step2).toBeFocused();
+    expect(
+      await page.evaluate(() => localStorage.getItem("op-visitor-county-v1")),
+    ).toBe("06097");
+    await tabTo(main.getByLabel("Street address"));
+    await page.keyboard.type("1315 10th St");
+    await tabTo(main.getByLabel("City"));
+    await page.keyboard.type("Sacramento");
+    await tabTo(main.getByLabel("ZIP code"));
+    await page.keyboard.type("95814");
+    await page.keyboard.press("Enter");
+
+    // Step 3: the districts, and the way to the county.
+    await expect(
+      main.getByRole("heading", { level: 1, name: "Your districts" }),
+    ).toBeFocused();
+    await expect(
+      main.getByText("California State Assembly District 2"),
+    ).toBeVisible();
+    await tabTo(main.getByRole("link", { name: "Go to Sonoma County" }));
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/region\/county\/06097$/);
+
+    // Only the county's code and the district ids were written down.
+    const stored = await page.evaluate(() => ({ ...localStorage }));
+    expect(stored["op-visitor-county-v1"]).toBe("06097");
+    expect(JSON.parse(stored["op-visitor-jurisdictions-v1"] ?? "[]")).toEqual([
+      COUNTY_ID,
+      ASSEMBLY_ID,
+    ]);
+    expect(JSON.stringify(stored)).not.toContain("1315 10th St");
+    expect(await page.context().cookies()).toEqual([]);
+  });
+
+  test("restores a location on return, and forgets it all from the header chip", async ({
     page,
   }) => {
-    await page.goto("/region");
+    await page.goto("/region/where");
+    await page.getByRole("button", { name: "Sonoma County" }).click();
     await page.getByLabel("Street address").fill("1315 10th St");
     await page.getByLabel("City").fill("Sacramento");
     await page.getByLabel("ZIP code").fill("95814");
     await page.getByRole("button", { name: "Find my districts" }).click();
-
-    // Located, the visitor lands in their own county (#1477).
+    await page.getByRole("link", { name: "Go to Sonoma County" }).click();
     await expect(page).toHaveURL(/\/region\/county\/06097$/);
-    const county = page.getByRole("heading", {
-      level: 1,
-      name: "Sonoma County",
-    });
-    await expect(county).toBeVisible();
-    const stored = await page.evaluate(() =>
-      localStorage.getItem("op-visitor-jurisdictions-v1"),
-    );
-    expect(JSON.parse(stored ?? "[]")).toEqual([COUNTY_ID, ASSEMBLY_ID]);
-    // The address went out once, in a POST body, and was never written down.
-    const everything = await page.evaluate(() =>
-      JSON.stringify({ ...localStorage }),
-    );
-    expect(everything).not.toContain("1315 10th St");
 
-    // A returning visitor gets the same districts back from the ids: still
-    // their own county, where they can change or clear the location.
-    await page.reload();
-    await expect(county).toBeVisible();
-
-    await page.getByRole("button", { name: "Clear location" }).click();
+    // A returning visitor gets the same districts back from the ids, and
+    // /region opens their county (Q5). The page sends them on before it
+    // finishes loading, so wait only for the request to be answered.
+    await page.goto("/region", { waitUntil: "commit" });
+    await expect(page).toHaveURL(/\/region\/county\/06097$/);
     await expect(
-      page.getByRole("button", { name: "Clear location" }),
-    ).toHaveCount(0);
-    // Back at the region home, the lookup is offered again.
-    await page.goto("/region");
-    await expect(
-      page.getByRole("heading", { name: "Find your districts" }),
+      page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toBeVisible();
-    expect(
-      await page.evaluate(() =>
-        localStorage.getItem("op-visitor-jurisdictions-v1"),
-      ),
-    ).toBeNull();
+
+    // The chip sits in the phone menu on a small screen.
+    const menu = page.getByRole("button", { name: "Open menu" });
+    if (await menu.isVisible()) await menu.click();
+    const chip = page
+      .locator("header")
+      .getByRole("button", { name: "Your county: Sonoma County" })
+      .locator("visible=true");
+    await chip.click();
+    await page
+      .locator("header")
+      .getByRole("button", { name: "Clear location" })
+      .click();
+    await expect(
+      page
+        .locator("header")
+        .getByRole("link", { name: "Where do you live?" })
+        .locator("visible=true"),
+    ).toBeFocused();
+
+    const stored = await page.evaluate(() => ({ ...localStorage }));
+    expect(stored["op-visitor-county-v1"]).toBeUndefined();
+    expect(stored["op-visitor-jurisdictions-v1"]).toBeUndefined();
     // Nothing derived from the location survives in the persisted Apollo
     // cache either: no districts, no legislators looked up by them.
-    const cached = await page.evaluate(() =>
-      JSON.stringify({ ...localStorage }),
-    );
     for (const field of [
       "representativesByDistricts(",
       "jurisdictionsByIds(",
       "countySupervisorsAt(",
       "locateJurisdictions(",
     ]) {
-      expect(cached).not.toContain(field);
+      expect(JSON.stringify(stored)).not.toContain(field);
     }
+    // And /region no longer opens a county.
+    await page.goto("/region");
+    await expect(page).toHaveURL(/\/region$/);
   });
 
   test("invites an account on a proposition, without blocking it", async ({
@@ -256,7 +348,7 @@ test.describe("Region without an account (#1456)", () => {
   test("is accessible signed out", async ({ page }) => {
     await page.goto("/region");
     await expect(
-      page.getByRole("heading", { name: "Find your districts" }),
+      page.getByText(/Choose your county to see its board/),
     ).toBeVisible();
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag22aa"])

@@ -22,10 +22,6 @@ const mockReplace = jest.fn();
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace, push: jest.fn() }),
 }));
-// The control has its own tests; here only whether it's offered.
-jest.mock("@/components/region/LocateForm", () => ({
-  VisitorLocationControl: () => <div data-testid="location-control" />,
-}));
 jest.mock("next/link", () => {
   return function MockLink({
     children,
@@ -56,9 +52,20 @@ let mockPlace: {
   jurisdictions: unknown[];
   loading: boolean;
   source: "account" | "device" | null;
+  /** A county chosen without districts (#1479); else the districts'. */
+  homeFips?: string | null;
 } = { jurisdictions: [], loading: false, source: null };
+const mockSetCounty = jest.fn();
 jest.mock("@/components/region/JurisdictionsContext", () => ({
-  useJurisdictions: () => mockPlace,
+  useJurisdictions: () => ({
+    ...mockPlace,
+    homeFips:
+      mockPlace.homeFips ??
+      jest
+        .requireActual("../../../utils/home-fips")
+        .homeFipsOf(mockPlace.jurisdictions),
+    setCounty: mockSetCounty,
+  }),
 }));
 
 const mockUseQuery = useQuery as jest.Mock;
@@ -428,18 +435,46 @@ describe("CountyView (#1477)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers the location control in your own county only", () => {
+  it("lets a visitor with no county make this one theirs (#1479)", () => {
+    mockPlace = { jurisdictions: [], loading: false, source: "device" };
+    answer({ board: BOARD });
+    render(<CountyView fips="06097" />);
+    screen.getByRole("button", { name: "I live here" }).click();
+    expect(mockSetCounty).toHaveBeenCalledWith("06097");
+  });
+
+  it("doesn't offer 'I live here' once you have a county, or signed in", () => {
     mockPlace = {
       jurisdictions: LOCATED_IN_SONOMA,
       loading: false,
       source: "device",
     };
     answer({ board: BOARD });
-    const { unmount } = render(<CountyView fips="06097" />);
-    expect(screen.getByTestId("location-control")).toBeInTheDocument();
+    const { unmount } = render(<CountyView fips="06003" />);
+    expect(
+      screen.queryByRole("button", { name: "I live here" }),
+    ).not.toBeInTheDocument();
     unmount();
-    render(<CountyView fips="06003" />);
-    expect(screen.queryByTestId("location-control")).not.toBeInTheDocument();
+    mockPlace = { jurisdictions: [], loading: false, source: "account" };
+    render(<CountyView fips="06097" />);
+    expect(
+      screen.queryByRole("button", { name: "I live here" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("treats a county chosen without an address as your own", () => {
+    mockPlace = {
+      jurisdictions: [],
+      loading: false,
+      source: "device",
+      homeFips: "06097",
+    };
+    answer({ board: BOARD });
+    render(<CountyView fips="06097" />);
+    // No districts, so no seat of your own: the band lists the whole board.
+    expect(
+      screen.getByRole("region", { name: "What you can do" }),
+    ).toBeInTheDocument();
   });
 
   it("follows a location changed from your own county to the new county", () => {

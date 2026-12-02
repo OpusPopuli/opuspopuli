@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { countyHref } from "@/lib/region/counties";
-import { findByType } from "@/lib/region-stack";
-import { useJurisdictions } from "@/components/region/JurisdictionsContext";
+import { useHomeCounty } from "@/components/region/useHomeCounty";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
 import { ViewHeading } from "@/components/ui/ViewHeading";
 import { LevelNav } from "@/components/region/LevelNav";
@@ -18,8 +17,7 @@ import { LevelNav } from "@/components/region/LevelNav";
 export function CityView() {
   const { t } = useTranslation("map");
   const label = useCountyLabel();
-  const { jurisdictions } = useJurisdictions();
-  const home = findByType(jurisdictions, "COUNTY")?.jurisdiction;
+  const home = useHomeCounty();
 
   return (
     <>
@@ -36,13 +34,11 @@ export function CityView() {
         <p className="mt-2 text-content-dim">{t("city.meanwhile")}</p>
         <p className="mt-4">
           <Link
-            href={
-              home?.fipsCode ? countyHref(home.fipsCode) : "/region/counties"
-            }
+            href={home ? countyHref(home.fips) : "/region/counties"}
             prefetch={false}
             className="underline underline-offset-2"
           >
-            {home?.fipsCode
+            {home
               ? t("city.toCounty", { county: label(home.name) })
               : t("city.toCounties")}
           </Link>

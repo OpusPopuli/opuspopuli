@@ -24,10 +24,7 @@ import {
 } from "@/components/region/ListStates";
 import { PartyBadge } from "@/components/region/PartyBadge";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
-import {
-  LocateForm,
-  VisitorLocationControl,
-} from "@/components/region/LocateForm";
+import { NoLocationState } from "@/components/region/NoLocationState";
 import { useCountySupervisors } from "@/lib/hooks/useCountySupervisors";
 import { useStateLegislators } from "@/lib/hooks/useStateLegislators";
 
@@ -146,7 +143,7 @@ function MyRepresentativesSection({
   if (!hasAddress && visitor) {
     return (
       <div className="mb-10">
-        <LocateForm />
+        <NoLocationState framed />
       </div>
     );
   }
@@ -310,7 +307,6 @@ export default function RepresentativesPage() {
         hasAddress={visitor ? jurisdictions.length > 0 : !!primaryAddress}
         visitor={visitor}
       />
-      <VisitorLocationControl />
 
       <div>
         <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

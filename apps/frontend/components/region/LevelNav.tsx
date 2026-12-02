@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/ui/cn";
 import { countyHref } from "@/lib/region/counties";
-import { findByType } from "@/lib/region-stack";
-import { useJurisdictions } from "@/components/region/JurisdictionsContext";
+import { useHomeCounty } from "@/components/region/useHomeCounty";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
 
 export type Level = "STATE" | "COUNTY" | "CITY";
@@ -34,12 +33,8 @@ interface LevelNavProps {
 export function LevelNav({ current, county }: LevelNavProps) {
   const { t } = useTranslation("map");
   const label = useCountyLabel();
-  const { jurisdictions } = useJurisdictions();
-  const home = findByType(jurisdictions, "COUNTY")?.jurisdiction;
-
-  const focus =
-    county ??
-    (home?.fipsCode ? { fips: home.fipsCode, name: home.name } : undefined);
+  const home = useHomeCounty();
+  const focus = county ?? home ?? undefined;
 
   const levels: {
     level: Level;

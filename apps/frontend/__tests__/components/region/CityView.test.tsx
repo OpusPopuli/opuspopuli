@@ -19,8 +19,19 @@ jest.mock("next/link", () => {
 });
 
 let mockJurisdictions: unknown[] = [];
-jest.mock("@/components/region/JurisdictionsContext", () => ({
-  useJurisdictions: () => ({ jurisdictions: mockJurisdictions }),
+// The reader's own county, as `useHomeCounty` names it (#1479): from
+// their districts here; its own tests cover a county chosen from the list.
+jest.mock("@/components/region/useHomeCounty", () => ({
+  useHomeCounty: () => {
+    const county = (
+      mockJurisdictions as {
+        jurisdiction: { type: string; name: string; fipsCode?: string };
+      }[]
+    ).find((j) => j.jurisdiction.type === "COUNTY")?.jurisdiction;
+    return county?.fipsCode
+      ? { fips: county.fipsCode, name: county.name }
+      : null;
+  },
 }));
 
 describe("CityView (#1478)", () => {

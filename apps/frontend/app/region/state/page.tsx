@@ -22,7 +22,6 @@ import {
 } from "@/components/region/LayerPageShell";
 import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
-import { VisitorLocationControl } from "@/components/region/LocateForm";
 import { findState } from "@/lib/region-stack";
 import { useStateLegislators } from "@/lib/hooks/useStateLegislators";
 import { formatDate } from "@/lib/format";
@@ -264,7 +263,6 @@ export default function StateLayerPage() {
           count={t("layer.seeAll")}
         />
       </LayerSection>
-      <VisitorLocationControl />
     </LayerPageShell>
   );
 }

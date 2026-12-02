@@ -100,3 +100,62 @@ export function clearVisitorJurisdictionIds(): void {
   }
   announceChange();
 }
+
+// ─── The visitor's county (#1479) ──────────────────────────────────────────
+
+/**
+ * The county a visitor chose, by its public FIPS code: step 1 of "Where do
+ * you live?". Kept beside the district ids, on the device only (Q6): a
+ * cookie would travel to the server on every request. A county code chosen
+ * from a list names no one, but it's still cleared with the rest.
+ */
+export const VISITOR_COUNTY_KEY = "op-visitor-county-v1";
+
+const COUNTY_FIPS = /^\d{5}$/;
+
+export function visitorCountySnapshot(): string {
+  try {
+    return globalThis.localStorage?.getItem(VISITOR_COUNTY_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** The stored county, or null when there's none or it isn't a county code. */
+export function parseVisitorCounty(raw: string): string | null {
+  return COUNTY_FIPS.test(raw) ? raw : null;
+}
+
+export function subscribeVisitorCounty(onChange: () => void): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === VISITOR_COUNTY_KEY) onChange();
+  };
+  globalThis.addEventListener?.("storage", onStorage);
+  globalThis.addEventListener?.(CHANGE_EVENT, onChange);
+  return () => {
+    globalThis.removeEventListener?.("storage", onStorage);
+    globalThis.removeEventListener?.(CHANGE_EVENT, onChange);
+  };
+}
+
+export function writeVisitorCounty(fips: string): boolean {
+  if (!COUNTY_FIPS.test(fips)) return false;
+  try {
+    globalThis.localStorage?.setItem(VISITOR_COUNTY_KEY, fips);
+  } catch {
+    return false;
+  }
+  announceChange();
+  return true;
+}
+
+/** Everything a visitor's location left on the device: districts and county. */
+export function clearVisitorLocation(): void {
+  try {
+    globalThis.localStorage?.removeItem(VISITOR_LOCATION_KEY);
+    globalThis.localStorage?.removeItem(VISITOR_COUNTY_KEY);
+  } catch {
+    return;
+  }
+  announceChange();
+}

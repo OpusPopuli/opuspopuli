@@ -51,7 +51,8 @@
       "title_other": "The board: {{count}} seats",
       "district": "District {{district}}"
     },
-    "entity": "this county"
+    "entity": "this county",
+    "makeHome": "I live here"
   },
   "countiesTitle": "All counties",
   "levelNav": {
@@ -71,5 +72,46 @@
     "meanwhile": "In most places your county serves city residents too: it runs elections, keeps property records, runs the jail, and provides public health and social services, often including vital records.",
     "toCounty": "Go to {{county}}",
     "toCounties": "Find your county"
+  },
+  "where": {
+    "title": "Where do you live?",
+    "step": "Step {{n}} of {{total}}",
+    "back": "Back",
+    "invite": {
+      "title": "Where do you live?",
+      "body": "Choose your county to see its board, its next meeting and what you can do. No account needed."
+    },
+    "county": {
+      "body": "Choose your county. This device keeps only which county you chose; nothing is sent to us or kept on our servers.",
+      "byAddress": "Use an address instead"
+    },
+    "districts": {
+      "title": "Your districts (optional)",
+      "body": "{{county}} is set. Your location or an address also finds your own supervisor and state legislators. It's used once to look them up, then dropped.",
+      "bodyNoCounty": "Your location or an address finds your county and your districts. It's used once to look them up, then dropped.",
+      "skip": "Skip this step"
+    },
+    "done": {
+      "title": "Your districts",
+      "countyOnly": "You chose {{county}}. Add your address any time, from your location at the top of the page, to see your own supervisor and legislators.",
+      "nothing": "We couldn't save where you live on this device, so you can still browse every county.",
+      "kept": "Only your county's code and your district ids are kept, on this device. Clear them any time from your location at the top of the page.",
+      "toCounty": "Go to {{county}}",
+      "toCounties": "See all counties"
+    },
+    "signedIn": {
+      "body": "You're signed in, so where you live comes from the address in your account.",
+      "link": "Manage your addresses"
+    }
+  },
+  "chip": {
+    "label": "Your county: {{county}}",
+    "yourCounty": "Your county",
+    "onDevice": "Saved on this device only.",
+    "fromAccount": "From the address in your account.",
+    "change": "Change where you live",
+    "changeInSettings": "Change it in settings",
+    "clear": "Clear location",
+    "cleared": "Location cleared."
   }
 }

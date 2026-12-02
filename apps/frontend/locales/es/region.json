@@ -236,9 +236,6 @@
     "finding": "Buscando…",
     "promise": "Usamos esto una sola vez para encontrar tus distritos y no lo guardamos. Solo se guarda la lista de tus distritos, en este dispositivo.",
     "privacyLink": "Cómo tratamos tu ubicación",
-    "saved": "Mostrando los distritos de una ubicación guardada en este dispositivo.",
-    "change": "Cambiar ubicación",
-    "clear": "Borrar ubicación",
     "problems": {
       "denied": "El acceso a la ubicación está desactivado para este sitio. Puedes escribir una dirección.",
       "insecure": "Tu ubicación solo se puede compartir en una página segura (https). Puedes escribir una dirección.",

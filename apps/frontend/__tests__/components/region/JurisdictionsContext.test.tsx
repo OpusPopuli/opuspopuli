@@ -23,6 +23,7 @@ import {
   type JurisdictionData,
 } from "@/lib/graphql/region";
 import {
+  VISITOR_COUNTY_KEY,
   VISITOR_LOCATION_KEY,
   readVisitorJurisdictionIds,
 } from "@/lib/visitor-location";
@@ -46,7 +47,10 @@ const jurisdiction = (id: string, type: string, name: string) =>
     stateCode: "CA",
   }) as JurisdictionData;
 
-const SONOMA = jurisdiction(COUNTY_ID, "COUNTY", "Sonoma County");
+const SONOMA = {
+  ...jurisdiction(COUNTY_ID, "COUNTY", "Sonoma County"),
+  fipsCode: "06097",
+};
 const SUP_3 = jurisdiction(
   SUP_ID,
   "COUNTY_SUPERVISOR_DISTRICT",
@@ -103,7 +107,10 @@ function Probe() {
         </button>
         <button onClick={() => latest.setLocation([SUP_3])}>set seat</button>
         <button onClick={() => latest.clearLocation()}>clear</button>
+        <button onClick={() => latest.setCounty("06097")}>choose sonoma</button>
+        <button onClick={() => latest.setCounty("06003")}>choose alpine</button>
       </li>
+      <li data-testid="home">{String(latest.homeFips)}</li>
       <li data-testid="source">{String(latest.source)}</li>
       <li data-testid="loading">{String(latest.loading)}</li>
       <li data-testid="names">
@@ -158,6 +165,14 @@ describe("JurisdictionsProvider (#1456)", () => {
       renderProvider();
       fireEvent.click(screen.getByText("set seat"));
       expect(readVisitorJurisdictionIds()).toEqual([]);
+    });
+
+    it("takes the home county from the account, and ignores a chosen one (#1479)", () => {
+      renderProvider();
+      expect(screen.getByTestId("home")).toHaveTextContent("06097");
+      fireEvent.click(screen.getByText("choose alpine"));
+      expect(localStorage.getItem(VISITOR_COUNTY_KEY)).toBeNull();
+      expect(screen.getByTestId("home")).toHaveTextContent("06097");
     });
   });
 
@@ -218,6 +233,56 @@ describe("JurisdictionsProvider (#1456)", () => {
       fireEvent.click(screen.getByText("clear"));
       expect(localStorage.getItem(VISITOR_LOCATION_KEY)).toBeNull();
       expect(screen.getByTestId("names")).toBeEmptyDOMElement();
+    });
+
+    it("keeps a chosen county as its code alone, and asks nothing (#1479)", () => {
+      renderProvider();
+      fireEvent.click(screen.getByText("choose sonoma"));
+      expect(screen.getByTestId("home")).toHaveTextContent("06097");
+      expect(localStorage.getItem(VISITOR_COUNTY_KEY)).toBe("06097");
+      expect(localStorage.getItem(VISITOR_LOCATION_KEY)).toBeNull();
+      expect(screen.getByTestId("names")).toBeEmptyDOMElement();
+      expect(optionsFor(JURISDICTIONS_BY_IDS).skip).toBe(true);
+      expect(optionsFor(COUNTY_SUPERVISORS_AT).skip).toBe(true);
+    });
+
+    it("lets located districts name the county over a chosen one", () => {
+      renderProvider();
+      fireEvent.click(screen.getByText("choose alpine"));
+      fireEvent.click(screen.getByText("set both"));
+      expect(screen.getByTestId("home")).toHaveTextContent("06097");
+      expect(localStorage.getItem(VISITOR_COUNTY_KEY)).toBe("06097");
+    });
+
+    it("starts over when another county is chosen: old districts don't follow", () => {
+      renderProvider();
+      fireEvent.click(screen.getByText("set both"));
+      fireEvent.click(screen.getByText("choose alpine"));
+      expect(screen.getByTestId("home")).toHaveTextContent("06003");
+      expect(readVisitorJurisdictionIds()).toEqual([]);
+      expect(screen.getByTestId("names")).toBeEmptyDOMElement();
+    });
+
+    it("keeps the districts when the same county is chosen again", () => {
+      renderProvider();
+      fireEvent.click(screen.getByText("set both"));
+      fireEvent.click(screen.getByText("choose sonoma"));
+      expect(readVisitorJurisdictionIds()).toEqual([COUNTY_ID, SUP_ID]);
+    });
+
+    it("forgets the county with the districts when cleared", () => {
+      renderProvider();
+      fireEvent.click(screen.getByText("set both"));
+      fireEvent.click(screen.getByText("clear"));
+      expect(localStorage.getItem(VISITOR_COUNTY_KEY)).toBeNull();
+      expect(localStorage.getItem(VISITOR_LOCATION_KEY)).toBeNull();
+      expect(screen.getByTestId("home")).toHaveTextContent("null");
+    });
+
+    it("ignores a stored county that isn't a county code", () => {
+      localStorage.setItem(VISITOR_COUNTY_KEY, "<script>");
+      renderProvider();
+      expect(screen.getByTestId("home")).toHaveTextContent("null");
     });
 
     it("keeps the location for the page's life when storage refuses it", () => {

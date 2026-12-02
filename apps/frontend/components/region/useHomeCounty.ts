@@ -1,0 +1,38 @@
+"use client";
+
+import { useMemo } from "react";
+import { useQuery } from "@apollo/client/react";
+import { findByType } from "@/lib/region-stack";
+import {
+  GET_COUNTY_THRESHOLDS,
+  type CountyThresholdsData,
+} from "@/lib/graphql/counties";
+import { useJurisdictions } from "@/components/region/JurisdictionsContext";
+
+export interface HomeCounty {
+  readonly fips: string;
+  readonly name: string;
+}
+
+/**
+ * The reader's own county, named (#1479). Named by their districts when
+ * they have them; a visitor who chose a county without an address has only
+ * its code, so the name comes from the public county list, which every
+ * county page reads too and the cache already holds.
+ */
+export function useHomeCounty(): HomeCounty | null {
+  const { jurisdictions, homeFips } = useJurisdictions();
+  const located = findByType(jurisdictions, "COUNTY")?.jurisdiction;
+  const fromDistricts = located?.fipsCode === homeFips ? located : undefined;
+
+  const list = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS, {
+    skip: !homeFips || fromDistricts !== undefined,
+  });
+
+  return useMemo(() => {
+    if (!homeFips) return null;
+    if (fromDistricts) return { fips: homeFips, name: fromDistricts.name };
+    const listed = list.data?.countyThresholds.find((c) => c.fips === homeFips);
+    return listed ? { fips: homeFips, name: listed.name } : null;
+  }, [homeFips, fromDistricts, list.data]);
+}

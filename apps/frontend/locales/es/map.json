@@ -51,7 +51,8 @@
       "title_other": "La junta: {{count}} escaños",
       "district": "Distrito {{district}}"
     },
-    "entity": "este condado"
+    "entity": "este condado",
+    "makeHome": "Vivo aquí"
   },
   "countiesTitle": "Todos los condados",
   "levelNav": {
@@ -71,5 +72,46 @@
     "meanwhile": "En la mayoría de los lugares tu condado también sirve a quienes viven en una ciudad: organiza las elecciones, guarda los registros de propiedad, administra la cárcel y presta servicios de salud pública y sociales, a menudo también los registros civiles.",
     "toCounty": "Ir a {{county}}",
     "toCounties": "Encuentra tu condado"
+  },
+  "where": {
+    "title": "¿Dónde vives?",
+    "step": "Paso {{n}} de {{total}}",
+    "back": "Atrás",
+    "invite": {
+      "title": "¿Dónde vives?",
+      "body": "Elige tu condado para ver su junta, su próxima reunión y lo que puedes hacer. No necesitas una cuenta."
+    },
+    "county": {
+      "body": "Elige tu condado. Este dispositivo guarda solo qué condado elegiste; no se nos envía nada ni se guarda en nuestros servidores.",
+      "byAddress": "Usar una dirección"
+    },
+    "districts": {
+      "title": "Tus distritos (opcional)",
+      "body": "{{county}} está elegido. Tu ubicación o una dirección también encuentra a tu supervisor y a tus legisladores estatales. Se usa una vez para buscarlos y luego se descarta.",
+      "bodyNoCounty": "Tu ubicación o una dirección encuentra tu condado y tus distritos. Se usa una vez para buscarlos y luego se descarta.",
+      "skip": "Saltar este paso"
+    },
+    "done": {
+      "title": "Tus distritos",
+      "countyOnly": "Elegiste {{county}}. Agrega tu dirección cuando quieras, desde tu ubicación arriba en la página, para ver a tu supervisor y a tus legisladores.",
+      "nothing": "No pudimos guardar dónde vives en este dispositivo, pero puedes ver todos los condados.",
+      "kept": "Solo se guardan el código de tu condado y los identificadores de tus distritos, en este dispositivo. Bórralos cuando quieras desde tu ubicación arriba en la página.",
+      "toCounty": "Ir a {{county}}",
+      "toCounties": "Ver todos los condados"
+    },
+    "signedIn": {
+      "body": "Iniciaste sesión, así que dónde vives viene de la dirección de tu cuenta.",
+      "link": "Administrar tus direcciones"
+    }
+  },
+  "chip": {
+    "label": "Tu condado: {{county}}",
+    "yourCounty": "Tu condado",
+    "onDevice": "Guardado solo en este dispositivo.",
+    "fromAccount": "De la dirección de tu cuenta.",
+    "change": "Cambiar dónde vives",
+    "changeInSettings": "Cambiarlo en la configuración",
+    "clear": "Borrar ubicación",
+    "cleared": "Ubicación borrada."
   }
 }
