@@ -4514,6 +4514,17 @@
             "args": [],
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "legalBasis",
+            "type": {
+              "kind": "OBJECT",
+              "name": "LegalBasisModel",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "name",
             "type": {
               "kind": "NON_NULL",
@@ -7330,6 +7341,46 @@
         "interfaces": null,
         "kind": "ENUM",
         "name": "JurisdictionType",
+        "possibleTypes": null
+      },
+      {
+        "enumValues": null,
+        "fields": [
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "citation",
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "SCALAR",
+                "name": "String",
+                "ofType": null
+              }
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "url",
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "SCALAR",
+                "name": "String",
+                "ofType": null
+              }
+            }
+          }
+        ],
+        "inputFields": null,
+        "interfaces": [],
+        "kind": "OBJECT",
+        "name": "LegalBasisModel",
         "possibleTypes": null
       },
       {

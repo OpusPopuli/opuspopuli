@@ -66,6 +66,11 @@ export interface ShapesManifest {
   region: Record<string, string>;
   /** County FIPS → its file, relative to the base URL. */
   counties: Record<string, string>;
+  /**
+   * County FIPS → its share card, a 1200×630 PNG (#1113). Absent when the
+   * publisher drew none.
+   */
+  cards?: Record<string, string>;
 }
 
 /** Seconds each kind of file may be cached, as the publisher declares. */
@@ -107,6 +112,9 @@ export const isCountyFips = (fips: string | null | undefined): fips is string =>
  * onto the base URL.
  */
 const PUBLISHED_PATH = /^[0-9a-f]{16,64}\/[A-Za-z0-9_-]+\.json$/;
+
+/** A share card the publisher could have written (#1113). */
+const CARD_PATH = /^[0-9a-f]{16,64}\/card-\d{5}\.png$/;
 
 function isManifest(value: unknown): value is ShapesManifest {
   const m = value as Partial<ShapesManifest> | null;
@@ -162,4 +170,23 @@ export async function readCountyShapes(
   if (!isCountyFips(fips)) return null;
   const manifest = await readManifest(get, base);
   return readPublished<CountyShapes>(manifest?.counties[fips], get, base);
+}
+
+/**
+ * The public address of a county's share card (#1113), or null when none is
+ * published. The manifest is read from `readBase`, which on the server may be
+ * an internal address, but the URL returned is always on `publicBase`: it is
+ * handed to whoever renders the link preview. The card's name carries its
+ * version, so a changed figure is a new URL and no preview keeps the old one.
+ */
+export async function readCountyCardUrl(
+  fips: string | null | undefined,
+  get: JsonFetcher,
+  readBase: string = shapesBaseUrl(),
+  publicBase: string = shapesBaseUrl(),
+): Promise<string | null> {
+  if (!isCountyFips(fips)) return null;
+  const manifest = await readManifest(get, readBase);
+  const path = manifest?.cards?.[fips];
+  return path && CARD_PATH.test(path) ? `${publicBase}${path}` : null;
 }

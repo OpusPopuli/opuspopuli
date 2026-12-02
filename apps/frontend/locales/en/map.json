@@ -44,7 +44,9 @@
     "leverage": {
       "title": "Where your effort counts",
       "perSeat_one": "Residents per seat ({{count}} seat)",
-      "perSeat_other": "Residents per seat ({{count}} seats)"
+      "perSeat_other": "Residents per seat ({{count}} seats)",
+      "law": "Set by <0>{{citation}}</0>.",
+      "notPassing": "Qualifying a measure is not passing one: the voters decide."
     },
     "board": {
       "title_one": "The board: {{count}} seat",

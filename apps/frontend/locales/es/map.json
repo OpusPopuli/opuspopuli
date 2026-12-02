@@ -44,7 +44,9 @@
     "leverage": {
       "title": "Donde tu esfuerzo cuenta",
       "perSeat_one": "Residentes por escaño ({{count}} escaño)",
-      "perSeat_other": "Residentes por escaño ({{count}} escaños)"
+      "perSeat_other": "Residentes por escaño ({{count}} escaños)",
+      "law": "Lo establece <0>{{citation}}</0>.",
+      "notPassing": "Calificar una medida no es aprobarla: deciden los votantes."
     },
     "board": {
       "title_one": "La junta: {{count}} escaño",

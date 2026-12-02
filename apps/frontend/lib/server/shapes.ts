@@ -3,6 +3,7 @@ import {
   type JsonFetcher,
   type RegionShapes,
   readCountyShapes,
+  readCountyCardUrl,
   readRegionShapes,
   shapesBaseUrl,
 } from "../shapes";
@@ -73,4 +74,20 @@ export function fetchRegionCountyShapes(
   options: ShapesReadOptions = {},
 ): Promise<RegionShapes | null> {
   return readRegionShapes("COUNTY", edgeJson(options), serverShapesBaseUrl());
+}
+
+/**
+ * The public URL of a county's share card, for its page's metadata (#1113).
+ * Null on any failure: the page then has no image, never a broken one.
+ */
+export function fetchCountyCardUrl(
+  fips: string | undefined,
+  options: ShapesReadOptions = {},
+): Promise<string | null> {
+  return readCountyCardUrl(
+    fips,
+    edgeJson(options),
+    serverShapesBaseUrl(),
+    shapesBaseUrl(),
+  );
 }

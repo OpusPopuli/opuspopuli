@@ -92,6 +92,10 @@ const ALPINE: CountyThreshold = {
   name: "Alpine County",
   population: 1_099,
   signaturesRequired: 62,
+  legalBasis: {
+    citation: "Example Elections Code §100",
+    url: "https://law.example.gov/100",
+  },
 };
 
 const member = (id: string, district: string) => ({
@@ -165,14 +169,15 @@ function answer({
   thresholdsError = false,
   viewError = false,
   seatLoading = false,
-}: Answers = {}) {
+  alpine = ALPINE,
+}: Answers & { alpine?: CountyThreshold } = {}) {
   mockUseQuery.mockImplementation(
     (document: unknown, options: { skip?: boolean } = {}) => {
       if (options.skip) return { data: undefined, loading: false };
       if (document === GET_COUNTY_THRESHOLDS) {
         return thresholdsError
           ? { data: undefined, loading: false, error: new Error("down") }
-          : { data: { countyThresholds: [ALPINE, SONOMA] }, loading: false };
+          : { data: { countyThresholds: [alpine, SONOMA] }, loading: false };
       }
       if (document === GET_COUNTY_VIEW && viewError) {
         return { data: undefined, loading: false, error: new Error("down") };
@@ -218,6 +223,47 @@ beforeEach(() => {
   mockReplace.mockReset();
   mockShapes = null;
   mockPlace = { jurisdictions: [], loading: false, source: null };
+});
+
+describe("CountyView: the law and what qualifying means (#1113)", () => {
+  it("cites the statute the region names, linked to its text", () => {
+    answer();
+    render(<CountyView fips="06003" />);
+
+    const law = screen.getByRole("link", {
+      name: "Example Elections Code §100",
+    });
+    expect(law).toHaveAttribute("href", "https://law.example.gov/100");
+    expect(law.closest("p")).toHaveTextContent(
+      "Set by Example Elections Code §100.",
+    );
+    expect(
+      screen.getByText(
+        "Qualifying a measure is not passing one: the voters decide.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("cites no law the record doesn't have, and still says qualifying isn't passing", () => {
+    answer({ alpine: { ...ALPINE, legalBasis: null } });
+    render(<CountyView fips="06003" />);
+
+    expect(screen.queryByText(/Set by/)).not.toBeInTheDocument();
+    expect(screen.getByText(/is not passing one/)).toBeInTheDocument();
+  });
+
+  it("refuses a link that isn't https", () => {
+    answer({
+      alpine: {
+        ...ALPINE,
+        legalBasis: { citation: "Code §1", url: "javascript:alert(1)" },
+      },
+    });
+    render(<CountyView fips="06003" />);
+
+    expect(screen.queryByText(/Set by/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Code §1" })).toBeNull();
+  });
 });
 
 describe("CountyView (#1477)", () => {
