@@ -34,132 +34,57 @@ export function Header() {
   const navLinkClass =
     "text-sm text-content-dim hover:text-content transition-colors";
 
-  function renderDesktopNav() {
+  /**
+   * Sign-in, or the signed-in reader's own places. Everything else in the
+   * header is the same for everyone (#1480, Q12): the location chip,
+   * Search, EN/ES and the theme. No Propositions, Bills or Committees:
+   * they're state-level, and a header on every page would put the State
+   * ahead of the County. The State view lists them, and Search finds them.
+   */
+  function renderAccount(onNavigate?: () => void) {
     if (isLoading) {
-      return <span className="text-sm text-content-dim">Loading...</span>;
-    }
-    if (isAuthenticated && user) {
       return (
-        <>
-          <HeaderSearch />
-          <Link href="/me/briefing" className={navLinkClass}>
-            Briefing
-          </Link>
-          <Link href="/region" className={navLinkClass}>
-            {t("navigation.whereYouLive")}
-          </Link>
-          <Link
-            href="/settings"
-            className="text-content-dim hover:text-content transition-colors"
-            aria-label="Profile settings"
-            title={user.email}
-          >
-            <svg
-              className="w-6 h-6"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-          </Link>
-        </>
+        <span className="text-sm text-content-dim">
+          {t("navigation.loading")}
+        </span>
       );
     }
-    // Signed out (#1456): the civic record is open, so the way in is to
-    // explore it. An account is offered, not required.
-    return (
-      <>
-        <HeaderSearch />
-        <Link href="/region" className={navLinkClass}>
-          {t("navigation.explore")}
-        </Link>
-        <Link href="/login" className={navLinkClass}>
-          {t("navigation.signIn")}
-        </Link>
-        <Link
-          href="/register"
-          className={buttonVariants({ variant: "gold", size: "sm" })}
-        >
-          {t("navigation.createAccount")}
-        </Link>
-      </>
-    );
-  }
-
-  function renderMobileNav() {
-    if (isLoading) {
-      return <span className="text-sm text-content-dim">Loading...</span>;
-    }
     if (isAuthenticated && user) {
       return (
         <>
-          <Link
-            href="/region/search"
-            className={navLinkClass}
-            onClick={closeMenu}
-          >
-            Search
-          </Link>
           <Link
             href="/me/briefing"
             className={navLinkClass}
-            onClick={closeMenu}
+            onClick={onNavigate}
           >
-            Briefing
-          </Link>
-          <Link href="/region" className={navLinkClass} onClick={closeMenu}>
-            {t("navigation.whereYouLive")}
+            {t("navigation.briefing")}
           </Link>
           <Link
             href="/settings"
             className="flex items-center gap-2 text-sm text-content-dim hover:text-content transition-colors"
-            onClick={closeMenu}
+            aria-label={t("navigation.profileSettings")}
+            title={user.email}
+            onClick={onNavigate}
           >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            Profile
+            <ProfileIcon />
+            {/* Named in the phone menu, where there's room; the label
+                names it on desktop. */}
+            {onNavigate && (
+              <span aria-hidden="true">{t("navigation.profile")}</span>
+            )}
           </Link>
         </>
       );
     }
     return (
       <>
-        <Link href="/region" className={navLinkClass} onClick={closeMenu}>
-          {t("navigation.explore")}
-        </Link>
-        <Link
-          href="/region/search"
-          className={navLinkClass}
-          onClick={closeMenu}
-        >
-          {t("navigation.search")}
-        </Link>
-        <Link href="/login" className={navLinkClass} onClick={closeMenu}>
+        <Link href="/login" className={navLinkClass} onClick={onNavigate}>
           {t("navigation.signIn")}
         </Link>
         <Link
           href="/register"
           className={buttonVariants({ variant: "gold", size: "sm" })}
-          onClick={closeMenu}
+          onClick={onNavigate}
         >
           {t("navigation.createAccount")}
         </Link>
@@ -182,7 +107,7 @@ export function Header() {
           // prefetch-ok: the masthead, one per page, to a static route
           href={isAuthenticated ? "/me/briefing" : "/"}
           className="group flex items-center gap-2.5 hover:opacity-90 transition-opacity"
-          aria-label="Opus Populi — home"
+          aria-label={t("navigation.home")}
         >
           <Sunflower state="idle" size={34} title="Opus Populi" />
           <span className="flex flex-col leading-none">
@@ -196,11 +121,15 @@ export function Header() {
         </Link>
 
         {/* Desktop nav */}
-        <nav className="hidden md:flex items-center gap-4">
+        <nav
+          aria-label={t("navigation.label")}
+          className="hidden md:flex items-center gap-4"
+        >
           <LocationChip />
-          <ThemeToggle />
+          <HeaderSearch />
           <LanguageToggle />
-          {renderDesktopNav()}
+          <ThemeToggle />
+          {renderAccount()}
         </nav>
 
         {/* Mobile hamburger button */}
@@ -210,7 +139,9 @@ export function Header() {
           onClick={() => setMenuOpen(!menuOpen)}
           aria-expanded={menuOpen}
           aria-controls="mobile-menu"
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          aria-label={
+            menuOpen ? t("navigation.closeMenu") : t("navigation.openMenu")
+          }
         >
           {menuOpen ? (
             <svg
@@ -250,17 +181,26 @@ export function Header() {
       {menuOpen && (
         <nav
           id="mobile-menu"
+          aria-label={t("navigation.label")}
           className="md:hidden border-t border-line bg-surface animate-layer-enter"
         >
+          {/* The same items as the desktop header, in the same order. */}
           <div className="max-w-6xl mx-auto px-8 py-4 flex flex-col gap-3">
             <div className="flex items-center justify-end gap-2">
               <span className="mr-auto">
                 <LocationChip onNavigate={closeMenu} />
               </span>
-              <ThemeToggle />
               <LanguageToggle />
+              <ThemeToggle />
             </div>
-            {renderMobileNav()}
+            <Link
+              href="/region/search"
+              className={navLinkClass}
+              onClick={closeMenu}
+            >
+              {t("navigation.search")}
+            </Link>
+            {renderAccount(closeMenu)}
             {/* Renders nothing unless the browser can actually install the
                 app — a permanent path to it once the banner is dismissed. */}
             <InstallAppButton />
@@ -268,5 +208,24 @@ export function Header() {
         </nav>
       )}
     </header>
+  );
+}
+
+function ProfileIcon() {
+  return (
+    <svg
+      className="w-6 h-6"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+      />
+    </svg>
   );
 }

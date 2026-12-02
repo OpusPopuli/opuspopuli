@@ -354,19 +354,62 @@ test.describe("Region without an account (#1456)", () => {
     await expect(prompt).toBeHidden();
   });
 
-  test("offers the way in from the header", async ({ page }) => {
-    await page.goto("/region");
+  test("offers the way in from the header, with no state-only links (#1480)", async ({
+    page,
+  }) => {
+    await page.goto("/");
     const header = page.locator("header").first();
-    // On a phone the links sit in a collapsed menu, as a reader would find
+    // On a phone the items sit in a collapsed menu, as a reader would find
     // them: open it first. On desktop the button is hidden and they show.
     const menu = page.getByRole("button", { name: "Open menu" });
     if (await menu.isVisible()) await menu.click();
+    // The location chip works off the region pages too.
     await expect(
-      header.getByRole("link", { name: "Explore" }).first(),
-    ).toHaveAttribute("href", "/region");
+      header
+        .getByRole("link", { name: "Where do you live?" })
+        .locator("visible=true"),
+    ).toHaveAttribute("href", "/region/where");
     await expect(
       header.getByRole("link", { name: "Create account" }).first(),
     ).toHaveAttribute("href", "/register");
+    for (const href of [
+      "/region/propositions",
+      "/region/bills",
+      "/region/legislative-committees",
+      "/region/federal",
+    ]) {
+      await expect(header.locator(`a[href="${href}"]`)).toHaveCount(0);
+    }
+  });
+
+  test("is accessible in Spanish, header included (#1480)", async ({
+    page,
+  }) => {
+    await page.goto("/region");
+    // Switched as a visitor would, from the header's EN/ES; on a phone it
+    // is in the menu.
+    const menu = page.getByRole("button", { name: "Open menu" });
+    if (await menu.isVisible()) await menu.click();
+    await page
+      .locator("header label")
+      .filter({ hasText: /^ES$/ })
+      .locator("visible=true")
+      .click();
+    await expect(
+      page
+        .locator("header")
+        .getByRole("link", { name: "¿Dónde vives?" })
+        .locator("visible=true"),
+    ).toBeVisible();
+    // The toggle fades between its states: let it finish, or axe samples a
+    // colour halfway through and reports contrast that no reader sees.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((a) => !(a instanceof CSSTransition)),
+    );
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(results.violations).toEqual([]);
   });
 
   test("is accessible signed out", async ({ page }) => {

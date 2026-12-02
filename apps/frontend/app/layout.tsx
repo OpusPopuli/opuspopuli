@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/lib/theme-context";
 import { ApolloProvider } from "@/lib/apollo-provider";
 import { ToastProvider } from "@/lib/toast";
 import { OnboardingProvider } from "@/lib/onboarding-context";
+import { JurisdictionsProvider } from "@/components/region/JurisdictionsContext";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { ScanFab } from "@/components/ScanFab";
 import { InstallAppPrompt } from "@/components/install/InstallAppPrompt";
@@ -195,17 +196,22 @@ export default function RootLayout({
       <body className="antialiased">
         <ThemeProvider>
           <ApolloProvider>
-            <ToastProvider>
-              <OnboardingProvider>
-                {children}
-                {/* Inside OnboardingProvider so the FAB can hide itself during
+            {/* Where the reader lives, for the header's location chip on
+                every page (#1480) as well as the region pages. One
+                provider, so the location is read once per visit. */}
+            <JurisdictionsProvider>
+              <ToastProvider>
+                <OnboardingProvider>
+                  {children}
+                  {/* Inside OnboardingProvider so the FAB can hide itself during
                     the onboarding flow — its fixed bottom-right position
                     otherwise intercepts clicks on onboarding controls. */}
-                <ScanFab />
-              </OnboardingProvider>
-              <OfflineIndicator />
-              <InstallAppPrompt />
-            </ToastProvider>
+                  <ScanFab />
+                </OnboardingProvider>
+                <OfflineIndicator />
+                <InstallAppPrompt />
+              </ToastProvider>
+            </JurisdictionsProvider>
           </ApolloProvider>
         </ThemeProvider>
       </body>

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Header } from "@/components/Header";
 
@@ -7,6 +7,10 @@ import { Header } from "@/components/Header";
 // tests cover Header's own links, so stub the widget out.
 jest.mock("@/components/search/HeaderSearch", () => ({
   HeaderSearch: () => <div data-testid="header-search-stub" />,
+}));
+// The chip has its own tests; here only where it sits.
+jest.mock("@/components/region/LocationChip", () => ({
+  LocationChip: () => <div data-testid="location-chip-stub" />,
 }));
 
 // Mock auth context
@@ -76,7 +80,7 @@ describe("Header", () => {
   it("should render the brand name as a link to home", () => {
     render(<Header />);
 
-    const brandLink = screen.getByRole("link", { name: /opus populi/i });
+    const brandLink = screen.getByRole("link", { name: "navigation.home" });
     expect(brandLink).toHaveAttribute("href", "/");
   });
 
@@ -85,18 +89,64 @@ describe("Header", () => {
       mockAuthContextValue = { ...defaultAuthContext, isLoading: true };
       render(<Header />);
 
-      expect(screen.getByText("Loading...")).toBeInTheDocument();
+      expect(screen.getByText("navigation.loading")).toBeInTheDocument();
     });
   });
 
+  it("carries the location chip, Search, EN/ES and the theme, in that order (#1480)", () => {
+    render(<Header />);
+    const nav = screen.getByRole("navigation", { name: "navigation.label" });
+    const order = [
+      screen.getByTestId("location-chip-stub"),
+      screen.getByTestId("header-search-stub"),
+      screen.getByRole("group", { name: /language/i }),
+      screen.getByRole("button", { name: /theme/i }),
+    ];
+    for (const el of order) expect(nav).toContainElement(el);
+    for (let i = 1; i < order.length; i += 1) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("links no state-only destination: the State view and Search have them (Q12)", () => {
+    render(<Header />);
+    for (const href of [
+      "/region/propositions",
+      "/region/bills",
+      "/region/legislative-committees",
+      "/region/federal",
+    ]) {
+      expect(document.querySelector(`a[href="${href}"]`)).toBeNull();
+    }
+  });
+
+  it("opens a phone menu with the same items", () => {
+    render(<Header />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "navigation.openMenu" }),
+    );
+    const menu = document.getElementById("mobile-menu") as HTMLElement;
+    expect(menu).toContainElement(
+      within(menu).getByTestId("location-chip-stub"),
+    );
+    expect(
+      within(menu).getByRole("link", { name: "navigation.search" }),
+    ).toHaveAttribute("href", "/region/search");
+    expect(
+      within(menu).getByRole("link", { name: "navigation.signIn" }),
+    ).toHaveAttribute("href", "/login");
+    expect(
+      screen.getByRole("button", { name: "navigation.closeMenu" }),
+    ).toHaveAttribute("aria-expanded", "true");
+  });
+
   describe("when not authenticated", () => {
-    it("offers the civic record first, and an account alongside (#1456)", () => {
+    it("offers an account alongside the record (#1456)", () => {
       render(<Header />);
 
-      // Desktop and mobile menus each carry the links, so take the first.
-      expect(
-        screen.getAllByRole("link", { name: "navigation.explore" })[0],
-      ).toHaveAttribute("href", "/region");
       expect(screen.getByTestId("header-search-stub")).toBeInTheDocument();
       expect(
         screen.getAllByRole("link", { name: "navigation.signIn" })[0],
@@ -138,20 +188,15 @@ describe("Header", () => {
       render(<Header />);
 
       expect(
-        screen.getByRole("link", { name: /profile settings/i }),
+        screen.getByRole("link", { name: "navigation.profileSettings" }),
       ).toHaveAttribute("href", "/settings");
     });
 
-    it("should show the where-you-live link", () => {
+    it("links the reader's briefing, through translation", () => {
       render(<Header />);
-
-      // The route stays /region — deep links and every /region/* child
-      // survive the rename; only the label changed (#1194). The suite's
-      // i18n mock returns the key, so this asserts the label goes through
-      // translation rather than being hardcoded English (AC4).
       expect(
-        screen.getByRole("link", { name: "navigation.whereYouLive" }),
-      ).toHaveAttribute("href", "/region");
+        screen.getByRole("link", { name: "navigation.briefing" }),
+      ).toHaveAttribute("href", "/me/briefing");
     });
 
     it("should not show sign out button (moved to settings sidebar)", () => {
