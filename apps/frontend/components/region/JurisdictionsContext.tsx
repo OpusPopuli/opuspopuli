@@ -98,7 +98,6 @@ function sourceOf(authLoading: boolean, signedIn: boolean): JurisdictionSource {
   return signedIn ? "account" : "device";
 }
 
-/** A location `setLocation` was given, and whether storage accepted it. */
 /**
  * Whether choosing `fips` leaves the stored districts describing somewhere
  * else. With districts but no county known yet (a #1456 location still
@@ -112,6 +111,7 @@ function districtsGoStale(
   return hasDistricts && previous !== fips;
 }
 
+/** A location `setLocation` was given, and whether storage accepted it. */
 interface Located {
   readonly rows: readonly JurisdictionData[];
   readonly persisted: boolean;
