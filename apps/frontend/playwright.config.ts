@@ -36,6 +36,12 @@ export default defineConfig({
   // Shared settings for all projects
   use: {
     baseURL,
+    // Service workers stay on in CI, for the PWA tests. Locally they're
+    // blocked in every project: once one installs it answers requests
+    // itself, past `page.route`, so a test's API mock is bypassed mid-run
+    // and the page reads the real backend instead. Before this only
+    // chromium blocked them, and the WebKit projects flaked.
+    serviceWorkers: isCI ? "allow" : "block",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
@@ -59,8 +65,6 @@ export default defineConfig({
       name: "chromium",
       use: {
         ...devices["Desktop Chrome"],
-        // Enable service worker for PWA tests in CI
-        serviceWorkers: isCI ? "allow" : "block",
       },
     },
     {
