@@ -19570,6 +19570,11 @@
           },
           {
             "kind": "OBJECT",
+            "name": "LegislativeCommitteeModel",
+            "ofType": null
+          },
+          {
+            "kind": "OBJECT",
             "name": "PropositionModel",
             "ofType": null
           }
@@ -21332,6 +21337,11 @@
           {
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "COMMITTEE"
+          },
+          {
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "PROPOSITION"
           }
         ],
@@ -21429,6 +21439,11 @@
             "deprecationReason": null,
             "isDeprecated": false,
             "name": "BILL"
+          },
+          {
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "COMMITTEE"
           },
           {
             "deprecationReason": null,

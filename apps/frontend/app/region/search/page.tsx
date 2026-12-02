@@ -11,6 +11,7 @@ import {
   type RegionSearchItem,
   type RegionSearchVars,
   type SearchBillResult,
+  type SearchCommitteeResult,
   type SearchPropositionResult,
   type SearchResultType,
 } from "@/lib/graphql/region";
@@ -100,13 +101,69 @@ function PropositionResultCard({
   );
 }
 
-function ResultCard({ item }: { readonly item: RegionSearchItem }) {
-  return item.result.__typename === "Bill" ? (
-    <BillResultCard bill={item.result} snippet={item.snippet} />
-  ) : (
-    <PropositionResultCard proposition={item.result} snippet={item.snippet} />
+function CommitteeResultCard({
+  committee,
+  snippet,
+}: {
+  readonly committee: SearchCommitteeResult;
+  readonly snippet?: string | null;
+}) {
+  const { t } = useTranslation("region");
+  return (
+    <Link
+      href={`/region/legislative-committees/${encodeURIComponent(committee.id)}`}
+      prefetch={false}
+      className="block rounded-lg border border-line bg-surface p-5"
+    >
+      <div className="mb-1 flex items-center gap-2">
+        <span className="inline-flex items-center rounded-full bg-surface-alt px-2.5 py-0.5 text-xs font-semibold text-content-dim">
+          {t("search.committeeTag")}
+        </span>
+        <span className="text-sm text-content-dim">{committee.chamber}</span>
+        <span className="text-xs text-content-dim">
+          {t("search.members", { count: committee.memberCount })}
+        </span>
+      </div>
+      <h3 className="text-base font-semibold text-content line-clamp-2">
+        {committee.name}
+      </h3>
+      {snippet && (
+        <p className="mt-2 text-sm text-content-dim line-clamp-2">
+          <SnippetText text={snippet} />
+        </p>
+      )}
+    </Link>
   );
 }
+
+function ResultCard({ item }: { readonly item: RegionSearchItem }) {
+  const { result, snippet } = item;
+  switch (result.__typename) {
+    case "Bill":
+      return <BillResultCard bill={result} snippet={snippet} />;
+    case "PropositionModel":
+      return <PropositionResultCard proposition={result} snippet={snippet} />;
+    default:
+      return <CommitteeResultCard committee={result} snippet={snippet} />;
+  }
+}
+
+const RESULT_TYPES: readonly SearchResultType[] = [
+  "BILL",
+  "PROPOSITION",
+  "COMMITTEE",
+];
+
+function isResultType(value: string | null): value is SearchResultType {
+  return RESULT_TYPES.includes(value as SearchResultType);
+}
+
+/** The chip label key for each type. */
+const TYPE_LABEL: Record<SearchResultType, string> = {
+  BILL: "search.types.bills",
+  PROPOSITION: "search.types.propositions",
+  COMMITTEE: "search.types.committees",
+};
 
 function TypeOption({
   label,
@@ -144,8 +201,7 @@ function SearchPageInner() {
   // otherwise be sent as a SearchResultType enum, fail GraphQL coercion,
   // and render the hard error state for a query that has results.
   const rawType = searchParams.get("type");
-  const urlType: TypeFilter =
-    rawType === "BILL" || rawType === "PROPOSITION" ? rawType : "";
+  const urlType: TypeFilter = isResultType(rawType) ? rawType : "";
 
   const [input, setInput] = useState(urlQuery);
   const [page, setPage] = useState(0);
@@ -209,6 +265,9 @@ function SearchPageInner() {
   );
 
   const result = data?.regionSearch;
+  // Corpus-wide matches for one type, from the generic counts.
+  const countOf = (type: SearchResultType) =>
+    result?.counts.find((c) => c.type === type)?.count ?? 0;
 
   // `total` is the FILTERED match count; billCount/propositionCount are
   // corpus-wide (so the facet chips can advertise what switching would
@@ -221,8 +280,9 @@ function SearchPageInner() {
         count: result.total,
         total: result.total,
         query: urlQuery,
-        bills: result.billCount,
-        propositions: result.propositionCount,
+        bills: countOf("BILL"),
+        propositions: countOf("PROPOSITION"),
+        committees: countOf("COMMITTEE"),
       })
     : "";
 
@@ -328,23 +388,19 @@ function SearchPageInner() {
         >
           <TypeOption
             label={t("search.types.all", {
-              count: (result?.billCount ?? 0) + (result?.propositionCount ?? 0),
+              count: RESULT_TYPES.reduce((sum, type) => sum + countOf(type), 0),
             })}
             selected={urlType === ""}
             onSelect={() => setType("")}
           />
-          <TypeOption
-            label={t("search.types.bills", { count: result?.billCount ?? 0 })}
-            selected={urlType === "BILL"}
-            onSelect={() => setType("BILL")}
-          />
-          <TypeOption
-            label={t("search.types.propositions", {
-              count: result?.propositionCount ?? 0,
-            })}
-            selected={urlType === "PROPOSITION"}
-            onSelect={() => setType("PROPOSITION")}
-          />
+          {RESULT_TYPES.map((type) => (
+            <TypeOption
+              key={type}
+              label={t(TYPE_LABEL[type], { count: countOf(type) })}
+              selected={urlType === type}
+              onSelect={() => setType(type)}
+            />
+          ))}
         </div>
       )}
 

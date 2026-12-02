@@ -29,6 +29,12 @@ const mockSuggestions = [
     label: "Wildfire Response Bond Act",
     sublabel: "prop-12-2026",
   },
+  {
+    id: "committee-1",
+    kind: "COMMITTEE",
+    label: "Insurance",
+    sublabel: "Assembly",
+  },
 ];
 
 const mockSearchResult = {
@@ -63,11 +69,27 @@ const mockSearchResult = {
         electionDate: "2026-11-03T00:00:00Z",
       },
     },
+    {
+      rank: 1.2,
+      snippet: `oversees ${SNIP("wildfire")} coverage`,
+      result: {
+        __typename: "LegislativeCommitteeModel",
+        id: "committee-1",
+        name: "Insurance",
+        chamber: "Assembly",
+        memberCount: 14,
+      },
+    },
   ],
-  total: 2,
+  total: 3,
   hasMore: false,
   billCount: 1,
   propositionCount: 1,
+  counts: [
+    { type: "BILL", count: 1 },
+    { type: "PROPOSITION", count: 1 },
+    { type: "COMMITTEE", count: 1 },
+  ],
 };
 
 async function mockSearchGraphQL(page: import("@playwright/test").Page) {
@@ -142,6 +164,24 @@ test.describe("Region search (#1154)", () => {
     await expect(page).toHaveURL(/\/region\/bills\/bill-1/);
   });
 
+  test("header typeahead finds a committee by name and opens it (#1480)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      MOBILE_PROJECTS.includes(testInfo.project.name),
+      "Header typeahead is desktop-only; the < md path is the results page",
+    );
+    await mockSearchGraphQL(page);
+    await page.goto("/region");
+    await page.getByRole("combobox").fill("insur");
+    const committee = page.getByRole("option", { name: /Insurance/ });
+    await expect(committee).toContainText("Committee");
+    await committee.click();
+    await expect(page).toHaveURL(
+      /\/region\/legislative-committees\/committee-1/,
+    );
+  });
+
   test("Enter routes to the results page with the query in the URL", async ({
     page,
   }, testInfo) => {
@@ -196,15 +236,24 @@ test.describe("Region search (#1154)", () => {
     await page.goto("/region/search?q=wildfire");
 
     // Also present in the sr-only live region, so take the visible copy.
-    await expect(page.getByText(/2 results for/).first()).toBeVisible();
+    await expect(page.getByText(/3 results for/).first()).toBeVisible();
     await expect(page.getByText("AB 1236")).toBeVisible();
     await expect(page.getByText("Wildfire Response Bond Act")).toBeVisible();
+    // Committees are found too (#1480), and open their own page.
+    await expect(
+      page
+        .getByRole("link", { name: /Insurance/ })
+        .filter({ hasText: "Assembly" }),
+    ).toHaveAttribute("href", "/region/legislative-committees/committee-1");
     // Snippet highlight renders as a real <mark>, not literal sentinels.
     await expect(page.locator("mark").first()).toHaveText("wildfire");
     await expect(page.getByText("⟪")).toHaveCount(0);
     // Facet counts from the response.
-    await expect(page.getByRole("radio", { name: /All · 2/ })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /All · 3/ })).toBeVisible();
     await expect(page.getByRole("radio", { name: /Bills · 1/ })).toBeVisible();
+    await expect(
+      page.getByRole("radio", { name: /Committees · 1/ }),
+    ).toBeVisible();
   });
 
   test("results page has no axe violations", async ({ page }) => {
@@ -268,6 +317,11 @@ test.describe("Region search — review regressions (#1154)", () => {
       // Deliberately larger than the page: facet counts are corpus-wide.
       billCount: 40,
       propositionCount: 5,
+      counts: [
+        { type: "BILL", count: 40 },
+        { type: "PROPOSITION", count: 5 },
+        { type: "COMMITTEE", count: 0 },
+      ],
     };
   }
 
