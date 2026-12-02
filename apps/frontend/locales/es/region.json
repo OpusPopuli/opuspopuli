@@ -25,7 +25,7 @@
       "title": "La búsqueda no está disponible en este momento",
       "body": "Ocurrió un error al ejecutar tu búsqueda — esto no significa «sin resultados». Inténtalo de nuevo."
     },
-    "prompt": "Escribe para buscar proyectos de ley y proposiciones.",
+    "prompt": "Escribe para buscar proyectos de ley, proposiciones y comités.",
     "summary_other": "{{total}} resultados para «{{query}}» — {{bills}} proyectos · {{propositions}} proposiciones · {{committees}} comités",
     "propChip": "PROP",
     "summaryFiltered_one": "{{total}} resultado para «{{query}}»",

@@ -71,7 +71,7 @@ const mockResult = {
       },
     },
   ],
-  total: 42,
+  total: 47,
   hasMore: true,
   billCount: 40,
   propositionCount: 5,
@@ -207,14 +207,14 @@ describe("SearchPage (#1154)", () => {
   describe("summary line", () => {
     it("includes the breakdown when nothing is filtered", () => {
       render(<SearchPage />);
-      expect(liveRegion()).toHaveTextContent("42 results");
+      expect(liveRegion()).toHaveTextContent("47 results");
       expect(liveRegion()).toHaveTextContent("40 bills");
     });
 
     it("omits the breakdown when a filter is active, so the scales cannot contradict", () => {
       searchParams = new URLSearchParams("q=wildfire&type=BILL");
       render(<SearchPage />);
-      expect(liveRegion()).toHaveTextContent("42 results");
+      expect(liveRegion()).toHaveTextContent("47 results");
       expect(liveRegion()).not.toHaveTextContent("propositions");
     });
   });
@@ -222,7 +222,7 @@ describe("SearchPage (#1154)", () => {
   describe("pagination", () => {
     it("passes the filtered total and hasMore through to the pager", () => {
       render(<SearchPage />);
-      expect(screen.getByText(/Showing 1 - 10 of 42/)).toBeInTheDocument();
+      expect(screen.getByText(/Showing 1 - 10 of 47/)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
       expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
     });
@@ -233,7 +233,7 @@ describe("SearchPage (#1154)", () => {
 
       await user.click(screen.getByRole("button", { name: "Next" }));
 
-      expect(screen.getByText(/Showing 11 - 20 of 42/)).toBeInTheDocument();
+      expect(screen.getByText(/Showing 11 - 20 of 47/)).toBeInTheDocument();
       expect(replace).not.toHaveBeenCalled();
     });
   });

@@ -113,6 +113,8 @@
     "change": "Change where you live",
     "changeInSettings": "Change it in settings",
     "clear": "Clear location",
-    "cleared": "Location cleared."
+    "cleared": "Location cleared.",
+    "toCounty": "Go to {{county}}",
+    "toYourCounty": "Go to your county"
   }
 }

@@ -2341,9 +2341,7 @@ export interface RegionSearchData {
     items: RegionSearchItem[];
     total: number;
     hasMore: boolean;
-    billCount: number;
-    propositionCount: number;
-    /** Corpus-wide matches per type, committees included. */
+    /** Corpus-wide matches per type: what the facet chips show. */
     counts: { type: SearchResultType; count: number }[];
   };
 }
@@ -2405,8 +2403,6 @@ export const REGION_SEARCH = gql`
       }
       total
       hasMore
-      billCount
-      propositionCount
       counts {
         type
         count

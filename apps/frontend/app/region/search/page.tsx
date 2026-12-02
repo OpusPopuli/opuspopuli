@@ -269,7 +269,7 @@ function SearchPageInner() {
   const countOf = (type: SearchResultType) =>
     result?.counts.find((c) => c.type === type)?.count ?? 0;
 
-  // `total` is the FILTERED match count; billCount/propositionCount are
+  // `total` is the FILTERED match count; the per-type counts are
   // corpus-wide (so the facet chips can advertise what switching would
   // show). Printing both scales in one sentence contradicts itself —
   // "40 results — 40 bills · 5 propositions" — so the breakdown is only

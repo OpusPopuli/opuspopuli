@@ -113,6 +113,8 @@
     "change": "Cambiar dónde vives",
     "changeInSettings": "Cambiarlo en la configuración",
     "clear": "Borrar ubicación",
-    "cleared": "Ubicación borrada."
+    "cleared": "Ubicación borrada.",
+    "toCounty": "Ir a {{county}}",
+    "toYourCounty": "Ir a tu condado"
   }
 }

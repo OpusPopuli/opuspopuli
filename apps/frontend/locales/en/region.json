@@ -25,7 +25,7 @@
       "title": "Search isn’t available right now",
       "body": "Something went wrong running your search — this is not a “no results” answer. Please try again."
     },
-    "prompt": "Type to search bills and propositions.",
+    "prompt": "Type to search bills, propositions and committees.",
     "summary_other": "{{total}} results for “{{query}}” — {{bills}} bills · {{propositions}} propositions · {{committees}} committees",
     "propChip": "PROP",
     "summaryFiltered_one": "{{total}} result for “{{query}}”",

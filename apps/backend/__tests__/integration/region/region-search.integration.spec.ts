@@ -607,11 +607,27 @@ describe('Region search (#1153, real DB)', () => {
     );
   });
 
-  it('takes the typed wildcards literally in committee suggestions', async () => {
-    const rows = await search.suggest('%', 8);
+  it('takes typed wildcards literally in committee suggestions', async () => {
+    // "_" would match any one letter, so unescaped this finds
+    // Appropriations by name; its full text matches nothing.
+    const rows = await search.suggest('appro_riations', 8);
     expect(
       rows.filter((r) => r.kind === SearchSuggestionKind.COMMITTEE),
     ).toEqual([]);
+  });
+
+  it('leads the typeahead with a committee whose name begins as typed', async () => {
+    const rows = await search.suggest('insurance', 8);
+    expect(rows[0]).toMatchObject({
+      kind: SearchSuggestionKind.COMMITTEE,
+      label: 'Insurance',
+    });
+  });
+
+  it('keeps the exact-name lead out of the rank clients see', async () => {
+    const page = await search.searchUnified('Insurance', undefined, 0, 10);
+    expect(page.rows[0].kind).toBe('COMMITTEE');
+    expect(page.rows[0].rank).toBeLessThan(10);
   });
 
   it('reserves committee slots in the typeahead alongside bills', async () => {

@@ -79,6 +79,10 @@ describe("LocationChip (#1479)", () => {
     expect(toggle()).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(toggle());
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    // The header's way back to your county (#1480).
+    expect(
+      screen.getByRole("link", { name: "Go to Sonoma County" }),
+    ).toHaveAttribute("href", "/region/county/06097");
     expect(
       screen.getByRole("link", { name: "Change where you live" }),
     ).toHaveAttribute("href", "/region/where");

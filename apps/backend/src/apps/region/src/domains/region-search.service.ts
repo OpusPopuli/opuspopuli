@@ -110,9 +110,6 @@ const COMMITTEE_VECTOR = Prisma.sql`(
   setweight(to_tsvector('english', coalesce(c.description, '')), 'C')
 )`;
 
-/** Added to a committee's rank when its name is the whole query. */
-const EXACT_NAME_BOOST = 100;
-
 /** A substring pattern for ILIKE, with its own wildcards taken literally. */
 function containsPattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, '\\$&')}%`;
@@ -408,38 +405,40 @@ export class RegionSearchService {
       ? Prisma.sql`
           (SELECT b.id, 'BILL' AS kind,
                  ts_rank_cd(b.search_vector, ${this.tsquery(query)}) AS rank,
+                 0 AS lead,
                  COALESCE(b.last_action_date, b.updated_at::date) AS sort_date
           FROM bills b
           WHERE b.search_vector @@ ${this.tsquery(query)}
           ORDER BY rank DESC LIMIT ${MAX_SEARCH_WINDOW})`
-      : Prisma.sql`(SELECT NULL::text AS id, 'BILL' AS kind, 0::float4 AS rank, NULL::date AS sort_date WHERE FALSE)`;
+      : Prisma.sql`(SELECT NULL::text AS id, 'BILL' AS kind, 0::float4 AS rank, 0 AS lead, NULL::date AS sort_date WHERE FALSE)`;
 
     const propArm = include.props
       ? Prisma.sql`
           (SELECT p.id, 'PROPOSITION' AS kind,
                  ts_rank_cd(p.search_vector, ${this.tsquery(query)}) AS rank,
+                 0 AS lead,
                  p.election_date::date AS sort_date
           FROM propositions p
           WHERE p.search_vector @@ ${this.tsquery(query)}
             AND p.deleted_at IS NULL
           ORDER BY rank DESC LIMIT ${MAX_SEARCH_WINDOW})`
-      : Prisma.sql`(SELECT NULL::text AS id, 'PROPOSITION' AS kind, 0::float4 AS rank, NULL::date AS sort_date WHERE FALSE)`;
+      : Prisma.sql`(SELECT NULL::text AS id, 'PROPOSITION' AS kind, 0::float4 AS rank, 0 AS lead, NULL::date AS sort_date WHERE FALSE)`;
 
     const committeeArm = include.committees
       ? Prisma.sql`
           (SELECT c.id, 'COMMITTEE' AS kind,
-                 ts_rank_cd(${COMMITTEE_VECTOR}, ${this.tsquery(query)})
-                   -- A committee named exactly what was typed is a direct
-                   -- hit, as a bill number is: it leads, rather than sit
-                   -- behind every bill that mentions the word.
-                   + CASE WHEN lower(c.name) = lower(${query})
-                       THEN ${EXACT_NAME_BOOST} ELSE 0 END AS rank,
+                 ts_rank_cd(${COMMITTEE_VECTOR}, ${this.tsquery(query)}) AS rank,
+                 -- A committee named exactly what was typed is a direct
+                 -- hit, as a bill number is: it leads, rather than sit
+                 -- behind every bill that mentions the word. Ordered on
+                 -- apart from rank, so the rank clients see stays a score.
+                 (lower(c.name) = lower(${query}))::int AS lead,
                  c.updated_at::date AS sort_date
           FROM legislative_committees c
           WHERE ${COMMITTEE_VECTOR} @@ ${this.tsquery(query)}
             AND c.deleted_at IS NULL
-          ORDER BY rank DESC LIMIT ${MAX_SEARCH_WINDOW})`
-      : Prisma.sql`(SELECT NULL::text AS id, 'COMMITTEE' AS kind, 0::float4 AS rank, NULL::date AS sort_date WHERE FALSE)`;
+          ORDER BY lead DESC, rank DESC LIMIT ${MAX_SEARCH_WINDOW})`
+      : Prisma.sql`(SELECT NULL::text AS id, 'COMMITTEE' AS kind, 0::float4 AS rank, 0 AS lead, NULL::date AS sort_date WHERE FALSE)`;
 
     // Per-arm ORDER BY rank LIMIT lets Postgres top-N heapsort each leg
     // instead of materializing a full sort of every match; combined with
@@ -458,9 +457,9 @@ export class RegionSearchService {
         ${billArm} UNION ALL ${propArm} UNION ALL ${committeeArm}
       ),
       page AS (
-        SELECT id, kind, rank, sort_date
+        SELECT id, kind, rank, lead, sort_date
         FROM matches
-        ORDER BY rank DESC, sort_date DESC NULLS LAST, id ASC
+        ORDER BY lead DESC, rank DESC, sort_date DESC NULLS LAST, id ASC
         LIMIT ${take} OFFSET ${skip}
       )
       SELECT page.id, page.kind, page.rank::float8 AS rank,
@@ -481,7 +480,8 @@ export class RegionSearchService {
       LEFT JOIN propositions p ON page.kind = 'PROPOSITION' AND p.id = page.id
       LEFT JOIN legislative_committees c
         ON page.kind = 'COMMITTEE' AND c.id = page.id
-      ORDER BY page.rank DESC, page.sort_date DESC NULLS LAST, page.id ASC
+      ORDER BY page.lead DESC, page.rank DESC, page.sort_date DESC NULLS LAST,
+        page.id ASC
     `;
   }
 
@@ -521,7 +521,20 @@ export class RegionSearchService {
         : Promise.resolve([]),
     ]);
     const billTake = remaining - props.length - committees.length;
-    return [...direct, ...bills.slice(0, billTake), ...props, ...committees];
+    // A committee whose name begins with what was typed is what the reader
+    // is spelling out: it leads, as on the results page. The rest follow.
+    const typed = query.toLowerCase();
+    const named = committees.filter((c) =>
+      c.label.toLowerCase().startsWith(typed),
+    );
+    const others = committees.filter((c) => !named.includes(c));
+    return [
+      ...direct,
+      ...named,
+      ...bills.slice(0, billTake),
+      ...props,
+      ...others,
+    ];
   }
 
   private async directMatches(
