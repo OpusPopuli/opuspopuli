@@ -14,6 +14,7 @@ import { Button, buttonVariants } from "@/components/ui/Button";
 import { ViewHeading } from "@/components/ui/ViewHeading";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { LocateForm } from "@/components/region/LocateForm";
+import { ADDRESSES_HREF } from "@/components/region/NoLocationState";
 import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { CountyDirectory } from "@/components/region/statewide/CountyDirectory";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
@@ -45,7 +46,7 @@ export function WhereFlow() {
 
   return (
     <div key={step}>
-      <p className="text-sm text-content-dim">
+      <p id={STEP_ID} className="text-sm text-content-dim">
         {t("where.step", { n: STEPS.indexOf(step) + 1, total: STEPS.length })}
       </p>
       {step === "county" && <CountyStep next={() => setStep("districts")} />}
@@ -61,6 +62,8 @@ export function WhereFlow() {
 }
 
 const HEADING = "font-serif text-3xl text-content";
+/** "Step n of 3", read with each step's heading as it takes focus. */
+const STEP_ID = "where-step";
 
 function CountyStep({ next }: Readonly<{ next: () => void }>) {
   const { t } = useTranslation("map");
@@ -69,7 +72,9 @@ function CountyStep({ next }: Readonly<{ next: () => void }>) {
 
   return (
     <>
-      <ViewHeading className={HEADING}>{t("where.title")}</ViewHeading>
+      <ViewHeading className={HEADING} describedBy={STEP_ID}>
+        {t("where.title")}
+      </ViewHeading>
       <p className="mt-2 text-content-dim">{t("where.county.body")}</p>
       <div className="mt-6">
         {counties.loading && <LoadingSkeleton count={3} height="h-10" />}
@@ -107,7 +112,7 @@ function DistrictsStep({
 
   return (
     <>
-      <ViewHeading className={HEADING}>
+      <ViewHeading className={HEADING} describedBy={STEP_ID}>
         {t("where.districts.title")}
       </ViewHeading>
       <p className="mt-2 text-content-dim">
@@ -139,7 +144,9 @@ function DoneStep() {
 
   return (
     <>
-      <ViewHeading className={HEADING}>{t("where.done.title")}</ViewHeading>
+      <ViewHeading className={HEADING} describedBy={STEP_ID}>
+        {t("where.done.title")}
+      </ViewHeading>
       {jurisdictions.length > 0 ? (
         <ul className="mt-4 list-disc space-y-1 pl-6 text-content">
           {jurisdictions.map(({ jurisdiction }) => (
@@ -174,7 +181,8 @@ function SignedIn() {
       <ViewHeading className={HEADING}>{t("where.title")}</ViewHeading>
       <p className="mt-2 text-content-dim">{t("where.signedIn.body")}</p>
       <Link
-        href="/settings/addresses"
+        href={ADDRESSES_HREF}
+        prefetch={false}
         className={cn(buttonVariants({ variant: "secondary" }), "mt-6")}
       >
         {t("where.signedIn.link")}

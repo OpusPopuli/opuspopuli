@@ -255,7 +255,7 @@ export function Header() {
           <div className="max-w-6xl mx-auto px-8 py-4 flex flex-col gap-3">
             <div className="flex items-center justify-end gap-2">
               <span className="mr-auto">
-                <LocationChip />
+                <LocationChip onNavigate={closeMenu} />
               </span>
               <ThemeToggle />
               <LanguageToggle />

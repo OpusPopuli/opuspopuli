@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
-import { WHERE_HREF } from "@/components/region/NoLocationState";
+import {
+  ADDRESSES_HREF,
+  WHERE_HREF,
+} from "@/components/region/NoLocationState";
 import { useHomeCounty } from "@/components/region/useHomeCounty";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
-
-/** Where a signed-in reader's location comes from, and changes. */
-const ADDRESSES_HREF = "/settings/addresses";
 
 const CHIP =
   "inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm text-content hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -21,13 +21,18 @@ const CHIP =
  * there's no location to show, and nothing while sign-in is still being
  * read, so it never flashes the wrong state.
  */
-export function LocationChip() {
+export function LocationChip({
+  onNavigate,
+}: Readonly<{
+  /** Called when one of its links is followed: the phone menu closes. */
+  onNavigate?: () => void;
+}>) {
   const { available, source } = useJurisdictions();
   if (!available || source === null) return null;
-  return <Chip />;
+  return <Chip onNavigate={onNavigate} />;
 }
 
-function Chip() {
+function Chip({ onNavigate }: Readonly<{ onNavigate?: () => void }>) {
   const { t } = useTranslation("map");
   const label = useCountyLabel();
   const { source, homeFips, clearLocation } = useJurisdictions();
@@ -40,6 +45,15 @@ function Chip() {
   const invite = useRef<HTMLAnchorElement>(null);
   const root = useRef<HTMLDivElement>(null);
 
+  // A county set again ends the "cleared" state, so a later clear from
+  // another tab doesn't pull focus here or announce it as this one's.
+  // Only on that change: right after Clear the old county may still show.
+  const [shownHome, setShownHome] = useState(homeFips);
+  if (shownHome !== homeFips) {
+    setShownHome(homeFips);
+    if (homeFips && !shownHome) setCleared(false);
+  }
+
   // After Clear the chip becomes the invitation: focus follows it, rather
   // than falling to the top of the page with the button that was removed.
   useEffect(() => {
@@ -48,18 +62,22 @@ function Chip() {
 
   useEffect(() => {
     if (!open) return;
+    // Escape closes this, not the phone menu around it: caught first, on
+    // the way down, and stopped there. The menu closing too would remove
+    // the chip with focus on it.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      event.stopPropagation();
       setOpen(false);
       toggle.current?.focus();
     };
     const onPointer = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
-    document.addEventListener("keydown", onKey);
+    globalThis.addEventListener("keydown", onKey, { capture: true });
     document.addEventListener("pointerdown", onPointer);
     return () => {
-      document.removeEventListener("keydown", onKey);
+      globalThis.removeEventListener("keydown", onKey, { capture: true });
       document.removeEventListener("pointerdown", onPointer);
     };
   }, [open]);
@@ -81,6 +99,7 @@ function Chip() {
           open={open}
           setOpen={setOpen}
           toggle={toggle}
+          onNavigate={onNavigate}
           onClear={() => {
             setOpen(false);
             setCleared(true);
@@ -93,6 +112,7 @@ function Chip() {
           href={visitor ? WHERE_HREF : ADDRESSES_HREF}
           prefetch={false}
           className={CHIP}
+          onClick={onNavigate}
         >
           <PinIcon />
           {t("where.title")}
@@ -109,6 +129,7 @@ function Menu({
   open,
   setOpen,
   toggle,
+  onNavigate,
   onClear,
 }: Readonly<{
   /** Null while the name loads: then the chip just says "Your county". */
@@ -117,6 +138,7 @@ function Menu({
   open: boolean;
   setOpen: (update: (was: boolean) => boolean) => void;
   toggle: React.RefObject<HTMLButtonElement | null>;
+  onNavigate?: () => void;
   onClear: () => void;
 }>) {
   const { t } = useTranslation("map");
@@ -149,7 +171,10 @@ function Menu({
                 href={visitor ? WHERE_HREF : ADDRESSES_HREF}
                 prefetch={false}
                 className="underline underline-offset-2"
-                onClick={() => setOpen(() => false)}
+                onClick={() => {
+                  setOpen(() => false);
+                  onNavigate?.();
+                }}
               >
                 {visitor ? t("chip.change") : t("chip.changeInSettings")}
               </Link>

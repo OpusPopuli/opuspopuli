@@ -205,8 +205,8 @@ test.describe("Region without an account (#1456)", () => {
     };
 
     await page.goto("/region/where");
-    // The page's own controls: the header's chip is a link of the same
-    // name, never one of these.
+    // Region pages have no <main> landmark yet; every name used below is
+    // unique on the page, the header's chip included.
     const main = page;
 
     // Step 1: the county, from the searchable list.
@@ -255,6 +255,30 @@ test.describe("Region without an account (#1456)", () => {
     ]);
     expect(JSON.stringify(stored)).not.toContain("1315 10th St");
     expect(await page.context().cookies()).toEqual([]);
+
+    // And Clear, from the header chip, by keyboard: on a phone it's in the
+    // menu, which opens from its button.
+    const menu = page.getByRole("button", { name: "Open menu" });
+    if (await menu.isVisible()) {
+      await tabTo(menu);
+      await page.keyboard.press("Enter");
+    }
+    const chip = page
+      .getByRole("button", { name: "Your county: Sonoma County" })
+      .locator("visible=true");
+    await tabTo(chip);
+    await page.keyboard.press("Enter");
+    await expect(chip).toHaveAttribute("aria-expanded", "true");
+    await tabTo(page.getByRole("button", { name: "Clear location" }));
+    await page.keyboard.press("Enter");
+    await expect(
+      page
+        .getByRole("link", { name: "Where do you live?" })
+        .locator("visible=true"),
+    ).toBeFocused();
+    const after = await page.evaluate(() => ({ ...localStorage }));
+    expect(after["op-visitor-county-v1"]).toBeUndefined();
+    expect(after["op-visitor-jurisdictions-v1"]).toBeUndefined();
   });
 
   test("restores a location on return, and forgets it all from the header chip", async ({

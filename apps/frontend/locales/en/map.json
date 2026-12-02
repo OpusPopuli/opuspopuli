@@ -52,7 +52,8 @@
       "district": "District {{district}}"
     },
     "entity": "this county",
-    "makeHome": "I live here"
+    "makeHome": "I live here",
+    "madeHome": "Saved as your county, on this device only. Change or clear it from your location at the top of the page."
   },
   "countiesTitle": "All counties",
   "levelNav": {
@@ -94,7 +95,7 @@
     "done": {
       "title": "Your districts",
       "countyOnly": "You chose {{county}}. Add your address any time, from your location at the top of the page, to see your own supervisor and legislators.",
-      "nothing": "We couldn't save where you live on this device, so you can still browse every county.",
+      "nothing": "You haven't said where you live yet. You can still browse every county.",
       "kept": "Only your county's code and your district ids are kept, on this device. Clear them any time from your location at the top of the page.",
       "toCounty": "Go to {{county}}",
       "toCounties": "See all counties"

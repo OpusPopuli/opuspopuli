@@ -9,6 +9,9 @@ import { useJurisdictions } from "./JurisdictionsContext";
 /** The where-flow (#1479): one way to say where you live, from anywhere. */
 export const WHERE_HREF = "/region/where";
 
+/** Where a signed-in reader's location comes from, and changes. */
+export const ADDRESSES_HREF = "/settings/addresses";
+
 /**
  * What a region page shows when it doesn't know where the reader lives.
  *

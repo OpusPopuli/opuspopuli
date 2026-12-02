@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
@@ -236,13 +236,37 @@ function useFollowHomeCounty(fips: string, homeFips: string | null) {
 function MakeHomeCounty({ fips }: Readonly<{ fips: string }>) {
   const { t } = useTranslation("map");
   const { source, homeFips, setCounty } = useJurisdictions();
-  if (source !== "device" || homeFips) return null;
+  const [saved, setSaved] = useState(false);
+  // The button goes once the county is yours, and the page reorders around
+  // it: focus moves to the line saying what happened as it appears, rather
+  // than falling to the top of the document with the button.
+  const focusOnMount = useCallback(
+    (el: HTMLParagraphElement | null) => el?.focus(),
+    [],
+  );
+
+  if (source !== "device") return null;
+  if (saved && homeFips === fips) {
+    return (
+      <p
+        ref={focusOnMount}
+        tabIndex={-1}
+        className="mt-3 text-sm text-content-dim focus:outline-none"
+      >
+        {t("countyView.madeHome")}
+      </p>
+    );
+  }
+  if (homeFips) return null;
   return (
     <Button
       size="sm"
       variant="secondary"
       className="mt-3"
-      onClick={() => setCounty(fips)}
+      onClick={() => {
+        setCounty(fips);
+        setSaved(true);
+      }}
     >
       {t("countyView.makeHome")}
     </Button>

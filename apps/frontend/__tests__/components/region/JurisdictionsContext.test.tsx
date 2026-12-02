@@ -279,6 +279,44 @@ describe("JurisdictionsProvider (#1456)", () => {
       expect(screen.getByTestId("home")).toHaveTextContent("null");
     });
 
+    it("keeps a chosen county for the page's life when storage refuses it", () => {
+      jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("QuotaExceededError");
+      });
+      renderProvider();
+      fireEvent.click(screen.getByText("choose alpine"));
+      expect(screen.getByTestId("home")).toHaveTextContent("06003");
+      jest.restoreAllMocks();
+      fireEvent.click(screen.getByText("clear"));
+      expect(screen.getByTestId("home")).toHaveTextContent("null");
+    });
+
+    it("starts over when a county is chosen before older districts name theirs", () => {
+      // A #1456 location: ids, no county key, and the districts not yet read.
+      localStorage.setItem(VISITOR_LOCATION_KEY, JSON.stringify([COUNTY_ID]));
+      mockUseQuery.mockImplementation(
+        (document: unknown, options: { skip?: boolean } = {}) =>
+          !options.skip && document === JURISDICTIONS_BY_IDS
+            ? { data: undefined, loading: true }
+            : { data: undefined, loading: false },
+      );
+      renderProvider();
+      fireEvent.click(screen.getByText("choose alpine"));
+      expect(readVisitorJurisdictionIds()).toEqual([]);
+      expect(localStorage.getItem(VISITOR_COUNTY_KEY)).toBe("06003");
+    });
+
+    it("follows a county chosen in another tab", () => {
+      renderProvider();
+      act(() => {
+        localStorage.setItem(VISITOR_COUNTY_KEY, "06003");
+        globalThis.dispatchEvent(
+          new StorageEvent("storage", { key: VISITOR_COUNTY_KEY }),
+        );
+      });
+      expect(screen.getByTestId("home")).toHaveTextContent("06003");
+    });
+
     it("ignores a stored county that isn't a county code", () => {
       localStorage.setItem(VISITOR_COUNTY_KEY, "<script>");
       renderProvider();

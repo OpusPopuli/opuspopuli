@@ -99,6 +99,19 @@ function sourceOf(authLoading: boolean, signedIn: boolean): JurisdictionSource {
 }
 
 /** A location `setLocation` was given, and whether storage accepted it. */
+/**
+ * Whether choosing `fips` leaves the stored districts describing somewhere
+ * else. With districts but no county known yet (a #1456 location still
+ * loading), it can't be told, so the location starts over.
+ */
+function districtsGoStale(
+  fips: string,
+  previous: string | null,
+  hasDistricts: boolean,
+): boolean {
+  return hasDistricts && previous !== fips;
+}
+
 interface Located {
   readonly rows: readonly JurisdictionData[];
   readonly persisted: boolean;
@@ -178,6 +191,9 @@ export function JurisdictionsProvider({
   const storedCounty =
     storedCountyRaw === null ? null : parseVisitorCounty(storedCountyRaw);
 
+  // A county chosen while storage refused it.
+  const [unsavedCounty, setUnsavedCounty] = useState<string | null>(null);
+
   const device = useQuery<JurisdictionsByIdsData>(JURISDICTIONS_BY_IDS, {
     variables: { ids: storedIds },
     skip: source !== "device" || current || storedIds.length === 0,
@@ -210,18 +226,21 @@ export function JurisdictionsProvider({
       if (source !== "device") return;
       // Districts from another county no longer describe where you live:
       // choosing a new county starts the location over.
-      const previous = deviceFips ?? storedCounty;
-      if (previous !== null && previous !== fips) {
+      const hasDistricts = storedIds.length > 0 || located !== null;
+      if (districtsGoStale(fips, deviceFips ?? storedCounty, hasDistricts)) {
         setLocated(null);
         clearVisitorJurisdictionIds();
       }
-      writeVisitorCounty(fips);
+      // Storage refused: keep the choice for the page's life, as
+      // `setLocation` does with districts.
+      setUnsavedCounty(writeVisitorCounty(fips) ? null : fips);
     },
-    [source, deviceFips, storedCounty],
+    [source, deviceFips, storedCounty, storedIds.length, located],
   );
 
   const clearLocation = useCallback(() => {
     setLocated(null);
+    setUnsavedCounty(null);
     clearVisitorLocation();
   }, []);
 
@@ -247,7 +266,7 @@ export function JurisdictionsProvider({
       return {
         ...shared,
         jurisdictions,
-        homeFips: countyFipsOf(jurisdictions) ?? storedCounty,
+        homeFips: countyFipsOf(jurisdictions) ?? unsavedCounty ?? storedCounty,
         loading: stored === null || device.loading,
         error: device.error,
       };
@@ -272,6 +291,7 @@ export function JurisdictionsProvider({
     device.error,
     stored,
     storedCounty,
+    unsavedCounty,
   ]);
 
   return (

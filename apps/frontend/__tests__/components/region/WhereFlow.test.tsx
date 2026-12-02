@@ -108,6 +108,8 @@ describe("WhereFlow (#1479)", () => {
     expect(h1()).toHaveTextContent("Your districts (optional)");
     // The step's heading takes focus, so a screen reader reads it next.
     expect(h1()).toHaveFocus();
+    // Read with the heading: where the reader is in the flow.
+    expect(h1()).toHaveAccessibleDescription("Step 2 of 3");
     expect(screen.getByText(/Sonoma County is set/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("find my districts"));
@@ -173,6 +175,21 @@ describe("WhereFlow (#1479)", () => {
       screen.getByRole("button", { name: "Use an address instead" }),
     );
     expect(h1()).toHaveTextContent("Your districts (optional)");
+  });
+
+  it("doesn't blame storage when the visitor skipped every step", () => {
+    mockList = { data: undefined, loading: false, error: new Error("down") };
+    render(<WhereFlow />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use an address instead" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Skip this step" }));
+    expect(
+      screen.getByText(/You haven't said where you live yet/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "See all counties" }),
+    ).toHaveAttribute("href", "/region/counties");
   });
 
   it("sends a signed-in reader to their addresses instead", () => {

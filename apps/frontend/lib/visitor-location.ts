@@ -36,18 +36,18 @@ const CHANGE_EVENT = "op-visitor-location-change";
  * so `useSyncExternalStore` can compare snapshots by value: parsing here
  * would hand React a new array on every call and loop the render.
  */
-export function visitorLocationSnapshot(): string {
+function snapshotOf(key: string): string {
   try {
-    return globalThis.localStorage?.getItem(VISITOR_LOCATION_KEY) ?? "";
+    return globalThis.localStorage?.getItem(key) ?? "";
   } catch {
     return "";
   }
 }
 
-/** Subscribe to changes from this tab and others. Returns the unsubscribe. */
-export function subscribeVisitorLocation(onChange: () => void): () => void {
+/** Subscribe to one key's changes, from this tab and others. */
+function subscribeTo(key: string, onChange: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === VISITOR_LOCATION_KEY) onChange();
+    if (event.key === null || event.key === key) onChange();
   };
   globalThis.addEventListener?.("storage", onStorage);
   globalThis.addEventListener?.(CHANGE_EVENT, onChange);
@@ -55,6 +55,15 @@ export function subscribeVisitorLocation(onChange: () => void): () => void {
     globalThis.removeEventListener?.("storage", onStorage);
     globalThis.removeEventListener?.(CHANGE_EVENT, onChange);
   };
+}
+
+export function visitorLocationSnapshot(): string {
+  return snapshotOf(VISITOR_LOCATION_KEY);
+}
+
+/** Subscribe to changes from this tab and others. Returns the unsubscribe. */
+export function subscribeVisitorLocation(onChange: () => void): () => void {
+  return subscribeTo(VISITOR_LOCATION_KEY, onChange);
 }
 
 /** Parse a snapshot into ids. Anything malformed reads as no location. */
@@ -114,11 +123,7 @@ export const VISITOR_COUNTY_KEY = "op-visitor-county-v1";
 const COUNTY_FIPS = /^\d{5}$/;
 
 export function visitorCountySnapshot(): string {
-  try {
-    return globalThis.localStorage?.getItem(VISITOR_COUNTY_KEY) ?? "";
-  } catch {
-    return "";
-  }
+  return snapshotOf(VISITOR_COUNTY_KEY);
 }
 
 /** The stored county, or null when there's none or it isn't a county code. */
@@ -127,15 +132,7 @@ export function parseVisitorCounty(raw: string): string | null {
 }
 
 export function subscribeVisitorCounty(onChange: () => void): () => void {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === VISITOR_COUNTY_KEY) onChange();
-  };
-  globalThis.addEventListener?.("storage", onStorage);
-  globalThis.addEventListener?.(CHANGE_EVENT, onChange);
-  return () => {
-    globalThis.removeEventListener?.("storage", onStorage);
-    globalThis.removeEventListener?.(CHANGE_EVENT, onChange);
-  };
+  return subscribeTo(VISITOR_COUNTY_KEY, onChange);
 }
 
 export function writeVisitorCounty(fips: string): boolean {

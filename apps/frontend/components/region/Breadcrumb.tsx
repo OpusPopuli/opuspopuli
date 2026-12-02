@@ -91,7 +91,7 @@ export function Breadcrumb({
       label:
         layerName(layer, jurisdictions, t("layer.federal.title")) ??
         t(`stack.levels.${levelSlug(layer)}`),
-      href: onLayerRoot ? undefined : layerHref(layer, homeFips ?? null),
+      href: onLayerRoot ? undefined : layerHref(layer, homeFips),
     });
   }
 
