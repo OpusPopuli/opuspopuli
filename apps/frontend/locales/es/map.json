@@ -60,7 +60,7 @@
     "county": "Condado",
     "city": "Ciudad y pueblo",
     "up": "Un nivel arriba",
-    "focus": "Tu enfoque",
+    "focus": "Tu foco",
     "down": "Un nivel abajo"
   },
   "city": {
@@ -68,8 +68,8 @@
     "comingLater": "Próximamente.",
     "body": "Los concejos municipales y las juntas de los pueblos aún no están en el registro. Empezamos por el condado, donde una persona cuenta más.",
     "meanwhileTitle": "Mientras tanto",
-    "meanwhile": "En la mayoría de los lugares tu condado también sirve a quienes viven en una ciudad: organiza las elecciones, guarda los registros de propiedad y civiles, administra la cárcel y presta servicios de salud pública y sociales, vivas donde vivas en el condado.",
-    "toCounty": "Ir al {{county}}",
+    "meanwhile": "En la mayoría de los lugares tu condado también sirve a quienes viven en una ciudad: organiza las elecciones, guarda los registros de propiedad, administra la cárcel y presta servicios de salud pública y sociales, a menudo también los registros civiles.",
+    "toCounty": "Ir a {{county}}",
     "toCounties": "Encuentra tu condado"
   }
 }

@@ -5,6 +5,7 @@ import {
   Breadcrumb,
   type BreadcrumbSegment,
 } from "@/components/region/Breadcrumb";
+import { ViewHeading } from "@/components/ui/ViewHeading";
 
 export interface RegionPageHeaderProps {
   /** The tail of the trail. Root and layer are derived from the pathname. */
@@ -26,6 +27,11 @@ export interface RegionPageHeaderProps {
   readonly title?: string;
   /** The line under the title: body, seats, next meeting. */
   readonly meta?: ReactNode;
+  /**
+   * The breadcrumb trail. Off where the level strip (#1478) already says
+   * where the reader is, so a page doesn't announce "current page" twice.
+   */
+  readonly trail?: boolean;
   readonly children?: ReactNode;
 }
 
@@ -50,15 +56,18 @@ export function RegionPageHeader({
   control,
   title,
   meta,
+  trail = true,
   children,
 }: RegionPageHeaderProps) {
   return (
     <>
       {/* Opaque: a translucent bar's effective background is whatever scrolls
           behind it, so the breadcrumb links cannot be held to 4.5:1 — #1213. */}
-      <div className="sticky top-[var(--op-header-h)] z-30 border-b border-line bg-surface py-3">
-        <Breadcrumb segments={segments} />
-      </div>
+      {trail && (
+        <div className="sticky top-[var(--op-header-h)] z-30 border-b border-line bg-surface py-3">
+          <Breadcrumb segments={segments} />
+        </div>
+      )}
 
       {(eyebrow || control) && (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
@@ -66,10 +75,12 @@ export function RegionPageHeader({
           {control}
         </div>
       )}
+      {/* Takes focus when the reader's own action brought this view
+          (decision 5): from the level strip, a link, a lookup. */}
       {title && (
-        <h1 className="mt-5 font-serif text-5xl leading-none text-content">
+        <ViewHeading className="mt-5 font-serif text-5xl leading-none text-content">
           {title}
-        </h1>
+        </ViewHeading>
       )}
       {meta && <p className="mt-4 text-lg text-content-dim">{meta}</p>}
       {children}

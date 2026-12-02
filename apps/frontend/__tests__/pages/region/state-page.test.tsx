@@ -29,49 +29,68 @@ jest.mock("next/link", () => {
 jest.mock("@/components/region/LocateForm", () => ({
   VisitorLocationControl: () => null,
 }));
-jest.mock("@/lib/shapes/use-shape-file", () => ({
-  useRegionShapesFile: () => ({
-    viewBox: [0, 0, 10, 10],
-    shapes: [
-      {
-        jurisdictionId: "a",
-        fipsCode: "99001",
-        name: "A",
-        type: "COUNTY",
-        path: "M0 0h9v9Z",
-        insetPath: null,
-        source: {
-          name: "Counties",
-          url: "https://example.gov/c",
-          retrievedAt: "2026-11-27T00:00:00Z",
-        },
+
+const SHAPES = {
+  viewBox: [0, 0, 10, 10],
+  shapes: [
+    {
+      jurisdictionId: "a",
+      fipsCode: "99001",
+      name: "A",
+      type: "COUNTY",
+      path: "M0 0h9v9Z",
+      insetPath: null,
+      source: {
+        name: "Counties",
+        url: "https://example.gov/c",
+        retrievedAt: "2026-11-27T00:00:00Z",
       },
-    ],
-  }),
+    },
+  ],
+};
+
+let mockShapeRead: { value: unknown; settled: boolean } = {
+  value: SHAPES,
+  settled: true,
+};
+jest.mock("@/lib/shapes/use-shape-file", () => ({
+  useRegionShapesFileState: () => mockShapeRead,
 }));
 
 let mockJurisdictions: unknown[] = [];
+let mockPlaceError: unknown = null;
+let mockSource: "account" | "device" | null = null;
 jest.mock("@/components/region/JurisdictionsContext", () => ({
   useJurisdictions: () => ({
     jurisdictions: mockJurisdictions,
     loading: false,
-    source: mockJurisdictions.length ? "device" : null,
+    error: mockPlaceError,
+    source: mockSource ?? (mockJurisdictions.length ? "device" : null),
   }),
 }));
 
+let mockRegion: { data?: unknown; loading: boolean } = {
+  data: { regionInfo: { id: "r", name: "Example State" } },
+  loading: false,
+};
+
 const mockUseQuery = useQuery as jest.Mock;
+
+const FIND_YOURS = "Find where you live to see your own state legislators.";
 
 beforeEach(() => {
   mockJurisdictions = [];
+  mockPlaceError = null;
+  mockSource = null;
+  mockShapeRead = { value: SHAPES, settled: true };
+  mockRegion = {
+    data: { regionInfo: { id: "r", name: "Example State" } },
+    loading: false,
+  };
   mockUseQuery.mockImplementation(
     (doc: unknown, options: { skip?: boolean } = {}) => {
       if (options.skip) return { data: undefined, loading: false };
-      if (doc === GET_REGION_INFO) {
-        return {
-          data: { regionInfo: { id: "r", name: "Example State" } },
-          loading: false,
-        };
-      }
+      if (doc === GET_REGION_INFO) return mockRegion;
       if (doc === GET_REPRESENTATIVES_BY_DISTRICTS) {
         return {
           data: {
@@ -101,11 +120,7 @@ describe("state view (#1478)", () => {
     expect(
       screen.getByRole("navigation", { name: "Levels of government" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Find where you live to see your own state legislators.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(FIND_YOURS)).toBeInTheDocument();
     expect(screen.queryByText(/Jim Wood/)).not.toBeInTheDocument();
   });
 
@@ -150,10 +165,52 @@ describe("state view (#1478)", () => {
       screen.getByRole("heading", { level: 1, name: "California" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Jim Wood/)).toBeInTheDocument();
+    expect(screen.queryByText(FIND_YOURS)).not.toBeInTheDocument();
+  });
+
+  it("waits for the region's name rather than show a nameless page", () => {
+    mockRegion = { data: undefined, loading: true };
+    render(<StateLayerPage />);
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+  });
+
+  it("falls back to a generic name when the region can't be read", () => {
+    mockRegion = { data: undefined, loading: false };
+    render(<StateLayerPage />);
     expect(
-      screen.queryByText(
-        "Find where you live to see your own state legislators.",
-      ),
-    ).not.toBeInTheDocument();
+      screen.getByRole("heading", { level: 1, name: "State" }),
+    ).toBeInTheDocument();
+  });
+
+  it("holds the map's box while the outlines load", () => {
+    mockShapeRead = { value: null, settled: false };
+    const { container } = render(<StateLayerPage />);
+    expect(screen.queryByTestId("shapes")).not.toBeInTheDocument();
+    expect(container.querySelector('[class*="aspect-[10/11]"]')).not.toBeNull();
+  });
+
+  it("draws nothing when the read came back with no outlines", () => {
+    mockShapeRead = {
+      value: { viewBox: [0, 0, 1, 1], shapes: [] },
+      settled: true,
+    };
+    render(<StateLayerPage />);
+    expect(screen.queryByTestId("shapes")).not.toBeInTheDocument();
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+  });
+
+  it("doesn't tell a signed-in reader whose districts failed to find where they live", () => {
+    mockPlaceError = new Error("down");
+    mockSource = "account";
+    render(<StateLayerPage />);
+    expect(screen.queryByText(FIND_YOURS)).not.toBeInTheDocument();
+  });
+
+  it("shows the level strip in place of the breadcrumb trail", () => {
+    render(<StateLayerPage />);
+    expect(
+      screen.getByRole("navigation", { name: "Levels of government" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Where you live")).not.toBeInTheDocument();
   });
 });

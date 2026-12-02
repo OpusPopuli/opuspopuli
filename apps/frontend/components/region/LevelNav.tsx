@@ -16,7 +16,9 @@ interface LevelNavProps {
   /**
    * The county the strip's centre names and links to: the county being
    * viewed, on a county's page. Elsewhere it's the reader's own county, or
-   * every county when that isn't known.
+   * every county when that isn't known. So after browsing another county,
+   * "up a level" and back returns to your own: the strip is about where you
+   * live, and "All counties" is the way back to the rest.
    */
   readonly county?: { readonly fips: string; readonly name: string };
 }
@@ -92,7 +94,9 @@ export function LevelNav({ current, county }: LevelNavProps) {
               {here ? (
                 <span
                   aria-current="page"
-                  className="block rounded border-b-[3px] border-accent px-2 py-1"
+                  // Ink, not gold: the marker that says "you are here" must
+                  // reach 3:1 against the page (WCAG 1.4.11).
+                  className="block border-b-[3px] border-content px-2 py-1"
                 >
                   {body}
                 </span>

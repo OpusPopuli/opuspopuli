@@ -41,6 +41,7 @@ export function LayerPageShell({
     <div className="mx-auto max-w-3xl px-8 py-12">
       {nav}
       <RegionPageHeader
+        trail={!nav}
         title={name}
         meta={meta}
         eyebrow={<LevelPill level={level} label={levelLabel} />}

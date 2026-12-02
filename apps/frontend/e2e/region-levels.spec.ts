@@ -39,7 +39,17 @@ function answer(query: string): unknown {
   }
   if (query.includes("countyThresholds")) return { countyThresholds: [SONOMA] };
   if (query.includes("regionInfo")) {
-    return { regionInfo: { id: "r", name: "California" } };
+    return {
+      regionInfo: {
+        id: "california",
+        name: "California",
+        description: "A test region",
+        timezone: "America/Los_Angeles",
+        dataSourceUrls: ["https://example.com/data"],
+        supportedDataTypes: ["PROPOSITIONS", "MEETINGS", "REPRESENTATIVES"],
+        civics: null,
+      },
+    };
   }
   if (query.includes("bills(")) {
     return { bills: { items: [], total: 0, hasMore: false } };
@@ -89,9 +99,10 @@ test.describe("Level strip (#1478)", () => {
     await strip.getByRole("link", { name: /State/ }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/region\/state$/);
+    // Focus follows the reader to the new view's heading (decision 5).
     await expect(
       page.getByRole("heading", { level: 1, name: "California" }),
-    ).toBeVisible();
+    ).toBeFocused();
 
     await page
       .getByRole("navigation", { name: "Levels of government" })
@@ -99,6 +110,9 @@ test.describe("Level strip (#1478)", () => {
       .focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/region\/city$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "City & town" }),
+    ).toBeFocused();
     await expect(page.getByText("Coming later.")).toBeVisible();
   });
 
