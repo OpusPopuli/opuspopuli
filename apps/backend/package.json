@@ -88,6 +88,7 @@
     "@opuspopuli/secrets-provider": "workspace:*",
     "@opuspopuli/storage-provider": "workspace:*",
     "@opuspopuli/vectordb-provider": "workspace:*",
+    "@resvg/resvg-js": "^2.6.2",
     "@simplewebauthn/server": "^13.2.2",
     "@willsoto/nestjs-prometheus": "^6.0.2",
     "@xenova/transformers": "^2.17.2",

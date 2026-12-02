@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import type { DataSourceConfig } from '@opuspopuli/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import { CountyThresholdSyncService } from '../../../src/apps/region/src/domains/county-threshold-sync.service';
+import type { ShapesPublisherService } from '../../../src/apps/region/src/domains/shapes/shapes-publisher.service';
 import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
 
 const FIXTURE = join(
@@ -109,6 +110,57 @@ describe('CountyThresholdSyncService (#1107, real DB)', () => {
       expect(row.gubernatorialYear).toBe(2022);
       expect(row.gubernatorialVotes).toBeGreaterThan(0);
     }
+  });
+
+  it('records the law the source declares on every row, and none when it declares none (#1113)', async () => {
+    await svc.sync([VOTES_SOURCE], 'CA');
+    expect(
+      await db.countyThreshold.count({
+        where: { legalBasisCitation: { not: null } },
+      }),
+    ).toBe(0);
+
+    await svc.sync(
+      [
+        {
+          ...VOTES_SOURCE,
+          legalBasis: {
+            citation: 'Example Elections Code §100',
+            url: 'https://law.example.gov/100',
+          },
+        },
+      ],
+      'CA',
+    );
+    const rows = await db.countyThreshold.findMany({
+      select: { legalBasisCitation: true, legalBasisUrl: true },
+    });
+    expect(rows).toHaveLength(58);
+    for (const row of rows) {
+      expect(row).toEqual({
+        legalBasisCitation: 'Example Elections Code §100',
+        legalBasisUrl: 'https://law.example.gov/100',
+      });
+    }
+  });
+
+  it('republishes the share cards after writing, and a failed publish does not undo the write (#1113)', async () => {
+    const publish = jest
+      .fn()
+      .mockResolvedValue({ files: 0, bytes: 0, pruned: 0 });
+    const withCards = new CountyThresholdSyncService(db, {
+      publish,
+    } as unknown as ShapesPublisherService);
+
+    await withCards.sync([VOTES_SOURCE], 'CA');
+    expect(publish).toHaveBeenCalledTimes(1);
+    // After the rows, so the cards draw the figures just written.
+    expect(await db.countyThreshold.count()).toBe(58);
+
+    publish.mockRejectedValueOnce(new Error('storage down'));
+    await expect(withCards.sync([VOTES_SOURCE], 'CA')).resolves.toMatchObject({
+      updated: 58,
+    });
   });
 
   it('produces the canonical Nevada County figure end to end', async () => {

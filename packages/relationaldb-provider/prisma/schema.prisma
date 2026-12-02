@@ -3434,6 +3434,11 @@ model CountyThreshold {
   sourceUrl   String   @map("source_url")
   retrievedAt DateTime @map("retrieved_at") @db.Timestamptz
 
+  /// The law the threshold is computed under, as the region's vote-total
+  /// source declares it (#1113). Both or neither.
+  legalBasisCitation String? @map("legal_basis_citation")
+  legalBasisUrl      String? @map("legal_basis_url")
+
   @@map("county_thresholds")
 }
 

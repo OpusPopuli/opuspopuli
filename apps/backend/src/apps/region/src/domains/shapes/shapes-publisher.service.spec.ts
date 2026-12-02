@@ -57,9 +57,32 @@ const countyFrame = (id: string, fipsCode: string | null) => ({
   shapes: [row(id, 'COUNTY', fipsCode)],
 });
 
+/** A county's threshold row, as the snapshot reads it (#1113). */
+const threshold = (fips: string, votes: number, citation?: string) => ({
+  fips,
+  gubernatorialVotes: votes,
+  sourceUrl: 'https://elections.example.gov/sov.xlsx',
+  retrievedAt: new Date('2026-09-04T00:00:00Z'),
+  legalBasisCitation: citation ?? null,
+  legalBasisUrl: citation ? 'https://law.example.gov/100' : null,
+  jurisdiction: { name: `County ${fips}` },
+});
+
+const json = (body: string) => ({
+  body: Buffer.from(body, 'utf8'),
+  contentType: 'application/json',
+});
+
+/** A publisher that can't find its card fonts. */
+class FontlessPublisher extends ShapesPublisherService {
+  protected override readonly fontDir = null;
+}
+
 function setup(
   opts: {
     frames?: unknown[];
+    thresholds?: unknown[];
+    fontless?: boolean;
     locked?: boolean;
     /** The version the live manifest names; null when it can't be read. */
     live?: string | null;
@@ -79,6 +102,9 @@ function setup(
             countyFrame('ca-b', '06097'),
           ],
         ),
+    },
+    countyThreshold: {
+      findMany: jest.fn().mockResolvedValue(opts.thresholds ?? []),
     },
   };
   // Recorded and pruned on the ordinary connection, never in the snapshot
@@ -115,7 +141,8 @@ function setup(
     } as Response),
   ) as unknown as typeof fetch;
 
-  const publisher = new ShapesPublisherService(
+  const Publisher = opts.fontless ? FontlessPublisher : ShapesPublisherService;
+  const publisher = new Publisher(
     db as unknown as DbService,
     storage as unknown as IStorageProvider | null,
   );
@@ -214,7 +241,6 @@ describe('ShapesPublisherService (#1498)', () => {
     await publisher.publish();
 
     for (const c of storage!.putStream!.mock.calls) {
-      expect(c[3].contentType).toBe('application/json');
       expect(c[3].cacheMaxAgeSeconds).toBe(
         c[1] === MANIFEST_KEY ? 60 : 31_536_000,
       );
@@ -351,11 +377,105 @@ describe('ShapesPublisherService (#1498)', () => {
   });
 });
 
+describe('ShapesPublisherService share cards (#1113)', () => {
+  const pngBody = async (storage: StorageMock | null, key: string) => {
+    const call = storage!.putStream!.mock.calls.find((c) => c[1] === key)!;
+    const chunks: Buffer[] = [];
+    for await (const chunk of call[2]()) chunks.push(Buffer.from(chunk));
+    return { body: Buffer.concat(chunks), options: call[3] };
+  };
+
+  it('publishes one PNG card per county with a threshold, in the same version', async () => {
+    const { publisher, storage } = setup({
+      thresholds: [
+        threshold('06097', 197_454, 'Example Elections Code §100'),
+        threshold('06075', 301_466),
+      ],
+    });
+
+    const { version: v, files } = await publisher.publish();
+
+    expect(keys(storage)).toEqual([
+      `${v}/card-06075.png`,
+      `${v}/card-06097.png`,
+      `${v}/county-06075.json`,
+      `${v}/county-06097.json`,
+      `${v}/region-COUNTY.json`,
+      `${v}/region-STATE_SENATE_DISTRICT.json`,
+      MANIFEST_KEY,
+    ]);
+    expect(files).toBe(6);
+
+    const card = await pngBody(storage, `${v}/card-06097.png`);
+    // The PNG signature, and the size a link preview expects.
+    expect(card.body.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+    expect(card.body.readUInt32BE(16)).toBe(1200);
+    expect(card.body.readUInt32BE(20)).toBe(630);
+    expect(card.options).toMatchObject({
+      contentType: 'image/png',
+      contentLength: card.body.byteLength,
+      cacheMaxAgeSeconds: 31_536_000,
+    });
+
+    const manifest = JSON.parse(
+      (await pngBody(storage, MANIFEST_KEY)).body.toString('utf8'),
+    );
+    expect(manifest.cards).toEqual({
+      '06075': `${v}/card-06075.png`,
+      '06097': `${v}/card-06097.png`,
+    });
+  });
+
+  it('moves to a new version when a threshold changes, so no preview keeps the old figure', async () => {
+    const before = await setup({
+      thresholds: [threshold('06097', 197_454)],
+    }).publisher.publish();
+    const after = await setup({
+      thresholds: [threshold('06097', 201_000)],
+    }).publisher.publish();
+    const same = await setup({
+      thresholds: [threshold('06097', 197_454)],
+    }).publisher.publish();
+
+    expect(after.version).not.toBe(before.version);
+    expect(same.version).toBe(before.version);
+  });
+
+  it('still publishes the shapes when the fonts are missing, without cards', async () => {
+    const { publisher, storage, tx } = setup({
+      fontless: true,
+      thresholds: [threshold('06097', 197_454)],
+    });
+
+    const result = await publisher.publish();
+
+    expect(result.files).toBe(4);
+    expect(keys(storage).some((k) => k.includes('card-'))).toBe(false);
+    expect(tx.countyThreshold.findMany).not.toHaveBeenCalled();
+    const manifest = JSON.parse(
+      (await pngBody(storage, MANIFEST_KEY)).body.toString('utf8'),
+    );
+    expect(manifest).not.toHaveProperty('cards');
+  });
+
+  it('never puts a FIPS that is not a plain code into a card key', async () => {
+    const { publisher, storage } = setup({
+      thresholds: [threshold('../x', 100), threshold('06075', 100)],
+    });
+    await publisher.publish();
+    const cards = keys(storage).filter((k) => k.includes('card-'));
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatch(/card-06075\.png$/);
+  });
+});
+
 describe('versionOf', () => {
   const files = (body: string) =>
     new Map([
-      ['county-06075.json', '{"a":1}'],
-      ['region-COUNTY.json', body],
+      ['county-06075.json', json('{"a":1}')],
+      ['region-COUNTY.json', json(body)],
     ]);
 
   it('is the same for the same bytes and different for any change', () => {
@@ -364,8 +484,8 @@ describe('versionOf', () => {
   });
 
   it('tells a renamed file from a moved byte', () => {
-    const a = new Map([['ab', 'c']]);
-    const b = new Map([['a', 'bc']]);
+    const a = new Map([['ab', json('c')]]);
+    const b = new Map([['a', json('bc')]]);
     expect(versionOf(a)).not.toBe(versionOf(b));
   });
 });
@@ -375,9 +495,10 @@ describe('manifestFor', () => {
     const manifest = manifestFor(
       'abcdef0123456789',
       new Map([
-        ['county-06075.json', '{}'],
-        ['region-COUNTY.json', '{}'],
-        ['region-CONGRESSIONAL_DISTRICT.json', '{}'],
+        ['card-06075.png', json('')],
+        ['county-06075.json', json('{}')],
+        ['region-COUNTY.json', json('{}')],
+        ['region-CONGRESSIONAL_DISTRICT.json', json('{}')],
       ]),
     );
     expect(manifest).toMatchObject({
@@ -389,6 +510,15 @@ describe('manifestFor', () => {
           'abcdef0123456789/region-CONGRESSIONAL_DISTRICT.json',
       },
       counties: { '06075': 'abcdef0123456789/county-06075.json' },
+      cards: { '06075': 'abcdef0123456789/card-06075.png' },
     });
+  });
+
+  it('leaves cards out when there are none', () => {
+    const manifest = manifestFor(
+      'abcdef0123456789',
+      new Map([['region-COUNTY.json', json('{}')]]),
+    );
+    expect(manifest).not.toHaveProperty('cards');
   });
 });

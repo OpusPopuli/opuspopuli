@@ -9,6 +9,7 @@ import {
 import { DataType, type DataSourceConfig } from '@opuspopuli/common';
 import {
   CountyThresholdSyncService,
+  legalBasisOf,
   normalizeCountyName,
   parseDelimited,
 } from './county-threshold-sync.service';
@@ -63,6 +64,42 @@ describe('normalizeCountyName', () => {
     // The jurisdictions table says "Nevada County"; the state's spreadsheet
     // says "Nevada". Both sides normalize or every county misses its FIPS.
     expect(normalizeCountyName(input)).toBe(expected);
+  });
+});
+
+describe('legalBasisOf (#1113)', () => {
+  const source = (legalBasis?: unknown) =>
+    ({
+      url: 'https://elections.example.gov/sov.xlsx',
+      dataType: DataType.COUNTY_THRESHOLDS,
+      contentGoal: 'County totals for the governor',
+      legalBasis,
+    }) as DataSourceConfig;
+
+  it('reads the citation and link the region declares', () => {
+    expect(
+      legalBasisOf(
+        source({
+          citation: ' Example Elections Code §100 ',
+          url: 'https://law.example.gov/100',
+        }),
+      ),
+    ).toEqual({
+      citation: 'Example Elections Code §100',
+      url: 'https://law.example.gov/100',
+    });
+  });
+
+  it.each([
+    ['none', undefined],
+    ['no link', { citation: 'Code §1' }],
+    ['no citation', { citation: '  ', url: 'https://law.example.gov/1' }],
+    [
+      'a link that is not https',
+      { citation: 'Code §1', url: 'javascript:alert(1)' },
+    ],
+  ])('is null with %s', (_label, legalBasis) => {
+    expect(legalBasisOf(source(legalBasis))).toBeNull();
   });
 });
 
