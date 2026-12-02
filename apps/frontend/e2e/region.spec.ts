@@ -584,13 +584,18 @@ test.describe("Region Page", () => {
     ).toBeVisible();
   });
 
-  test("does not render a city layer", async ({ page }) => {
-    // Deliberately omitted: the city is the smallest unit and probably
-    // where a reader has the most leverage, which is exactly why it is
-    // left out rather than stubbed with a permanent "Building" row.
+  test("offers city & town down a level, from the reader's county (#1478)", async ({
+    page,
+  }) => {
+    // The city isn't in the record yet; the strip says so honestly with a
+    // "Coming later" page rather than leaving the level out (decision 3).
     await page.goto("/region");
-
-    await expect(page.locator('a[href="/region/city"]')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/region\/county\/06097$/);
+    await expect(
+      page
+        .getByRole("navigation", { name: "Levels of government" })
+        .getByRole("link", { name: /City & town/ }),
+    ).toHaveAttribute("href", "/region/city");
   });
 
   test("leads the reader's county with their own supervisor (R3)", async ({

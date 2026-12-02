@@ -53,5 +53,23 @@
     },
     "entity": "this county"
   },
-  "countiesTitle": "All counties"
+  "countiesTitle": "All counties",
+  "levelNav": {
+    "label": "Levels of government",
+    "state": "State",
+    "county": "County",
+    "city": "City & town",
+    "up": "Up a level",
+    "focus": "Your focus",
+    "down": "Down a level"
+  },
+  "city": {
+    "title": "City & town",
+    "comingLater": "Coming later.",
+    "body": "City councils and town boards aren't in the record yet. We're starting with the county, where one person counts most.",
+    "meanwhileTitle": "Meanwhile",
+    "meanwhile": "In most places your county serves city residents too: it runs elections, keeps property records, runs the jail, and provides public health and social services, often including vital records.",
+    "toCounty": "Go to {{county}}",
+    "toCounties": "Find your county"
+  }
 }

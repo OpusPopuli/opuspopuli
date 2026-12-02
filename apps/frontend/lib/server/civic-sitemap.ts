@@ -39,14 +39,15 @@ export const CIVIC_SITEMAP_IDS = [
 export type CivicSitemapId = (typeof CIVIC_SITEMAP_IDS)[number];
 
 /**
- * The section pages worth a search result. Left out: the state layer and
- * search, which show a crawler nothing but a lookup form or an empty query,
- * and federal, which the map-first design no longer links. Each county has
+ * The section pages worth a search result. Left out: search, which shows a
+ * crawler an empty query; the city view, which says "coming later"; and
+ * federal, which the map-first design no longer links. Each county has
  * its own page (#1477), listed in the "counties" sitemap.
  */
 const SECTIONS = [
   "/region",
   "/region/counties",
+  "/region/state",
   "/region/propositions",
   "/region/bills",
   "/region/representatives",

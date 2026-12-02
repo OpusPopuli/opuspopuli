@@ -6,8 +6,10 @@ import { useTranslation } from "react-i18next";
 import {
   GET_BILLS,
   GET_PROPOSITIONS,
+  GET_REGION_INFO,
   type BillsData,
   type PropositionsData,
+  type RegionInfoData,
 } from "@/lib/graphql/region";
 import { STATEWIDE_INITIATIVE } from "@/lib/graphql/counties";
 import {
@@ -18,13 +20,16 @@ import {
   LayerSection,
   Ledger,
 } from "@/components/region/LayerPageShell";
-import { LoadingSkeleton } from "@/components/region/ListStates";
+import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
-import { NoLocationState } from "@/components/region/NoLocationState";
 import { VisitorLocationControl } from "@/components/region/LocateForm";
 import { findState } from "@/lib/region-stack";
 import { useStateLegislators } from "@/lib/hooks/useStateLegislators";
 import { formatDate } from "@/lib/format";
+import { useRegionShapesFileState } from "@/lib/shapes/use-shape-file";
+import { Shapes } from "@/components/map/Shapes";
+import { ShapeSources, distinctSources } from "@/components/map/ShapeSources";
+import { LevelNav } from "@/components/region/LevelNav";
 
 const RECENT_LIMIT = 5;
 
@@ -39,7 +44,10 @@ const RECENT_LIMIT = 5;
 export default function StateLayerPage() {
   const { t, i18n } = useTranslation("region");
 
-  const { jurisdictions, loading } = useJurisdictions();
+  const { jurisdictions, loading, error, source } = useJurisdictions();
+  // A signed-in reader's districts failed to load: their legislators can't
+  // be shown, and "find where you live" would be wrong about them.
+  const districtsFailed = Boolean(error) && source !== "device";
   const { data: billData } = useQuery<BillsData>(GET_BILLS, {
     variables: { take: RECENT_LIMIT },
   });
@@ -48,20 +56,23 @@ export default function StateLayerPage() {
   });
 
   const legislators = useStateLegislators(jurisdictions);
+  // Up a level from any county, for anyone (#1478): the state is named by
+  // the reader's own districts when they're known, otherwise by the region.
+  const { data: regionData, loading: regionLoading } =
+    useQuery<RegionInfoData>(GET_REGION_INFO);
+  const shapeRead = useRegionShapesFileState("COUNTY", false);
+  const shapes =
+    shapeRead.value && shapeRead.value.shapes.length > 0
+      ? shapeRead.value
+      : null;
 
-  if (loading) {
+  const located = findState(jurisdictions);
+  const stateName = located?.name ?? regionData?.regionInfo?.name;
+
+  if (loading || (!stateName && regionLoading)) {
     return (
       <div className="mx-auto max-w-3xl px-8 py-12">
         <LoadingSkeleton count={3} height="h-20" />
-      </div>
-    );
-  }
-
-  const state = findState(jurisdictions);
-  if (!state) {
-    return (
-      <div className="mx-auto max-w-3xl px-8 py-12">
-        <NoLocationState />
       </div>
     );
   }
@@ -86,10 +97,36 @@ export default function StateLayerPage() {
     <LayerPageShell
       level="STATE"
       levelLabel={t("stack.levels.state")}
-      name={state.name}
+      name={stateName ?? t("stack.levels.state")}
+      nav={<LevelNav current="STATE" />}
       meta={t("layer.state.legislature")}
       header={
         <div className="mt-8">
+          {/* The state's shape (#1478): every county's outline, as the
+              statewide map draws them. A picture, so aria-hidden. */}
+          {/* The box is held while the outlines load, so the content below
+              doesn't move once they arrive. */}
+          {!shapeRead.settled && (
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-8 aspect-[10/11] w-full max-w-[320px]"
+            />
+          )}
+          {shapes && (
+            <figure className="mx-auto mb-8 w-full max-w-[320px]">
+              <Shapes
+                viewBox={shapes.viewBox}
+                items={shapes.shapes.map((shape) => ({
+                  id: shape.jurisdictionId,
+                  d: shape.path,
+                  tone: "land" as const,
+                }))}
+              />
+              <figcaption className="mt-2 text-xs text-content-dim">
+                <ShapeSources sources={distinctSources(shapes.shapes)} />
+              </figcaption>
+            </figure>
+          )}
           <div className="border-l-[3px] border-line bg-surface-sunk px-6 py-5">
             <p className="font-serif text-5xl leading-none tabular-nums text-content">
               {nf.format(STATEWIDE_INITIATIVE.statute)}
@@ -160,6 +197,23 @@ export default function StateLayerPage() {
             />
           ))}
         </LayerSection>
+      )}
+
+      {districtsFailed && (
+        <div className="mb-8">
+          <ErrorState entity={t("layer.state.yourSeats")} />
+        </div>
+      )}
+      {!located && !districtsFailed && (
+        <p className="mb-8 text-sm text-content-dim">
+          <Link
+            href="/region"
+            prefetch={false}
+            className="underline underline-offset-2"
+          >
+            {t("layer.state.findYours")}
+          </Link>
+        </p>
       )}
 
       <Ledger when={t("layer.when")} what={t("layer.state.whatDid")}>

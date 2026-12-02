@@ -25,6 +25,7 @@ import { useCountySupervisorsStatus } from "@/lib/hooks/useCountySupervisors";
 import { useStateLegislatorsStatus } from "@/lib/hooks/useStateLegislators";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { ViewHeading } from "@/components/ui/ViewHeading";
+import { LevelNav } from "@/components/region/LevelNav";
 import { CountyShape } from "@/components/map/CountyShape";
 import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { VisitorLocationControl } from "@/components/region/LocateForm";
@@ -166,6 +167,10 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
 
   return (
     <article>
+      <LevelNav
+        current="COUNTY"
+        county={{ fips: county.fips, name: county.name }}
+      />
       <header>
         <ViewHeading className="font-serif text-3xl text-content">
           {name}
