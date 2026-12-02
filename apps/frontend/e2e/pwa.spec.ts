@@ -265,7 +265,10 @@ test.describe("PWA - Offline Indicator", () => {
     await page.context().setOffline(true);
     await page.waitForTimeout(500);
 
-    const offlineIndicator = page.locator('[role="status"]');
+    // Not the only status region: the header's location chip has one too.
+    const offlineIndicator = page.locator('[role="status"]').filter({
+      hasText: /offline/i,
+    });
     await expect(offlineIndicator).toHaveAttribute("aria-live", "polite");
 
     await page.context().setOffline(false);
