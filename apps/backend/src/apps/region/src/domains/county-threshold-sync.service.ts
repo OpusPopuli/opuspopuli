@@ -153,9 +153,8 @@ export class CountyThresholdSyncService {
       for (let attempt = 1; ; attempt++) {
         const published = await this.shapesPublisher.publish();
         if (published.skipped !== 'busy' || attempt >= REPUBLISH_ATTEMPTS) {
-          this.logger.log(
-            `CountyThresholds: share cards ${published.skipped ?? `published ${published.version}`}.`,
-          );
+          const outcome = published.skipped ?? 'published ' + published.version;
+          this.logger.log(`CountyThresholds: share cards ${outcome}.`);
           return;
         }
         await sleep(this.republishDelayMs);
