@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { renderAsync } from '@resvg/resvg-js';
 
 /**
  * A county's share card (#1113): the picture a link preview shows. It states
@@ -141,11 +140,16 @@ export function countyCardSvg(input: CountyCardInput): string {
 /**
  * The card as PNG, drawn with the bundled fonts only. On the libuv pool, so
  * a publish's 58 cards don't hold the service's event loop.
+ *
+ * The renderer is a native binding, loaded here on first use rather than
+ * with the module: an image missing it then publishes the shapes without
+ * cards (the publisher catches this), instead of failing the service at boot.
  */
 export async function renderCountyCard(
   input: CountyCardInput,
   fontDir: string,
 ): Promise<Buffer> {
+  const { renderAsync } = await import('@resvg/resvg-js');
   const image = await renderAsync(countyCardSvg(input), {
     fitTo: { mode: 'width', value: CARD_WIDTH },
     font: {
