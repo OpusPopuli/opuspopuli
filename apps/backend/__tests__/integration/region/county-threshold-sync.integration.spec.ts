@@ -163,6 +163,30 @@ describe('CountyThresholdSyncService (#1107, real DB)', () => {
     });
   });
 
+  it('waits out another publisher holding the lock, then publishes the new figures (#1113)', async () => {
+    const publish = jest
+      .fn()
+      .mockResolvedValueOnce({ files: 0, bytes: 0, pruned: 0, skipped: 'busy' })
+      .mockResolvedValueOnce({ files: 0, bytes: 0, pruned: 0, skipped: 'busy' })
+      .mockResolvedValue({ files: 1, bytes: 1, pruned: 0, version: 'v' });
+    class Quick extends CountyThresholdSyncService {
+      protected override readonly republishDelayMs = 1;
+    }
+    const withCards = new Quick(db, {
+      publish,
+    } as unknown as ShapesPublisherService);
+
+    await withCards.sync([VOTES_SOURCE], 'CA');
+    expect(publish).toHaveBeenCalledTimes(3);
+
+    // And gives up after three, rather than hold the sync.
+    publish
+      .mockClear()
+      .mockResolvedValue({ files: 0, bytes: 0, pruned: 0, skipped: 'busy' });
+    await withCards.sync([VOTES_SOURCE], 'CA');
+    expect(publish).toHaveBeenCalledTimes(3);
+  });
+
   it('produces the canonical Nevada County figure end to end', async () => {
     await svc.sync([VOTES_SOURCE], 'CA');
 

@@ -83,9 +83,16 @@ describe("countyMetadata (#1477)", () => {
     });
   });
 
-  it("names no image when no card is published", async () => {
+  it("keeps the site's own image when no card is published", async () => {
+    // A page's openGraph and twitter replace the layout's: without this the
+    // preview would have no image at all.
     const meta = await countyMetadata("06097", reading(ROWS), noCard);
-    expect(meta.openGraph?.images).toBeUndefined();
-    expect(meta.twitter).toMatchObject({ card: "summary" });
+    expect(meta.openGraph?.images).toEqual([
+      expect.objectContaining({ url: "/social/og-image.png" }),
+    ]);
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/social/og-image.png"],
+    });
   });
 });

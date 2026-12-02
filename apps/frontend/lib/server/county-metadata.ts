@@ -47,6 +47,14 @@ export function describeCounty(row: CountyMetaRow): string {
 const CARD_WIDTH = 1200;
 const CARD_HEIGHT = 630;
 
+/** The root layout's preview image, for a county with no card yet. */
+const SITE_IMAGE = {
+  url: "/social/og-image.png",
+  width: 1200,
+  height: 630,
+  alt: "Opus Populi - Civic Engagement Platform",
+};
+
 export async function countyMetadata(
   fips: string,
   query: typeof edgeQuery = edgeQuery,
@@ -78,28 +86,27 @@ export async function countyMetadata(
 
   const description = describeCounty(row);
   // The card is versioned by its figures: a changed threshold is a new
-  // URL, so a preview can't keep showing the old number (#1113). No card
-  // published, no image: never a broken one.
-  const images = card
-    ? [
-        {
-          url: card,
-          width: CARD_WIDTH,
-          height: CARD_HEIGHT,
-          alt: description,
-        },
-      ]
-    : undefined;
+  // URL, so a preview can't keep showing the old number (#1113). Without
+  // one, the site's own image, which a page's openGraph and twitter would
+  // otherwise drop: Next replaces the layout's blocks, it doesn't merge them.
+  const image = card
+    ? { url: card, width: CARD_WIDTH, height: CARD_HEIGHT, alt: description }
+    : SITE_IMAGE;
   return {
     title: row.name,
     description,
     alternates: { canonical },
-    openGraph: { title: row.name, description, url: canonical, images },
-    twitter: {
-      card: card ? "summary_large_image" : "summary",
+    openGraph: {
       title: row.name,
       description,
-      images: card ? [card] : undefined,
+      url: canonical,
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: row.name,
+      description,
+      images: [image.url],
     },
   };
 }

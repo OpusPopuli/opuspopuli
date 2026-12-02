@@ -58,11 +58,17 @@ const countyFrame = (id: string, fipsCode: string | null) => ({
 });
 
 /** A county's threshold row, as the snapshot reads it (#1113). */
-const threshold = (fips: string, votes: number, citation?: string) => ({
+const threshold = (
+  fips: string,
+  votes: number,
+  citation?: string,
+  retrievedAt = new Date('2026-09-04T00:00:00Z'),
+) => ({
   fips,
   gubernatorialVotes: votes,
+  gubernatorialYear: 2022,
   sourceUrl: 'https://elections.example.gov/sov.xlsx',
-  retrievedAt: new Date('2026-09-04T00:00:00Z'),
+  retrievedAt,
   legalBasisCitation: citation ?? null,
   legalBasisUrl: citation ? 'https://law.example.gov/100' : null,
   jurisdiction: { name: `County ${fips}` },
@@ -441,6 +447,26 @@ describe('ShapesPublisherService share cards (#1113)', () => {
 
     expect(after.version).not.toBe(before.version);
     expect(same.version).toBe(before.version);
+  });
+
+  it('keeps the version when a sync reads the same votes again', async () => {
+    // Every sync stamps a new retrievedAt; that alone must not move every
+    // preview to a new address and prune the ones already shared.
+    const first = await setup({
+      thresholds: [threshold('06097', 197_454)],
+    }).publisher.publish();
+    const reread = await setup({
+      thresholds: [
+        threshold(
+          '06097',
+          197_454,
+          undefined,
+          new Date('2026-10-15T04:00:00Z'),
+        ),
+      ],
+    }).publisher.publish();
+
+    expect(reread.version).toBe(first.version);
   });
 
   it('still publishes the shapes when the fonts are missing, without cards', async () => {

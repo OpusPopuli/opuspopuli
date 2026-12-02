@@ -215,25 +215,17 @@ export class ShapesPublisherService {
       include: { jurisdiction: { select: { name: true } } },
       orderBy: { fips: 'asc' },
     });
-    const outlines = new Map(
-      frames.flatMap((frame) => {
-        const fips = frame.jurisdiction?.fipsCode;
-        const shapes = fips ? countyShapesOf(frame, fips) : null;
-        return shapes
-          ? [[fips, { viewBox: shapes.viewBox, path: shapes.outline.path }]]
-          : [];
-      }) as [string, CountyCardInput['outline']][],
-    );
+    const outlines = new Map(frames.flatMap(outlineEntry));
     for (const row of thresholds) {
       if (!SAFE_FIPS.test(row.fips)) continue;
-      const card = renderCountyCard(
+      const card = await renderCountyCard(
         {
           name: row.jurisdiction.name,
           signaturesRequired: CountyThresholdQueryService.signaturesFor(
             row.gubernatorialVotes,
           ),
+          electionYear: row.gubernatorialYear,
           sourceUrl: row.sourceUrl,
-          retrievedAt: row.retrievedAt,
           legalBasis: row.legalBasisCitation
             ? { citation: row.legalBasisCitation }
             : null,
@@ -380,6 +372,17 @@ function render(frames: FrameWithShapes[]): RenderedFiles | null {
       files.set(`county-${fips}.json`, jsonFile(JSON.stringify(shapes)));
   }
   return files.size ? sortInPlace(files) : null;
+}
+
+/** A county frame's outline, keyed by its FIPS, for its card; none for the region frame. */
+function outlineEntry(
+  frame: FrameWithShapes,
+): [string, NonNullable<CountyCardInput['outline']>][] {
+  const fips = frame.jurisdiction?.fipsCode;
+  if (!fips) return [];
+  const shapes = countyShapesOf(frame, fips);
+  if (!shapes) return [];
+  return [[fips, { viewBox: shapes.viewBox, path: shapes.outline.path }]];
 }
 
 function jsonFile(body: string): RenderedFile {

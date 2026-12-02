@@ -21,6 +21,13 @@ export interface SheetFact {
   fips?: string;
 }
 
+/** A publish takes a few seconds; three tries cover one in progress. */
+const REPUBLISH_ATTEMPTS = 3;
+const REPUBLISH_DELAY_MS = 5_000;
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /**
  * The law the vote-total source says its threshold comes from (#1113), or
  * null. Both parts or neither, and only an HTTPS link: the regions schema
@@ -57,6 +64,9 @@ export function legalBasisOf(
 @Injectable()
 export class CountyThresholdSyncService {
   private readonly logger = new Logger(CountyThresholdSyncService.name);
+
+  /** Between attempts while another publisher holds the lock. Overridden in tests. */
+  protected readonly republishDelayMs: number = REPUBLISH_DELAY_MS;
 
   constructor(
     private readonly db: DbService,
@@ -132,14 +142,24 @@ export class CountyThresholdSyncService {
    * Reported, never thrown: the thresholds are written, and a card that
    * fails to publish now is retried by the next sync or boundary load. A
    * publish that finds nothing changed costs one render and no upload.
+   *
+   * `busy` means another publisher holds the lock, and its snapshot may
+   * predate the rows just written, so this waits and tries again rather
+   * than leave the new figures off every card until next month's sync.
    */
   private async republishCards(): Promise<void> {
     if (!this.shapesPublisher) return;
     try {
-      const published = await this.shapesPublisher.publish();
-      this.logger.log(
-        `CountyThresholds: share cards ${published.skipped ?? `published ${published.version}`}.`,
-      );
+      for (let attempt = 1; ; attempt++) {
+        const published = await this.shapesPublisher.publish();
+        if (published.skipped !== 'busy' || attempt >= REPUBLISH_ATTEMPTS) {
+          this.logger.log(
+            `CountyThresholds: share cards ${published.skipped ?? `published ${published.version}`}.`,
+          );
+          return;
+        }
+        await sleep(this.republishDelayMs);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(

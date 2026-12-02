@@ -10,8 +10,8 @@ import {
 const input: CountyCardInput = {
   name: 'Del Norte County',
   signaturesRequired: 838,
+  electionYear: 2022,
   sourceUrl: 'https://elections.example.gov/sov/19-governor.xlsx',
-  retrievedAt: new Date('2026-09-04T23:30:00Z'),
   legalBasis: { citation: 'Example Elections Code §100' },
   outline: { viewBox: [0, 0, 400, 800], path: 'M0 0H400V800H0Z' },
 };
@@ -23,22 +23,28 @@ describe('countyCardSvg (#1113)', () => {
     expect(svg).toContain('>838<');
     expect(svg).toContain('Qualifying is not passing');
     expect(svg).toContain(
-      'Example Elections Code §100 · Source: elections.example.gov, retrieved Sep 4, 2026',
+      'Example Elections Code §100 · 2022 vote · Source: elections.example.gov',
     );
   });
 
-  it('formats the date in UTC, so the card is the same on any host', () => {
-    const late = countyCardSvg({
+  it('prints what the figure depends on, never when it was read', () => {
+    // A sync that finds the same votes must draw the same card, or every
+    // run would move every preview to a new address.
+    expect(countyCardSvg(input)).not.toMatch(/retrieved|2026/);
+  });
+
+  it('shrinks a long provenance line to fit, rather than run off the card', () => {
+    const long = countyCardSvg({
       ...input,
-      retrievedAt: new Date('2026-09-04T23:59:59Z'),
+      legalBasis: { citation: 'A'.repeat(120) },
     });
-    expect(late).toContain('retrieved Sep 4, 2026');
+    expect(long).toMatch(/font-size="13"[^>]*>A{120}/);
   });
 
   it('cites no law it was not given', () => {
     const svg = countyCardSvg({ ...input, legalBasis: null });
     expect(svg).not.toContain('§');
-    expect(svg).toContain('>Source: elections.example.gov');
+    expect(svg).toContain('>2022 vote · Source: elections.example.gov');
   });
 
   it('draws the outline only when there is one', () => {
@@ -90,9 +96,9 @@ describe('renderCountyCard', () => {
     expect(fonts).toMatch(/apps[\\/]backend[\\/]assets[\\/]fonts$/);
   });
 
-  it('draws a 1200×630 PNG, the same bytes every time', () => {
-    const a = renderCountyCard(input, fonts!);
-    const b = renderCountyCard(input, fonts!);
+  it('draws a 1200×630 PNG, the same bytes every time', async () => {
+    const a = await renderCountyCard(input, fonts!);
+    const b = await renderCountyCard(input, fonts!);
     expect(a.readUInt32BE(16)).toBe(1200);
     expect(a.readUInt32BE(20)).toBe(630);
     expect(a.equals(b)).toBe(true);

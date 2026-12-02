@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { Resvg } from '@resvg/resvg-js';
+import { renderAsync } from '@resvg/resvg-js';
 
 /**
  * A county's share card (#1113): the picture a link preview shows. It states
@@ -22,8 +22,9 @@ export interface CountyCardInput {
   /** "Del Norte County". */
   name: string;
   signaturesRequired: number;
+  /** The election the vote total describes. */
+  electionYear: number;
   sourceUrl: string;
-  retrievedAt: Date;
   /** The statute, as the region declares it. Left out when unknown. */
   legalBasis: { citation: string } | null;
   /** The county's outline in its own frame, when shapes are built. */
@@ -79,12 +80,16 @@ export function countyCardSvg(input: CountyCardInput): string {
   const figure = nf.format(input.signaturesRequired);
   const figureSize = fitSize(figure, textWidth, 0.62, 150, 96);
 
+  // What the figure depends on, not when it was last read: a sync that
+  // finds the same votes must draw the same bytes, or every run would move
+  // every card to a new address and prune the ones already shared.
   const provenance = [
     input.legalBasis?.citation,
-    `Source: ${hostOf(input.sourceUrl)}, retrieved ${dateOf(input.retrievedAt)}`,
+    `${input.electionYear} vote · Source: ${hostOf(input.sourceUrl)}`,
   ]
     .filter(Boolean)
     .join(' · ');
+  const provenanceSize = fitSize(provenance, textWidth, 0.52, 19, 13);
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" viewBox="0 0 ${CARD_WIDTH} ${CARD_HEIGHT}">`,
@@ -118,7 +123,11 @@ export function countyCardSvg(input: CountyCardInput): string {
       size: 24,
       fill: DIM,
     }),
-    text(LEFT, 556, provenance, { family: SANS, size: 19, fill: DIM }),
+    text(LEFT, 556, provenance, {
+      family: SANS,
+      size: provenanceSize,
+      fill: DIM,
+    }),
     text(LEFT, 596, 'Opus Populi', {
       family: SERIF,
       size: 26,
@@ -129,12 +138,15 @@ export function countyCardSvg(input: CountyCardInput): string {
   ].join('');
 }
 
-/** The card as PNG, drawn with the bundled fonts only. */
-export function renderCountyCard(
+/**
+ * The card as PNG, drawn with the bundled fonts only. On the libuv pool, so
+ * a publish's 58 cards don't hold the service's event loop.
+ */
+export async function renderCountyCard(
   input: CountyCardInput,
   fontDir: string,
-): Buffer {
-  const resvg = new Resvg(countyCardSvg(input), {
+): Promise<Buffer> {
+  const image = await renderAsync(countyCardSvg(input), {
     fitTo: { mode: 'width', value: CARD_WIDTH },
     font: {
       // The container's fonts would make the card differ by host, and so its
@@ -144,7 +156,7 @@ export function renderCountyCard(
       defaultFontFamily: SANS,
     },
   });
-  return resvg.render().asPng();
+  return image.asPng();
 }
 
 /** The outline, scaled into the shape box and centred. */
@@ -209,16 +221,6 @@ function hostOf(url: string): string {
   } catch {
     return url;
   }
-}
-
-/** UTC, so the card is the same whatever zone the service runs in. */
-function dateOf(date: Date): string {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(date);
 }
 
 function round(n: number): number {
