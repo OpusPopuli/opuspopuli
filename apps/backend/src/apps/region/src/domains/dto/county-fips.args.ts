@@ -34,3 +34,16 @@ export class MeetingsCountArgs extends CountyFipsArgs {
   @IsDate()
   since!: Date;
 }
+
+/** A county's measures (#1483): on how many of its most recent ballots. */
+@ArgsType()
+export class CountyMeasuresArgs extends CountyFipsArgs {
+  @Field(() => Int, {
+    defaultValue: 2,
+    description: 'How many of the most recent ballots with measures, 1 to 4.',
+  })
+  @IsInt()
+  @Min(1)
+  @Max(4)
+  elections!: number;
+}

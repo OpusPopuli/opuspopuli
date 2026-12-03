@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
+import { DataType } from '@opuspopuli/region-provider';
 
 import { RegionCacheService } from './region-cache.service';
 import { committeeCandidateFields } from './committee-candidate-display';
@@ -127,6 +128,47 @@ function electionYearRange(year: number): { gte: Date; lt: Date } {
     gte: new Date(Date.UTC(year, 0, 1)),
     lt: new Date(Date.UTC(year + 1, 0, 1)),
   };
+}
+
+/** One of a county's ballots and its measures (#1483). */
+export interface CountyBallotRecord {
+  electionDate: Date;
+  measures: PropositionModel[];
+}
+
+/** A county's measures, or that its measures aren't in the record (#1483). */
+export interface CountyMeasuresRecord {
+  fips: string;
+  loaded: boolean;
+  elections: CountyBallotRecord[];
+}
+
+/**
+ * Ballot order for one election's measures: shorter designations first,
+ * then alphabetical, so A…Z come before AA and Measure 9 before Measure 10.
+ * Ids within one region and election share their prefix, so the order is
+ * the designation's, whatever form a region gives its ids.
+ */
+export function ballotOrder(a: string, b: string): number {
+  return a.length - b.length || a.localeCompare(b);
+}
+
+/** Measures grouped by election, newest first, each in ballot order. */
+export function groupIntoBallots(
+  measures: readonly PropositionModel[],
+): CountyBallotRecord[] {
+  const byDate = new Map<number, PropositionModel[]>();
+  for (const measure of measures) {
+    if (!measure.electionDate) continue;
+    const key = new Date(measure.electionDate).getTime();
+    byDate.set(key, [...(byDate.get(key) ?? []), measure]);
+  }
+  return [...byDate.entries()]
+    .sort(([a], [b]) => b - a)
+    .map(([time, group]) => ({
+      electionDate: new Date(time),
+      measures: group.sort((x, y) => ballotOrder(x.externalId, y.externalId)),
+    }));
 }
 
 // ─── Local type aliases ───────────────────────────────────────────────────────
@@ -1744,6 +1786,70 @@ export class RegionQueryService {
     return this.db.meeting.count({
       where: { regionId, deletedAt: null, scheduledAt: { gte: since } },
     });
+  }
+
+  // ─── Measures by county (#1483) ─────────────────────────────────────────────
+
+  /**
+   * A county's measures on its most recent ballots, newest first.
+   *
+   * `loaded` is whether the county's measures source has been read: an
+   * enabled plugin covers the county and a source version is on file for
+   * its measures. Rows alone can't say it, since a county whose source was
+   * read may have had no measures; nor can the plugin's config, since every
+   * county's declares a source that may never have been fetched.
+   *
+   * The plugin lookup and the read check aren't cached, so switching a
+   * county on or off answers at once. The listing is, under the
+   * `propositions:` prefix the propositions sync already clears.
+   */
+  async getCountyMeasures(
+    fipsCode: string,
+    elections: number,
+  ): Promise<CountyMeasuresRecord> {
+    const notLoaded = { fips: fipsCode, loaded: false, elections: [] };
+    const regionId = await this.regionIdForCounty(fipsCode);
+    if (!regionId) return notLoaded;
+    const read = await this.db.sourceVersion.findFirst({
+      where: { regionId, dataType: DataType.PROPOSITIONS },
+      select: { id: true },
+    });
+    if (!read) return notLoaded;
+
+    const ballots = await this.cacheService.cachedQuery(
+      `propositions:county:${regionId}:${elections}`,
+      () => this.recentBallots(regionId, elections),
+    );
+    return { fips: fipsCode, loaded: true, elections: ballots };
+  }
+
+  /** The measures on a region's most recent ballots, grouped by ballot. */
+  private async recentBallots(
+    regionId: string,
+    elections: number,
+  ): Promise<CountyBallotRecord[]> {
+    const scope = {
+      regionPluginName: regionId,
+      deletedAt: null,
+      electionDate: { not: null },
+    };
+    const dates = await this.db.proposition.findMany({
+      where: scope,
+      distinct: ['electionDate'],
+      select: { electionDate: true },
+      orderBy: { electionDate: 'desc' },
+      take: elections,
+    });
+    if (dates.length === 0) return [];
+
+    const rows = await this.db.proposition.findMany({
+      where: {
+        ...scope,
+        electionDate: { in: dates.map((d) => d.electionDate as Date) },
+      },
+      include: { sourceVersion: { select: SOURCE_VERSION_REF_SELECT } },
+    });
+    return groupIntoBallots(rows.map((r) => mapPropositionRecord(r)));
   }
 
   // ─── Bills query ──────────────────────────────────────────────────────────────

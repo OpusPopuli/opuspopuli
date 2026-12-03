@@ -1,6 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 
-import { RegionQueryService } from './region-query.service';
+import {
+  RegionQueryService,
+  ballotOrder,
+  groupIntoBallots,
+} from './region-query.service';
 import { RegionCacheService } from './region-cache.service';
 import { REGION_CACHE } from './region.tokens';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
@@ -2050,5 +2054,43 @@ describe('RegionQueryService — searchRegion additive fields (#1180)', () => {
       10,
     );
     expect(page.counts.map((c) => c.count)).toEqual([7, 3, 2]);
+  });
+});
+
+describe('county measures ordering (#1483)', () => {
+  it('orders designations as a ballot does: A…Z, then AA; 9 before 10', () => {
+    expect(['ab', 'b', 'aa', 'a'].sort(ballotOrder)).toEqual([
+      'a',
+      'b',
+      'aa',
+      'ab',
+    ]);
+    expect(['m-10', 'm-9', 'm-1'].sort(ballotOrder)).toEqual([
+      'm-1',
+      'm-9',
+      'm-10',
+    ]);
+  });
+
+  it('groups by election, newest first, and skips an undated measure', () => {
+    const m = (externalId: string, electionDate?: Date | string) =>
+      ({ externalId, electionDate }) as never;
+    const ballots = groupIntoBallots([
+      m('j-b', new Date('2026-06-02T00:00:00Z')),
+      m('n-b', new Date('2026-11-03T00:00:00Z')),
+      // As a cached read returns it: JSON, so a string.
+      m('n-a', '2026-11-03T00:00:00.000Z'),
+      m('undated'),
+      m('j-a', new Date('2026-06-02T00:00:00Z')),
+    ]);
+    expect(
+      ballots.map((b) => [
+        b.electionDate.toISOString().slice(0, 10),
+        b.measures.map((x: { externalId: string }) => x.externalId),
+      ]),
+    ).toEqual([
+      ['2026-11-03', ['n-a', 'n-b']],
+      ['2026-06-02', ['j-a', 'j-b']],
+    ]);
   });
 });

@@ -110,8 +110,10 @@ import {
 } from './models/jurisdiction.model';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
 import { CountyBoardModel } from './models/county-board.model';
+import { CountyMeasuresModel } from './models/county-measures.model';
 import {
   CountyFipsArgs,
+  CountyMeasuresArgs,
   MeetingsCountArgs,
   UpcomingMeetingsArgs,
 } from './dto/county-fips.args';
@@ -1252,6 +1254,28 @@ export class RegionResolver {
       agendaUrl: m.agendaUrl ?? undefined,
       videoUrl: m.videoUrl ?? undefined,
     }));
+  }
+
+  /**
+   * A county's measures on its recent ballots (#1483), for any county. A
+   * county code chosen from a list isn't personal, so this is an ordinary
+   * public read. Priced by how many ballots it may return.
+   */
+  @Public()
+  @Query(() => CountyMeasuresModel, {
+    description:
+      "A county's measures on its recent ballots, most recent first. `loaded` is false when the county's measures aren't in the record.",
+  })
+  @Extensions({
+    complexity: (opts: {
+      args: { elections?: number };
+      childComplexity: number;
+    }) => (opts.args.elections ?? 2) * (opts.childComplexity + 5),
+  })
+  async countyMeasures(
+    @Args() { fips, elections }: CountyMeasuresArgs,
+  ): Promise<CountyMeasuresModel> {
+    return this.regionService.getCountyMeasures(fips, elections);
   }
 
   /**

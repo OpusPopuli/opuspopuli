@@ -916,6 +916,31 @@ type CountyBoardModel {
   districtLinesLoaded: Boolean!
 }
 
+"""One of a county's ballots: its election date and its measures."""
+type CountyBallotModel {
+  """The election the measures were on."""
+  electionDate: DateTime!
+
+  """The measures on this ballot, in ballot order."""
+  measures: [PropositionModel!]!
+}
+
+"""A county's measures on its recent ballots, most recent first."""
+type CountyMeasuresModel {
+  """County FIPS code."""
+  fips: String!
+
+  """
+  Whether the county's measures are in the record. False means its measures source hasn't been read, not that it has no measures.
+  """
+  loaded: Boolean!
+
+  """
+  Its most recent ballots with measures, newest first. Empty when not loaded.
+  """
+  elections: [CountyBallotModel!]!
+}
+
 """
 The adjacent county with the lowest signature requirement. Null only if a county touches no other, which no California county does.
 """
@@ -1074,6 +1099,17 @@ type Query {
     """How many upcoming meetings, 1 to 20."""
     take: Int! = 3
   ): [MeetingModel!]!
+
+  """
+  A county's measures on its recent ballots, most recent first. `loaded` is false when the county's measures aren't in the record.
+  """
+  countyMeasures(
+    """County FIPS code, e.g. "06097"."""
+    fips: String!
+
+    """How many of the most recent ballots with measures, 1 to 4."""
+    elections: Int! = 2
+  ): CountyMeasuresModel!
 
   """
   How many meetings a county has had since a date. Null when the county's meetings aren't in the record.

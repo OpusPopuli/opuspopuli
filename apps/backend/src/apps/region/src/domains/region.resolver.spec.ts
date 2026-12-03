@@ -332,7 +332,22 @@ describe('RegionResolver', () => {
       );
     });
 
-    it.each(['upcomingMeetings', 'meetingsCount'] as const)(
+    it("returns a county's measures as the service reads them (#1483)", async () => {
+      const answer = {
+        fips: '06097',
+        loaded: true,
+        elections: [
+          { electionDate: new Date('2026-11-03T00:00:00Z'), measures: [] },
+        ],
+      };
+      regionService.getCountyMeasures.mockResolvedValue(answer);
+      await expect(
+        resolver.countyMeasures({ fips: '06097', elections: 2 }),
+      ).resolves.toEqual(answer);
+      expect(regionService.getCountyMeasures).toHaveBeenCalledWith('06097', 2);
+    });
+
+    it.each(['upcomingMeetings', 'meetingsCount', 'countyMeasures'] as const)(
       '%s is public',
       (name) => {
         expect(
