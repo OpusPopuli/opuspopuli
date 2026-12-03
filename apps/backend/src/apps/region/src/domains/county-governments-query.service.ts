@@ -40,6 +40,12 @@ interface GovernmentRow {
  * skips the area sum: Los Angeles answers in tens of milliseconds where the
  * geodesic areas took seconds.
  *
+ * Boundaries are stored as their source drew them, and some sources draw
+ * invalid polygons; GEOS can refuse to intersect one, which would fail the
+ * whole county. Each is repaired here (ST_MakeValid) only when invalid, as
+ * the shapes builder does, leaving the stored geometry to address
+ * placement as it is.
+ *
  * Public records only.
  */
 @Injectable()
@@ -59,22 +65,26 @@ export class CountyGovernmentsQueryService {
 
     const rows = await this.db.$queryRaw<GovernmentRow[]>`
       WITH c AS (
-        SELECT boundary, boundary::geometry AS g
+        SELECT boundary, CASE WHEN ST_IsValid(boundary::geometry) THEN boundary::geometry
+                    ELSE ST_CollectionExtract(ST_MakeValid(boundary::geometry), 3) END AS g
           FROM jurisdictions
          WHERE type = 'COUNTY' AND fips_code = ${fips}
       ),
       candidates AS (
         SELECT j.id, j.name, j.type::text AS type, j.level::text AS level,
-               j.state_code, j.fips_code, j.ocd_id, j.boundary::geometry AS g
+               j.state_code, j.fips_code, j.ocd_id,
+               CASE WHEN ST_IsValid(j.boundary::geometry) THEN j.boundary::geometry
+                    ELSE ST_CollectionExtract(ST_MakeValid(j.boundary::geometry), 3) END AS g
           FROM jurisdictions j, c
          WHERE j.type::text = ANY(${[JurisdictionTypeGQL.CITY, ...SCHOOL_DISTRICT_TYPES]}::text[])
            AND j.boundary && c.boundary
       )
       SELECT d.id, d.name, d.type, d.level, d.state_code, d.fips_code, d.ocd_id
         FROM candidates d, c
-       WHERE ST_CoveredBy(d.g, c.g)
-          OR (ST_Intersects(d.g, c.g)
-              AND ST_Area(ST_Intersection(d.g, c.g)) >= ${MIN_SHARE_IN_COUNTY} * ST_Area(d.g))
+       WHERE ST_Area(d.g) > 0
+         AND (ST_CoveredBy(d.g, c.g)
+              OR (ST_Intersects(d.g, c.g)
+                  AND ST_Area(ST_Intersection(d.g, c.g)) >= ${MIN_SHARE_IN_COUNTY} * ST_Area(d.g)))
        ORDER BY d.name, d.id
     `;
 

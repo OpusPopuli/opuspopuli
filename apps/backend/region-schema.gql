@@ -891,14 +891,14 @@ type MinutesPassageModel {
 }
 
 """
-The local governments that share a county: its cities and school districts.
+The local governments that share a county: its cities and school districts. Special districts are not included.
 """
 type CountyGovernmentsModel {
   """County FIPS code."""
   fips: String!
 
   """
-  Whether the county's boundary is loaded, so its governments can be found. False means not in the record, not that it has none.
+  Whether the county's boundary is on file, so its governments can be placed. False means the county is not in the record, not that it has none.
   """
   loaded: Boolean!
 
@@ -1124,7 +1124,7 @@ type Query {
   ): [MeetingModel!]!
 
   """
-  The local governments that share a county: its cities and school districts. `loaded` is false when the county is not in the record.
+  The local governments that share a county: its cities and school districts. Special districts are not included. `loaded` is false when the county is not in the record.
   """
   countyGovernments(
     """County FIPS code, e.g. "06097"."""

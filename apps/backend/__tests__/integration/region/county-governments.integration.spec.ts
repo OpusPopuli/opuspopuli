@@ -148,6 +148,43 @@ describe('countyGovernments (#1484, real DB)', () => {
     });
   });
 
+  it('repairs an invalid boundary rather than fail the county', async () => {
+    await place('Test County', 'COUNTY', '06097', [0, 0, 1, 1]);
+    await place('Alder city', 'CITY', '0600001', [0.1, 0.1, 0.3, 0.3]);
+    // A self-intersecting ring (a bowtie) across the county line, which
+    // GEOS refuses to intersect as it is.
+    const bowtie = await db.jurisdiction.create({
+      data: {
+        name: 'Bowtie Unified School District',
+        type: 'SCHOOL_DISTRICT_UNIFIED',
+        level: 'DISTRICT',
+        stateCode: 'CA',
+        fipsCode: 'unsd-0600010',
+      },
+    });
+    await db.$executeRaw`
+      UPDATE jurisdictions
+         SET boundary = ST_GeomFromText(
+               'MULTIPOLYGON(((0.6 0.6,1.4 0.9,1.4 0.6,0.6 0.9,0.6 0.6)))', 4326
+             )::geography
+       WHERE id = ${bowtie.id}`;
+    const [{ valid }] = await db.$queryRaw<{ valid: boolean }[]>`
+      SELECT ST_IsValid(boundary::geometry) AS valid FROM jurisdictions WHERE id = ${bowtie.id}`;
+    expect(valid).toBe(false);
+
+    const result = await query.forCounty('06097');
+    expect(names(result.cities)).toEqual(['Alder city']);
+    expect(names(result.schoolDistricts)).toEqual([
+      'Bowtie Unified School District',
+    ]);
+  });
+
+  it('skips a shape with no area', async () => {
+    await place('Test County', 'COUNTY', '06097', [0, 0, 1, 1]);
+    await place('Flat city', 'CITY', '0600011', [0.5, 0.1, 0.5, 0.3]);
+    expect(names((await query.forCounty('06097')).cities)).toEqual([]);
+  });
+
   it('is not loaded for a county without a boundary', async () => {
     await place('Unmapped County', 'COUNTY', '06003', null);
     await place('Inside city', 'CITY', '0600009', [0.1, 0.1, 0.2, 0.2]);

@@ -14,7 +14,7 @@ import { JurisdictionModel } from './jurisdiction.model';
  */
 @ObjectType({
   description:
-    'The local governments that share a county: its cities and school districts.',
+    'The local governments that share a county: its cities and school districts. Special districts are not included.',
 })
 export class CountyGovernmentsModel {
   @Field(() => String, { description: 'County FIPS code.' })
@@ -22,7 +22,7 @@ export class CountyGovernmentsModel {
 
   @Field(() => Boolean, {
     description:
-      "Whether the county's boundary is loaded, so its governments can be found. False means not in the record, not that it has none.",
+      "Whether the county's boundary is on file, so its governments can be placed. False means the county is not in the record, not that it has none.",
   })
   loaded!: boolean;
 

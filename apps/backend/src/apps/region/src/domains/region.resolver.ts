@@ -1267,7 +1267,7 @@ export class RegionResolver {
   @Public()
   @Query(() => CountyGovernmentsModel, {
     description:
-      'The local governments that share a county: its cities and school districts. `loaded` is false when the county is not in the record.',
+      'The local governments that share a county: its cities and school districts. Special districts are not included. `loaded` is false when the county is not in the record.',
   })
   @Extensions({ complexity: 10 })
   async countyGovernments(
