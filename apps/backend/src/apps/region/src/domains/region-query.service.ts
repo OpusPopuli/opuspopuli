@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
+import { DataType } from '@opuspopuli/region-provider';
 
 import { RegionCacheService } from './region-cache.service';
 import { committeeCandidateFields } from './committee-candidate-display';
@@ -127,6 +128,71 @@ function electionYearRange(year: number): { gte: Date; lt: Date } {
     gte: new Date(Date.UTC(year, 0, 1)),
     lt: new Date(Date.UTC(year + 1, 0, 1)),
   };
+}
+
+/** One of a county's ballots and its measures (#1483). */
+export interface CountyBallotRecord {
+  electionDate: Date;
+  measures: PropositionModel[];
+}
+
+/** A county's measures, or that its measures aren't in the record (#1483). */
+export interface CountyMeasuresRecord {
+  fips: string;
+  loaded: boolean;
+  elections: CountyBallotRecord[];
+}
+
+/**
+ * Ballot order for one election's measures: shorter designations first,
+ * then alphabetical, so A…Z come before AA and Measure 9 before Measure 10.
+ * Ids within one region and election share their prefix, so the order is
+ * the designation's, whatever form a region gives its ids.
+ */
+export function ballotOrder(a: string, b: string): number {
+  return a.length - b.length || a.localeCompare(b, 'en');
+}
+
+/** The UTC calendar day of a date, as `YYYY-MM-DD`. */
+function electionDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** The half-open UTC range covering one `YYYY-MM-DD` day. */
+function dayRange(day: string): { gte: Date; lt: Date } {
+  const start = new Date(`${day}T00:00:00.000Z`);
+  return { gte: start, lt: new Date(start.getTime() + 86_400_000) };
+}
+
+/** The `count` most recent distinct election days among these dates. */
+export function recentElectionDays(
+  dates: readonly Date[],
+  count: number,
+): string[] {
+  return [...new Set(dates.map(electionDay))]
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, count);
+}
+
+/**
+ * Measures grouped by election day, newest first, each in ballot order. A
+ * ballot's date is its day's midnight UTC.
+ */
+export function groupIntoBallots(
+  measures: readonly PropositionModel[],
+): CountyBallotRecord[] {
+  const byDay = new Map<string, PropositionModel[]>();
+  for (const measure of measures) {
+    if (!measure.electionDate) continue;
+    const day = electionDay(measure.electionDate);
+    byDay.set(day, [...(byDay.get(day) ?? []), measure]);
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([day, group]) => ({
+      electionDate: new Date(`${day}T00:00:00.000Z`),
+      measures: group.sort((x, y) => ballotOrder(x.externalId, y.externalId)),
+    }));
 }
 
 // ─── Local type aliases ───────────────────────────────────────────────────────
@@ -1744,6 +1810,112 @@ export class RegionQueryService {
     return this.db.meeting.count({
       where: { regionId, deletedAt: null, scheduledAt: { gte: since } },
     });
+  }
+
+  // ─── Measures by county (#1483) ─────────────────────────────────────────────
+
+  /**
+   * A county's measures on its most recent ballots, newest first.
+   *
+   * `loaded` is whether the county's measures are in the record: an enabled
+   * plugin covers the county, and either its measures are on file or the
+   * pipeline has completed a run of its measures source. The run is what
+   * tells a county whose source had no measures from one never read; the
+   * rows cover a county loaded before runs were recorded. Neither config
+   * (every county declares a source) nor archived documents (only detail
+   * pages are archived, best effort) can say it.
+   *
+   * Not cached: two indexed reads per county, like the meetings, and the
+   * region cache's JSON round trip would hand the DateTime scalar strings.
+   */
+  async getCountyMeasures(
+    fipsCode: string,
+    elections: number,
+  ): Promise<CountyMeasuresRecord> {
+    const notLoaded: CountyMeasuresRecord = {
+      fips: fipsCode,
+      loaded: false,
+      elections: [],
+    };
+    const scope = await this.measuresScopeFor(fipsCode);
+    if (!scope) return notLoaded;
+
+    const ballots = await this.recentBallots(scope.pluginName, elections);
+    if (ballots.length === 0 && !(await this.measuresRunCompleted(scope))) {
+      return notLoaded;
+    }
+    return { fips: fipsCode, loaded: true, elections: ballots };
+  }
+
+  /**
+   * The two names a county's measures go by: the plugin's, on each row it
+   * writes, and its config's `regionId`, on each pipeline run (they match by
+   * convention, which nothing enforces). Null when no enabled plugin covers
+   * the county.
+   */
+  private async measuresScopeFor(
+    fipsCode: string,
+  ): Promise<{ pluginName: string; runRegionId: string } | null> {
+    const plugin = await this.db.regionPlugin.findUnique({
+      where: { fipsCode },
+      select: { name: true, enabled: true, config: true },
+    });
+    if (!plugin?.enabled) return null;
+    const config = plugin.config as { regionId?: unknown } | null;
+    const runRegionId =
+      typeof config?.regionId === 'string' && config.regionId !== ''
+        ? config.regionId
+        : plugin.name;
+    return { pluginName: plugin.name, runRegionId };
+  }
+
+  /** Whether the pipeline has completed a run of the county's measures source. */
+  private async measuresRunCompleted(scope: {
+    runRegionId: string;
+  }): Promise<boolean> {
+    const run = await this.db.pipelineExecution.findFirst({
+      where: {
+        regionId: scope.runRegionId,
+        dataType: DataType.PROPOSITIONS,
+        status: 'completed',
+      },
+      select: { id: true },
+    });
+    return run !== null;
+  }
+
+  /**
+   * The measures on a region's most recent ballots. A ballot is a calendar
+   * day (UTC), so one election written at two times of day stays one ballot.
+   */
+  private async recentBallots(
+    pluginName: string,
+    elections: number,
+  ): Promise<CountyBallotRecord[]> {
+    const scope = {
+      regionPluginName: pluginName,
+      deletedAt: null,
+      electionDate: { not: null },
+    };
+    const dated = await this.db.proposition.findMany({
+      where: scope,
+      distinct: ['electionDate'],
+      select: { electionDate: true },
+    });
+    const days = recentElectionDays(
+      dated.map((d) => d.electionDate as Date),
+      elections,
+    );
+    if (days.length === 0) return [];
+
+    const rows = await this.db.proposition.findMany({
+      where: {
+        ...scope,
+        OR: days.map((day) => ({ electionDate: dayRange(day) })),
+      },
+      include: { sourceVersion: { select: SOURCE_VERSION_REF_SELECT } },
+    });
+    return groupIntoBallots(rows.map((r) => mapPropositionRecord(r)));
   }
 
   // ─── Bills query ──────────────────────────────────────────────────────────────
