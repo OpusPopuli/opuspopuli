@@ -50,6 +50,7 @@ import { CivicsSyncService } from './civics-sync.service';
 import { ChildJobQueues } from 'src/common/child-jobs/child-job-queues';
 import { CountyThresholdSyncService } from './county-threshold-sync.service';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
+import { CountyGovernmentsQueryService } from './county-governments-query.service';
 import { RegionPluginService } from './region-plugin.service';
 import { ClaimBackfillService } from './claim-backfill.service';
 import { ClaimEvidenceMetricsService } from './claim-evidence-metrics.service';
@@ -305,6 +306,7 @@ const promptClientAsyncConfig = {
     ChildJobQueues,
     CountyThresholdSyncService,
     CountyThresholdQueryService,
+    CountyGovernmentsQueryService,
     RegionQueryService,
     ClaimBackfillService,
     ClaimEvidenceMetricsService,
