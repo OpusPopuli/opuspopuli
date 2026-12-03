@@ -182,6 +182,13 @@ test.describe("Statewide county page holds still (#1111)", () => {
         );
       }
       await page.goto("/region");
+      if (dismissed) {
+        // The built head script itself, not React, marked the page.
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-dismissed",
+          "reading-notice",
+        );
+      }
       await expect(page.getByTestId("county-list")).toBeVisible();
       await expect(page.getByTestId("statewide-map")).toBeVisible();
       await expect(

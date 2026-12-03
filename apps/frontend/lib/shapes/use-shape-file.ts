@@ -9,10 +9,20 @@ import {
   readRegionShapes,
 } from ".";
 
+/**
+ * How long one outline request may take. The pages wait for the outlines
+ * before drawing (#1111), so a request that never answered would hold them
+ * on a skeleton for good; past this it counts as failed, and the page draws
+ * without the map, as it does on any other failure.
+ */
+export const SHAPE_READ_TIMEOUT_MS = 8_000;
+
 /** The browser's fetch: its HTTP cache honours each file's own max-age. */
 export const browserJson: JsonFetcher = async (url) => {
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(SHAPE_READ_TIMEOUT_MS),
+    });
     return response.ok ? await response.json() : null;
   } catch {
     return null;
@@ -80,6 +90,7 @@ async function loadCounty(fips: string): Promise<CountyShapes | null> {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ fips }),
       cache: "no-store",
+      signal: AbortSignal.timeout(SHAPE_READ_TIMEOUT_MS),
     });
     return response.ok ? ((await response.json()) as CountyShapes) : null;
   } catch {

@@ -1,8 +1,11 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import {
+  SHAPE_READ_TIMEOUT_MS,
   browserJson,
   useCountyShapesFile,
+  useCountyShapesFileState,
   useRegionShapesFile,
+  useRegionShapesFileState,
 } from "@/lib/shapes/use-shape-file";
 
 const BASE = "http://localhost:8000/storage/v1/object/public/shapes/";
@@ -97,5 +100,56 @@ describe("useCountyShapesFile (#1498)", () => {
     const { result } = renderHook(() => useCountyShapesFile(undefined, false));
     expect(result.current).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * #1111: the pages wait for the outlines, so a request that never answers
+ * must still end, as a failure, or a page would stay on its skeleton.
+ */
+describe("an outline request that never answers", () => {
+  /** A fetch that answers only by failing once its signal fires. */
+  const hanging = jest.fn(
+    (_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) reject(signal.reason);
+        signal?.addEventListener("abort", () => reject(signal.reason));
+      }),
+  );
+
+  beforeEach(() => {
+    hanging.mockClear();
+    global.fetch = hanging as unknown as typeof fetch;
+    // The timeout, already spent.
+    jest
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation(() => AbortSignal.abort(new Error("TimeoutError")));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("asks for each file with a time limit", async () => {
+    expect(await browserJson(`${BASE}manifest.json`, 60)).toBeNull();
+    expect(AbortSignal.timeout).toHaveBeenCalledWith(SHAPE_READ_TIMEOUT_MS);
+    expect(hanging.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  });
+
+  it("settles a region read as failed", async () => {
+    const { result } = renderHook(() =>
+      useRegionShapesFileState("COUNTY", false),
+    );
+    await waitFor(() => expect(result.current.settled).toBe(true));
+    expect(result.current.value).toBeNull();
+  });
+
+  it("settles a county read as failed", async () => {
+    const { result } = renderHook(() =>
+      useCountyShapesFileState("06097", false),
+    );
+    await waitFor(() => expect(result.current.settled).toBe(true));
+    expect(result.current.value).toBeNull();
   });
 });
