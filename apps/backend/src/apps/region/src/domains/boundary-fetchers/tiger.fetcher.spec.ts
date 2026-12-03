@@ -149,6 +149,8 @@ describe('TigerFetcher', () => {
       const rows = await fetcher.fetch(layer, CA_CTX, OCD_PREFIX);
 
       expect(rows[0].fipsCode).toBe('sldu-06001');
+      // The code before the prefix, for adopting a row written without it (#1526).
+      expect(rows[0].unprefixedFipsCode).toBe('06001');
       // districtField stripped leading zeros: '011' → '11'
       expect(rows[0].name).toBe('California State Senate District 11');
       expect(rows[0].ocdId).toBe('ocd-division/country:us/state:ca/sldu:11');

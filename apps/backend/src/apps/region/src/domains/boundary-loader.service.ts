@@ -256,11 +256,16 @@ export class BoundaryLoaderService {
     let upserted = 0;
     let failed = 0;
     let missingKey = 0;
-    const applyGroup = async (groupRows: BoundaryRow[]): Promise<void> => {
-      const r = await this.executeUpserts(groupRows);
-      upserted += r.upserted;
-      failed += r.failed;
-      missingKey += r.missingKey;
+    // Layer by layer, in config order (#1526): a layer whose rows adopt a
+    // new code frees the old one before a later layer writes it. Rows
+    // within a layer still go in parallel.
+    const applyGroup = async (layers: BoundaryRow[][]): Promise<void> => {
+      for (const layerRows of layers) {
+        const r = await this.executeUpserts(layerRows);
+        upserted += r.upserted;
+        failed += r.failed;
+        missingKey += r.missingKey;
+      }
     };
 
     // State-level sources first, then each enabled county's own layers.
@@ -512,7 +517,11 @@ export class BoundaryLoaderService {
     }
     const fetched = await this.tigerFetcher.fetchDisplay(layer, ctx);
     if (!fetched?.rows.length) return;
-    const written = await this.writeDisplay(fetched.rows, key);
+    const written = await this.writeDisplay(
+      fetched.rows,
+      layer.jurisdictionType,
+      key,
+    );
     result.updated += written;
     result.unmatched += fetched.rows.length - written;
     // Only a complete fetch says anything about what's NOT in the source.
@@ -579,7 +588,11 @@ export class BoundaryLoaderService {
    * only) so the shapes step can clip and measure without tripping on a
    * self-intersection in the source.
    */
-  private async writeDisplay(rows: DisplayRow[], key: string): Promise<number> {
+  private async writeDisplay(
+    rows: DisplayRow[],
+    type: string,
+    key: string,
+  ): Promise<number> {
     const payload = JSON.stringify(
       rows.map((r) => ({ fips: r.fipsCode, geom: r.geometryGeoJSON })),
     );
@@ -594,6 +607,9 @@ export class BoundaryLoaderService {
           display_source = ${key}
       FROM json_to_recordset(${payload}::json) AS r(fips text, geom json)
       WHERE j.fips_code = r.fips
+        -- The layer's own rows only: a code is the Census's within a series,
+        -- not across them (#1526).
+        AND j.type::text = ${type}
     `;
   }
 
@@ -658,36 +674,31 @@ export class BoundaryLoaderService {
   }
 
   /**
-   * Fan out across TIGER + geoportal layers, accumulating BoundaryRows
-   * from each. Each fetcher's `fetch()` already handles its own per-layer
-   * error path (returns [] on network failure), so the load doesn't need
+   * Fan out across TIGER + geoportal layers, keeping each layer's
+   * BoundaryRows together, in config order, so they can be written in that
+   * order. Each fetcher's `fetch()` already handles its own per-layer error
+   * path (returns [] on network failure), so the load doesn't need
    * additional try/catch here — a transient outage in one layer just
    * yields zero rows for that layer.
    */
   private async fetchAll(
     sources: BoundarySourcesConfig,
     ctx: RegionContext,
-  ): Promise<BoundaryRow[]> {
-    const rows: BoundaryRow[] = [];
+  ): Promise<BoundaryRow[][]> {
+    const layers: BoundaryRow[][] = [];
 
     for (const layer of sources.tigerLayers ?? []) {
-      const batch = await this.tigerFetcher.fetch(
-        layer,
-        ctx,
-        sources.ocdIdPrefix,
+      layers.push(
+        await this.tigerFetcher.fetch(layer, ctx, sources.ocdIdPrefix),
       );
-      rows.push(...batch);
     }
     for (const layer of sources.geoportalLayers ?? []) {
-      const batch = await this.geoportalFetcher.fetch(
-        layer,
-        ctx,
-        sources.ocdIdPrefix,
+      layers.push(
+        await this.geoportalFetcher.fetch(layer, ctx, sources.ocdIdPrefix),
       );
-      rows.push(...batch);
     }
 
-    return rows;
+    return layers;
   }
 
   /**
@@ -726,12 +737,13 @@ export class BoundaryLoaderService {
 
     await this.db.jurisdiction.update({
       where: { id: existing.id },
-      // On an OCD-ID match, adopt the source's FIPS so the next load matches
-      // on the first lookup. This cannot violate the FIPS unique constraint:
-      // findByEitherKey() only reaches the OCD-ID lookup after proving no row
-      // holds row.fipsCode.
+      // Matched by a key other than the source's FIPS (its OCD-ID, or its
+      // code before the layer had a prefix): adopt the source's FIPS so the
+      // next load matches on the first lookup. This cannot violate the FIPS
+      // unique constraint: findByEitherKey() only reaches the other lookups
+      // after proving no row holds row.fipsCode.
       data:
-        existing.matchedBy === 'ocd' && row.fipsCode
+        existing.matchedBy !== 'fips' && row.fipsCode
           ? { ...shared, fipsCode: row.fipsCode }
           : shared,
     });
@@ -749,28 +761,45 @@ export class BoundaryLoaderService {
   }
 
   /**
-   * Look the jurisdiction up by FIPS, then by OCD-ID, reporting which key hit.
+   * Look the jurisdiction up by FIPS, then by OCD-ID, then by its code
+   * before its layer had a prefix, reporting which key hit.
    *
    * The caller needs `matchedBy` to decide whether to reconcile the FIPS key,
    * so this cannot collapse into a single `OR` query.
+   *
+   * A match is only ever a row of the row's own type (#1526). The Census
+   * numbers its series independently, so a city and a school district can
+   * share a code; matching across types let the second layer loaded rename
+   * and redraw the first's row, and ten California cities became school
+   * districts. A key held by another type is refused, loudly, instead.
    */
   private async findByEitherKey(
     row: BoundaryRow,
-  ): Promise<{ id: string; matchedBy: 'fips' | 'ocd' } | null> {
+  ): Promise<{ id: string; matchedBy: 'fips' | 'ocd' | 'unprefixed' } | null> {
     if (row.fipsCode) {
       const byFips = await this.db.jurisdiction.findUnique({
         where: { fipsCode: row.fipsCode },
-        select: { id: true },
+        select: { id: true, type: true, name: true },
       });
-      if (byFips) return { id: byFips.id, matchedBy: 'fips' };
+      if (byFips)
+        return { id: sameType(row, byFips, 'fipsCode'), matchedBy: 'fips' };
     }
 
     if (row.ocdId) {
       const byOcd = await this.db.jurisdiction.findUnique({
         where: { ocdId: row.ocdId },
+        select: { id: true, type: true, name: true },
+      });
+      if (byOcd) return { id: sameType(row, byOcd, 'ocdId'), matchedBy: 'ocd' };
+    }
+
+    if (row.unprefixedFipsCode) {
+      // Of this type only: another type may hold the bare code, legitimately.
+      const byBareCode = await this.db.jurisdiction.findFirst({
+        where: { fipsCode: row.unprefixedFipsCode, type: row.type },
         select: { id: true },
       });
-      if (byOcd) return { id: byOcd.id, matchedBy: 'ocd' };
+      if (byBareCode) return { id: byBareCode.id, matchedBy: 'unprefixed' };
     }
 
     return null;
@@ -866,4 +895,20 @@ function displaySummary(result: DisplayLoadResult): string {
     parts.push(`${result.ambiguousLayers} layer(s) left out as ambiguous`);
   }
   return `BoundaryLoader: ${parts.join(', ')}.`;
+}
+
+/**
+ * The matched row's id, or an error when it's another type's (#1526): a key
+ * shared across types means two jurisdictions, never one to overwrite.
+ */
+function sameType(
+  row: BoundaryRow,
+  match: { id: string; type: string; name: string },
+  key: 'fipsCode' | 'ocdId',
+): string {
+  if (match.type === row.type) return match.id;
+  throw new Error(
+    `${key} ${String(row[key])} of ${row.type} ${row.name} is held by ${match.type} ${match.name} — ` +
+      'two jurisdictions sharing a code; give one layer a distinct fipsPrefix',
+  );
 }

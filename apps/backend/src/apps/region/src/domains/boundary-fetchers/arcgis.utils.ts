@@ -33,6 +33,13 @@ export interface BoundaryRow {
   level: JurisdictionLevel;
   stateCode: string;
   fipsCode?: string;
+  /**
+   * The source's code without the layer's fipsPrefix, when the layer has
+   * one (#1526). A row written before its layer gained the prefix holds this
+   * code; the loader adopts that row, of the same type, rather than create a
+   * second jurisdiction beside it.
+   */
+  unprefixedFipsCode?: string;
   ocdId?: string;
   /**
    * GeoJSON Geometry object (the `.geometry` of a GeoJSON Feature). PostGIS
@@ -503,6 +510,9 @@ export function buildBoundaryRow(
     level,
     stateCode: ctx.stateCode,
     fipsCode,
+    ...(fipsCode && opts.fipsPrefix
+      ? { unprefixedFipsCode: String(rawFipsValue) }
+      : {}),
     ocdId,
     geometryGeoJSON: feature.geometry as object,
   };
