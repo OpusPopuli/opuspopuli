@@ -21,6 +21,8 @@
  * See opuspopuli#804.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Test, TestingModule } from '@nestjs/testing';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import {
@@ -427,6 +429,212 @@ describe('BoundaryLoaderService — integration (#804)', () => {
 
       const finalCount = await db.jurisdiction.count();
       expect(finalCount).toBe(1);
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // #1526: a city and a school district sharing a Census code.
+  // ---------------------------------------------------------------------
+
+  describe('codes shared across types (#1526)', () => {
+    const OCD_CLOVERDALE =
+      'ocd-division/country:us/state:ca/place:cloverdale_city';
+
+    /** The repair migration, run as the migration runs it. */
+    async function runRepairMigration() {
+      const sql = readFileSync(
+        join(
+          __dirname,
+          '../../../../../packages/relationaldb-provider/prisma/migrations/20261203120000_release_place_ocd_ids_from_school_districts/migration.sql',
+        ),
+        'utf8',
+      );
+      const statement = sql
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n')
+        .trim();
+      await db.$executeRawUnsafe(statement);
+    }
+
+    const sources: BoundarySourcesConfig = {
+      ocdIdPrefix: 'ocd-division/country:us/state:ca',
+      // As the region config now orders them: school layers, then places.
+      tigerLayers: [
+        {
+          layer: 'School/MapServer',
+          outFields: 'GEOID,NAME',
+          jurisdictionType: 'SCHOOL_DISTRICT_HIGH',
+          level: 'DISTRICT',
+          nameField: 'NAME',
+          fipsPrefix: 'scsd-',
+        },
+        {
+          layer: 'Places_CouSub_ConCity_SubMCD/MapServer',
+          outFields: 'GEOID,NAME',
+          jurisdictionType: 'CITY',
+          level: 'MUNICIPAL',
+          nameField: 'NAME',
+          ocdIdSegment: '/place:${name}',
+        },
+      ],
+      geoportalLayers: SAMPLE_SOURCES.geoportalLayers,
+    };
+
+    const school: BoundaryRow = {
+      name: 'Fortuna Union High School District',
+      type: 'SCHOOL_DISTRICT_HIGH',
+      level: 'DISTRICT',
+      stateCode: 'CA',
+      fipsCode: 'scsd-0614190',
+      unprefixedFipsCode: '0614190',
+      geometryGeoJSON: SAMPLE_GEOJSON,
+    };
+    const city: BoundaryRow = {
+      name: 'Cloverdale city',
+      type: 'CITY',
+      level: 'MUNICIPAL',
+      stateCode: 'CA',
+      fipsCode: '0614190',
+      ocdId: OCD_CLOVERDALE,
+      geometryGeoJSON: MULTIPOLYGON_GEOJSON,
+    };
+
+    /**
+     * The row a school district took over (created as the city, now the
+     * school), beside an ordinary school row still under its bare code.
+     */
+    async function seedTakenOverRow() {
+      await db.jurisdiction.create({
+        data: {
+          name: otherSchool.name,
+          type: 'SCHOOL_DISTRICT_HIGH',
+          level: 'DISTRICT',
+          stateCode: 'CA',
+          fipsCode: '0630450',
+        },
+      });
+      return db.jurisdiction.create({
+        data: {
+          name: 'Fortuna Union High School District',
+          type: 'SCHOOL_DISTRICT_HIGH',
+          level: 'DISTRICT',
+          stateCode: 'CA',
+          fipsCode: '0614190',
+          ocdId: OCD_CLOVERDALE,
+        },
+      });
+    }
+
+    /** An ordinary school row, written before its layer had a prefix. */
+    const otherSchool: BoundaryRow = {
+      ...school,
+      name: 'Petaluma Joint Union High School District',
+      fipsCode: 'scsd-0630450',
+      unprefixedFipsCode: '0630450',
+    };
+
+    function loadInConfigOrder() {
+      mockRegistry.getActive.mockReturnValue(buildPlugin(sources));
+      mockTigerFetcher.fetch
+        .mockResolvedValueOnce([school, otherSchool])
+        .mockResolvedValueOnce([city]);
+      return service.loadAll({ force: true });
+    }
+
+    it('the repair and one load give back two jurisdictions, each with its own geometry, and rename the ordinary school rows in place', async () => {
+      const takenOver = await seedTakenOverRow();
+      const ordinary = await db.jurisdiction.findFirstOrThrow({
+        where: { fipsCode: '0630450' },
+      });
+      await runRepairMigration();
+
+      const result = await loadInConfigOrder();
+
+      expect(result.counts.failed).toBe(0);
+      // The ordinary school row, renamed in place: not a second row beside it.
+      expect(
+        await db.jurisdiction.findMany({
+          where: { name: otherSchool.name },
+          select: { id: true, fipsCode: true },
+        }),
+      ).toEqual([{ id: ordinary.id, fipsCode: 'scsd-0630450' }]);
+
+      const rows = await db.jurisdiction.findMany({
+        where: { name: { not: otherSchool.name } },
+        orderBy: { type: 'asc' },
+        select: {
+          id: true,
+          type: true,
+          name: true,
+          fipsCode: true,
+          ocdId: true,
+        },
+      });
+      expect(rows).toEqual([
+        {
+          id: expect.any(String),
+          type: 'CITY',
+          name: 'Cloverdale city',
+          fipsCode: '0614190',
+          ocdId: OCD_CLOVERDALE,
+        },
+        {
+          // The same row, so every reference to it still means this school.
+          id: takenOver.id,
+          type: 'SCHOOL_DISTRICT_HIGH',
+          name: 'Fortuna Union High School District',
+          fipsCode: 'scsd-0614190',
+          ocdId: null,
+        },
+      ]);
+      const parts = await db.$queryRaw<{ type: string; parts: number }[]>`
+        SELECT type::text AS type, ST_NumGeometries(boundary::geometry)::int AS parts
+          FROM jurisdictions WHERE name <> ${otherSchool.name} ORDER BY type`;
+      expect(parts).toEqual([
+        { type: 'CITY', parts: 2 },
+        { type: 'SCHOOL_DISTRICT_HIGH', parts: 1 },
+      ]);
+    });
+
+    it('is stable: a second load matches both, and duplicates nothing', async () => {
+      await seedTakenOverRow();
+      await runRepairMigration();
+      await loadInConfigOrder();
+
+      const result = await loadInConfigOrder();
+
+      expect(result.counts.failed).toBe(0);
+      expect(await db.jurisdiction.count()).toBe(3);
+    });
+
+    it('never lets one type take over a row another type holds, even unrepaired', async () => {
+      const school = await db.jurisdiction.create({
+        data: {
+          name: 'Fortuna Union High School District',
+          type: 'SCHOOL_DISTRICT_HIGH',
+          level: 'DISTRICT',
+          stateCode: 'CA',
+          fipsCode: '0614190',
+        },
+      });
+      mockRegistry.getActive.mockReturnValue(
+        buildPlugin({ ...sources, tigerLayers: [sources.tigerLayers![1]] }),
+      );
+      mockTigerFetcher.fetch.mockResolvedValueOnce([city]);
+
+      const result = await service.loadAll({ force: true });
+
+      expect(result.counts.failed).toBe(1);
+      expect(
+        await db.jurisdiction.findUnique({
+          where: { id: school.id },
+          select: { type: true, name: true },
+        }),
+      ).toEqual({
+        type: 'SCHOOL_DISTRICT_HIGH',
+        name: 'Fortuna Union High School District',
+      });
     });
   });
 });

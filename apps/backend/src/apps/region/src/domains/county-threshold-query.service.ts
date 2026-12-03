@@ -67,7 +67,7 @@ export class CountyThresholdQueryService {
              t.legal_basis_citation AS "legalBasisCitation",
              t.legal_basis_url      AS "legalBasisUrl"
       FROM county_thresholds t
-      JOIN jurisdictions j ON j.fips_code = t.fips
+      JOIN jurisdictions j ON j.fips_code = t.fips AND j.type = 'COUNTY'
       ORDER BY t.gubernatorial_votes ASC, j.name ASC
     `;
 

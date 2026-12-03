@@ -309,6 +309,7 @@ describe('BoundaryLoaderService', () => {
       ]);
       mockDb.jurisdiction.findUnique.mockResolvedValue({
         id: 'jur-x',
+        type: 'COUNTY',
       } as Jurisdiction);
 
       const result = await service.loadAll();
@@ -327,7 +328,7 @@ describe('BoundaryLoaderService', () => {
       jest
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         .spyOn(service as any, 'fetchAll')
-        .mockResolvedValue(rows);
+        .mockResolvedValue([rows]);
     }
 
     it('updates the jurisdiction matched by fipsCode, then writes the boundary via $executeRaw', async () => {
@@ -336,6 +337,7 @@ describe('BoundaryLoaderService', () => {
       patchFetchAll([SAMPLE_ROW]);
       mockDb.jurisdiction.findUnique.mockResolvedValueOnce({
         id: 'jur-1',
+        type: 'COUNTY',
       } as Jurisdiction);
 
       const result = await service.loadAll();
@@ -378,7 +380,10 @@ describe('BoundaryLoaderService', () => {
         // FIPS lookup misses — the seeded row carries '06SD001'.
         .mockResolvedValueOnce(null)
         // OCD-ID lookup finds that same seeded row.
-        .mockResolvedValueOnce({ id: 'jur-seeded' } as Jurisdiction);
+        .mockResolvedValueOnce({
+          id: 'jur-seeded',
+          type: 'COUNTY',
+        } as Jurisdiction);
 
       const result = await service.loadAll();
 
@@ -400,7 +405,10 @@ describe('BoundaryLoaderService', () => {
       patchFetchAll([{ ...SAMPLE_ROW, fipsCode: 'sldu-06001' }]);
       mockDb.jurisdiction.findUnique
         .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce({ id: 'jur-seeded' } as Jurisdiction);
+        .mockResolvedValueOnce({
+          id: 'jur-seeded',
+          type: 'COUNTY',
+        } as Jurisdiction);
 
       await service.loadAll();
 
@@ -412,12 +420,70 @@ describe('BoundaryLoaderService', () => {
       );
     });
 
+    it('refuses a code held by another type rather than overwrite it (#1526)', async () => {
+      mockDb.$queryRaw.mockResolvedValue([{ count: 0 }]);
+      mockRegistry.getActive.mockReturnValue(createMockPlugin(SAMPLE_SOURCES));
+      patchFetchAll([
+        {
+          ...SAMPLE_ROW,
+          type: 'CITY' as JurisdictionType,
+          name: 'Cloverdale city',
+        },
+      ]);
+      mockDb.jurisdiction.findUnique.mockResolvedValueOnce({
+        id: 'jur-school',
+        type: 'SCHOOL_DISTRICT_HIGH',
+        name: 'Fortuna Union High School District',
+      } as Jurisdiction);
+
+      const result = await service.loadAll();
+
+      expect(result.counts.failed).toBe(1);
+      expect(result.counts.upserted).toBe(0);
+      expect(mockDb.jurisdiction.update).not.toHaveBeenCalled();
+    });
+
+    it('adopts its own row under the code it had before its layer was prefixed (#1526)', async () => {
+      mockDb.$queryRaw.mockResolvedValue([{ count: 0 }]);
+      mockRegistry.getActive.mockReturnValue(createMockPlugin(SAMPLE_SOURCES));
+      patchFetchAll([
+        {
+          ...SAMPLE_ROW,
+          type: 'SCHOOL_DISTRICT_HIGH' as JurisdictionType,
+          fipsCode: 'scsd-0614190',
+          unprefixedFipsCode: '0614190',
+          ocdId: undefined,
+        },
+      ]);
+      mockDb.jurisdiction.findUnique.mockResolvedValue(null);
+      mockDb.jurisdiction.findFirst.mockResolvedValueOnce({
+        id: 'jur-old',
+      } as Jurisdiction);
+
+      const result = await service.loadAll();
+
+      expect(mockDb.jurisdiction.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { fipsCode: '0614190', type: 'SCHOOL_DISTRICT_HIGH' },
+        }),
+      );
+      expect(mockDb.jurisdiction.create).not.toHaveBeenCalled();
+      expect(mockDb.jurisdiction.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'jur-old' },
+          data: expect.objectContaining({ fipsCode: 'scsd-0614190' }),
+        }),
+      );
+      expect(result.counts.upserted).toBe(1);
+    });
+
     it('leaves fipsCode alone when the row carries only an ocdId', async () => {
       mockDb.$queryRaw.mockResolvedValue([{ count: 0 }]);
       mockRegistry.getActive.mockReturnValue(createMockPlugin(SAMPLE_SOURCES));
       patchFetchAll([{ ...SAMPLE_ROW, fipsCode: undefined }]);
       mockDb.jurisdiction.findUnique.mockResolvedValueOnce({
         id: 'jur-2',
+        type: 'COUNTY',
       } as Jurisdiction);
 
       const result = await service.loadAll();
@@ -442,6 +508,7 @@ describe('BoundaryLoaderService', () => {
       mockDb.jurisdiction.findUnique.mockResolvedValue(null);
       mockDb.jurisdiction.create.mockResolvedValue({
         id: 'jur-new',
+        type: 'COUNTY',
       } as Jurisdiction);
 
       const result = await service.loadAll();
@@ -467,7 +534,10 @@ describe('BoundaryLoaderService', () => {
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(null)
         // ...but by the time we insert, a parallel row got there first.
-        .mockResolvedValueOnce({ id: 'jur-raced' } as Jurisdiction);
+        .mockResolvedValueOnce({
+          id: 'jur-raced',
+          type: 'COUNTY',
+        } as Jurisdiction);
       mockDb.jurisdiction.create.mockRejectedValue(
         new Error('Unique constraint failed on the fields: (`ocd_id`)'),
       );
@@ -520,7 +590,7 @@ describe('BoundaryLoaderService', () => {
       ]);
       mockDb.jurisdiction.findUnique
         .mockRejectedValueOnce(new Error('boom: prisma race'))
-        .mockResolvedValueOnce({ id: 'jur-3' } as Jurisdiction);
+        .mockResolvedValueOnce({ id: 'jur-3', type: 'COUNTY' } as Jurisdiction);
 
       const result = await service.loadAll();
 
@@ -635,10 +705,11 @@ describe('BoundaryLoaderService', () => {
       jest
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         .spyOn(service as any, 'fetchAll')
-        .mockResolvedValueOnce([SAMPLE_ROW])
+        .mockResolvedValueOnce([[SAMPLE_ROW]])
         .mockRejectedValueOnce(new Error('socogis 503'));
       mockDb.jurisdiction.findUnique.mockResolvedValueOnce({
         id: 'jur-1',
+        type: 'COUNTY',
       } as never);
 
       const result = await service.loadAll({ force: true });
@@ -953,6 +1024,7 @@ describe('BoundaryLoaderService', () => {
       mockTigerFetcher.fetch.mockResolvedValueOnce([SAMPLE_ROW]);
       mockDb.jurisdiction.findUnique.mockResolvedValue({
         id: 'jur-1',
+        type: 'COUNTY',
       } as Jurisdiction);
 
       await service.loadAll();
