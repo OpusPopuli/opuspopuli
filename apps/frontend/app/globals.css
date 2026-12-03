@@ -341,6 +341,13 @@
 }
 
 /* ── Base ── */
+/* A notice the reader dismissed stays hidden from the first frame (#1111):
+   the head script in app/layout.tsx copies the dismissed names onto <html>
+   (lib/device-dismissals.ts). One rule per notice the server renders. */
+html[data-dismissed~="reading-notice"] [data-notice="reading-notice"] {
+  display: none;
+}
+
 html {
   font-family: var(--font-sans);
   scroll-behavior: smooth;

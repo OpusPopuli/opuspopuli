@@ -338,10 +338,14 @@ describe("StatewideView (#1476)", () => {
     expect(screen.getByTestId("statewide-map")).toBeInTheDocument();
   });
 
-  it("holds the map's column while the outlines load, and gives it up if they fail", () => {
+  it("fills in the map and list together, holding the map's column meanwhile, and gives it up if the outlines fail (#1111)", () => {
     setup();
     mockShapeRead = { value: null, settled: false };
     const { container, rerender } = render(<StatewideView />);
+    // The heading at once; the map and list together, once both are read.
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByTestId("county-list")).not.toBeInTheDocument();
+    expect(container.querySelector(".animate-pulse")).not.toBeNull();
     expect(container.firstChild).toHaveClass("lg:grid-cols-2");
 
     mockShapeRead = { value: null, settled: true };
@@ -408,5 +412,19 @@ describe("StatewideView in Spanish", () => {
     });
     expect(listLinks()).toEqual(["Condado de Yolo"]);
     expect(screen.getByRole("status")).toHaveTextContent("1 condado");
+  });
+});
+
+describe("StatewideView appears once (#1111)", () => {
+  it("shows what follows it only with the view, never beside the skeleton", () => {
+    setup({ loading: true });
+    const { rerender } = render(
+      <StatewideView shapes={SHAPES} after={<p>after the view</p>} />,
+    );
+    expect(screen.queryByText("after the view")).not.toBeInTheDocument();
+
+    setup();
+    rerender(<StatewideView shapes={SHAPES} after={<p>after the view</p>} />);
+    expect(screen.getByText("after the view")).toBeInTheDocument();
   });
 });

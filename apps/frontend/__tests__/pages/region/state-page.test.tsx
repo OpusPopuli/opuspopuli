@@ -182,11 +182,12 @@ describe("state view (#1478)", () => {
     ).toBeInTheDocument();
   });
 
-  it("holds the map's box while the outlines load", () => {
+  it("waits for the outlines, so the page doesn't move when they arrive (#1111)", () => {
     mockShapeRead = { value: null, settled: false };
     const { container } = render(<StateLayerPage />);
     expect(screen.queryByTestId("shapes")).not.toBeInTheDocument();
-    expect(container.querySelector('[class*="aspect-[10/11]"]')).not.toBeNull();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+    expect(container.querySelector(".animate-pulse")).not.toBeNull();
   });
 
   it("draws nothing when the read came back with no outlines", () => {

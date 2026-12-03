@@ -256,3 +256,112 @@ export async function testResponsive(
     await expectations(page, name);
   }
 }
+
+/**
+ * The page's cumulative layout shift so far, from the browser's own record
+ * (#1111). Chromium only: the Layout Instability API isn't in WebKit or
+ * Firefox, so callers skip there.
+ */
+export async function cumulativeLayoutShift(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let total = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as unknown as {
+            value: number;
+            hadRecentInput: boolean;
+          }[]) {
+            if (!entry.hadRecentInput) total += entry.value;
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+        setTimeout(() => done(total), 100);
+      }),
+  );
+}
+
+/**
+ * The most a region page may move while it fills in (#1111). Under Google's
+ * 0.1 "good" by a margin, so a notice or map inserted after paint fails it;
+ * above the ~0.02 the header's location chip still costs on desktop.
+ */
+export const MAX_LAYOUT_SHIFT = 0.05;
+
+const SHAPE_SOURCE = {
+  name: "Example boundaries",
+  url: "https://example.gov/boundaries",
+  retrievedAt: "2026-11-27T00:00:00Z",
+};
+
+/**
+ * Serve the published region outlines `delayMs` late: three squares in a
+ * frame three times as wide as it is tall, nothing like any one region.
+ */
+export async function routeLateRegionShapes(page: Page, delayMs: number) {
+  const version = "fedcba9876543210";
+  const late = () => new Promise((done) => setTimeout(done, delayMs));
+  await page.route("**/shapes/manifest.json", async (route) => {
+    await late();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        schema: 1,
+        version,
+        publishedAt: "2026-11-27T00:00:00Z",
+        region: { COUNTY: `${version}/region-COUNTY.json` },
+        counties: {},
+      }),
+    });
+  });
+  await page.route(`**/shapes/${version}/region-COUNTY.json`, async (route) => {
+    await late();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        viewBox: [0, 0, 300, 100],
+        shapes: [0, 1, 2].map((i) => ({
+          jurisdictionId: `late-${i}`,
+          fipsCode: `9900${i}`,
+          name: `County ${i}`,
+          type: "COUNTY",
+          path: `M${i * 100} 0h90v90h-90Z`,
+          insetPath: null,
+          source: SHAPE_SOURCE,
+        })),
+      }),
+    });
+  });
+}
+
+/** Serve a county's outline `delayMs` late, after the page's own data. */
+export async function routeLateCountyShape(
+  page: Page,
+  fips: string,
+  delayMs: number,
+) {
+  await page.route("**/api/shapes/county", async (route) => {
+    await new Promise((done) => setTimeout(done, delayMs));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        fips,
+        viewBox: [0, 0, 100, 160],
+        outline: {
+          jurisdictionId: `county-${fips}`,
+          fipsCode: fips,
+          name: "County",
+          type: "COUNTY",
+          path: "M0 0h100v160h-100Z",
+          insetPath: null,
+          source: SHAPE_SOURCE,
+        },
+        districts: [],
+        inset: null,
+        fit: null,
+      }),
+    });
+  });
+}

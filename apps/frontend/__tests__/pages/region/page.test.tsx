@@ -7,7 +7,13 @@ import "@testing-library/jest-dom";
 import { RegionHome as RegionPage } from "@/app/region/RegionHome";
 
 jest.mock("@/components/region/statewide/StatewideView", () => ({
-  StatewideView: () => <div data-testid="statewide-view" />,
+  // Renders what follows it, as the real view does once it's ready.
+  StatewideView: ({ after }: { after?: React.ReactNode }) => (
+    <>
+      <div data-testid="statewide-view" />
+      {after}
+    </>
+  ),
 }));
 jest.mock("@/components/region/LocateForm", () => ({
   LocateForm: () => <div data-testid="locate-form" />,

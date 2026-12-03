@@ -14,13 +14,13 @@ export default function HowItWorksPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-8">
+      <div className="mx-auto max-w-4xl px-4 py-8">
         <div className="animate-pulse space-y-4">
           <div className="h-8 w-64 rounded bg-surface-sunk" />
           <div className="h-4 w-96 rounded bg-surface-sunk" />
           <div className="h-48 rounded bg-surface-sunk" />
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -29,14 +29,14 @@ export default function HowItWorksPage() {
     (civics.measureTypes.length === 0 && civics.glossary.length === 0)
   ) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-8">
+      <div className="mx-auto max-w-4xl px-4 py-8">
         <p className="text-content-dim">{t("hub.noData")}</p>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto max-w-4xl px-4 py-8">
       {/* Page header */}
       <header className="mb-10">
         <h1 className="text-3xl font-bold text-content">{t("hub.title")}</h1>
@@ -127,6 +127,6 @@ export default function HowItWorksPage() {
           </ul>
         </section>
       )}
-    </main>
+    </div>
   );
 }

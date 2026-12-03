@@ -36,15 +36,21 @@ export default function RegionLayout({
             (useSearchParams) needs a Suspense boundary to do that, or the
             build fails; one here covers them all, and keeps the header,
             notice and footer server-rendered. */}
-        <Suspense
-          fallback={
-            <div className="mx-auto max-w-3xl px-8 py-12">
-              <LoadingSkeleton count={3} height="h-20" />
-            </div>
-          }
-        >
-          {children}
-        </Suspense>
+        {/* The page's one main landmark. At least a screen tall, so the
+            footer starts below the fold: the server's HTML is a loading
+            state, and whatever replaces it would otherwise push a visible
+            footer down (#1111). */}
+        <main className="min-h-svh">
+          <Suspense
+            fallback={
+              <div className="mx-auto max-w-6xl px-8 py-12">
+                <LoadingSkeleton count={3} height="h-20" />
+              </div>
+            }
+          >
+            {children}
+          </Suspense>
+        </main>
       </CivicsProvider>
       <Footer />
     </>

@@ -13,7 +13,7 @@ import {
 } from "@/lib/graphql/counties";
 import { isCountyFips } from "@/lib/shapes";
 import { countyHref } from "@/lib/region/counties";
-import { useCountyShapesFile } from "@/lib/shapes/use-shape-file";
+import { useCountyShapesFileState } from "@/lib/shapes/use-shape-file";
 import {
   boardInAct,
   countySections,
@@ -78,7 +78,8 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     variables: { fips },
     skip: !valid,
   });
-  const shapes = useCountyShapesFile(fips, !valid);
+  const shapeRead = useCountyShapesFileState(fips, !valid);
+  const shapes = shapeRead.value;
 
   const { jurisdictions, homeFips, loading: placeLoading } = useJurisdictions();
   const isHome = homeFips === fips;
@@ -106,8 +107,11 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     return <ErrorState entity={t("countyView.entity")} />;
   }
   // Wait for the reader's own seat and legislators too, so the page doesn't
-  // render "your board" and then narrow it to one seat a moment later.
+  // render "your board" and then narrow it to one seat a moment later. And
+  // for the county's outline, whatever its proportions, so the shape isn't
+  // inserted into a page that has already drawn (#1111).
   const waiting =
+    !shapeRead.settled ||
     thresholds.loading ||
     view.loading ||
     placeLoading ||

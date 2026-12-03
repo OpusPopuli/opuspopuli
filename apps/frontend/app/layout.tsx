@@ -10,6 +10,7 @@ import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { ScanFab } from "@/components/ScanFab";
 import { InstallAppPrompt } from "@/components/install/InstallAppPrompt";
 import { JsonLd } from "@/components/JsonLd";
+import { dismissedNoFlashScript } from "@/lib/device-dismissals";
 
 /*
  * Fonts are served from this repo, NOT fetched from Google at build time.
@@ -190,6 +191,7 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
+        <script dangerouslySetInnerHTML={{ __html: dismissedNoFlashScript }} />
         <JsonLd data={organizationJsonLd} />
         <JsonLd data={webApplicationJsonLd} />
       </head>

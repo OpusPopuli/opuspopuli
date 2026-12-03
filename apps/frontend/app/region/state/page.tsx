@@ -68,9 +68,11 @@ export default function StateLayerPage() {
   const located = findState(jurisdictions);
   const stateName = located?.name ?? regionData?.regionInfo?.name;
 
-  if (loading || (!stateName && regionLoading)) {
+  // The state's outline too, so it appears with the page rather than
+  // pushing it down when it arrives (#1111).
+  if (loading || (!stateName && regionLoading) || !shapeRead.settled) {
     return (
-      <div className="mx-auto max-w-3xl px-8 py-12">
+      <div className="mx-auto max-w-6xl px-8 py-12">
         <LoadingSkeleton count={3} height="h-20" />
       </div>
     );
@@ -103,14 +105,6 @@ export default function StateLayerPage() {
         <div className="mt-8">
           {/* The state's shape (#1478): every county's outline, as the
               statewide map draws them. A picture, so aria-hidden. */}
-          {/* The box is held while the outlines load, so the content below
-              doesn't move once they arrive. */}
-          {!shapeRead.settled && (
-            <div
-              aria-hidden="true"
-              className="mx-auto mb-8 aspect-[10/11] w-full max-w-[320px]"
-            />
-          )}
           {shapes && (
             <figure className="mx-auto mb-8 w-full max-w-[320px]">
               <Shapes

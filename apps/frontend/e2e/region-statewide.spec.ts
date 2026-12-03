@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { MAX_LAYOUT_SHIFT, cumulativeLayoutShift } from "./utils/test-helpers";
 
 /**
  * The statewide county page (#1476): a reader with no county opens one by
@@ -52,8 +53,14 @@ const REGION_SHAPES = {
   })),
 };
 
-async function mockBackends(page: Page) {
+/**
+ * `delayMs` holds every response back, so the loading states paint before
+ * what replaces them, as on a real connection.
+ */
+async function mockBackends(page: Page, delayMs = 0) {
+  const wait = () => new Promise((done) => setTimeout(done, delayMs));
   await page.route("**/api", async (route) => {
+    await wait();
     const body =
       route.request().method() === "POST"
         ? (route.request().postDataJSON() as { query?: string } | null)
@@ -67,8 +74,9 @@ async function mockBackends(page: Page) {
       body: JSON.stringify({ data }),
     });
   });
-  await page.route("**/shapes/manifest.json", (route) =>
-    route.fulfill({
+  await page.route("**/shapes/manifest.json", async (route) => {
+    await wait();
+    await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
@@ -78,15 +86,16 @@ async function mockBackends(page: Page) {
         region: { COUNTY: `${VERSION}/region-COUNTY.json` },
         counties: {},
       }),
-    }),
-  );
-  await page.route(`**/shapes/${VERSION}/region-COUNTY.json`, (route) =>
-    route.fulfill({
+    });
+  });
+  await page.route(`**/shapes/${VERSION}/region-COUNTY.json`, async (route) => {
+    await wait();
+    await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify(REGION_SHAPES),
-    }),
-  );
+    });
+  });
 }
 
 test.describe("Statewide county page (#1476)", () => {
@@ -147,4 +156,45 @@ test.describe("Statewide county page (#1476)", () => {
       .analyze();
     expect(results.violations).toEqual([]);
   });
+});
+
+/**
+ * #1111: nothing moves as the page fills in. The server's HTML is a loading
+ * state, so the reading notice, the map's box and the footer all have to be
+ * where they'll stay before the counties and outlines arrive. The outlines
+ * here are three times as wide as they are tall, nothing like California.
+ */
+test.describe("Statewide county page holds still (#1111)", () => {
+  // The Layout Instability API is Chromium's.
+  test.skip(
+    ({ browserName }) => browserName !== "chromium",
+    "layout-shift entries are Chromium-only",
+  );
+
+  for (const dismissed of [false, true]) {
+    test(`holds still as it loads, notice ${dismissed ? "dismissed" : "shown"}`, async ({
+      page,
+    }) => {
+      await mockBackends(page, 400);
+      if (dismissed) {
+        await page.addInitScript(() =>
+          localStorage.setItem("op-dismissed-notices-v1", "reading-notice"),
+        );
+      }
+      await page.goto("/region");
+      if (dismissed) {
+        // The built head script itself, not React, marked the page.
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-dismissed",
+          "reading-notice",
+        );
+      }
+      await expect(page.getByTestId("county-list")).toBeVisible();
+      await expect(page.getByTestId("statewide-map")).toBeVisible();
+      await expect(
+        page.getByRole("complementary", { name: /How to read this site/i }),
+      ).toHaveCount(dismissed ? 0 : 1);
+      expect(await cumulativeLayoutShift(page)).toBeLessThan(MAX_LAYOUT_SHIFT);
+    });
+  }
 });

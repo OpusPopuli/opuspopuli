@@ -28,15 +28,22 @@ import { CountyDirectory } from "./CountyDirectory";
  * on the right; a phone stacks them, heading first. Nothing here needs the
  * map: the list opens every county the map does.
  *
- * The outlines are read in the browser. Desktop holds the map's column
- * while they load, so the page doesn't shift when they arrive, and gives it
- * up only if the read failed.
+ * The outlines are read in the browser, and the view waits for them, so the
+ * map appears with the page at the region's own proportions rather than
+ * being inserted into it afterwards (#1111). A failed read gives the page
+ * without the map.
  */
 export function StatewideView({
   shapes: givenShapes = null,
+  after = null,
 }: Readonly<{
   /** The county outlines, when a caller already has them; otherwise read here. */
   shapes?: RegionShapes | null;
+  /**
+   * What follows the view on the page, shown with it: rendered beside a
+   * skeleton, it would sit on screen and then be pushed down (#1111).
+   */
+  after?: React.ReactNode;
 }>) {
   const { t } = useTranslation("map");
   const router = useRouter();
@@ -47,7 +54,13 @@ export function StatewideView({
   const thresholds = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS);
   const read = useRegionShapesFileState("COUNTY", givenShapes !== null);
   const shapes = givenShapes ?? read.value;
-  const withMap = shapes !== null || (givenShapes === null && !read.settled);
+  // The map and the list appear together, once both reads are in, so the
+  // page fills in once instead of growing as each arrives (#1111). The
+  // heading doesn't wait: it's the page's first paint.
+  const ready = !thresholds.loading && (givenShapes !== null || read.settled);
+  // Until then, assume the map, so the heading takes its desktop column from
+  // the first frame; only a failed read gives the column up.
+  const withMap = shapes !== null || !ready;
 
   const counties = useMemo(
     () => thresholds.data?.countyThresholds ?? [],
@@ -69,63 +82,76 @@ export function StatewideView({
   };
 
   return (
-    <div
-      className={cn(
-        withMap && "lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-x-10",
-      )}
-    >
-      {/* Heading first in the source on every screen, so it's read first;
-          on desktop the grid moves the map to the left. */}
-      <div className={cn(withMap && "lg:col-start-2 lg:row-start-1")}>
-        <ViewHeading className="font-serif text-3xl text-content">
-          {t("statewide.title")}
-        </ViewHeading>
-        <p className="mt-2 max-w-xl text-content-dim">{t("statewide.intro")}</p>
-      </div>
-
-      {withMap && (
-        <div className="mt-8 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0">
-          {shapes && (
-            <StatewideMap
-              shapes={shapes}
-              activeFips={previewFips}
-              onPreview={setPreviewFips}
-              onTapPreview={previewTapped}
-              onOpen={(fips) => router.push(countyHref(fips))}
-            />
-          )}
-        </div>
-      )}
-
+    <>
       <div
         className={cn(
-          "mt-8 space-y-6",
-          withMap && "lg:col-start-2 lg:row-start-2 lg:self-start",
+          withMap &&
+            "lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-x-10",
         )}
       >
-        <CountyPanel
-          loading={thresholds.loading}
-          failed={Boolean(thresholds.error)}
-          counties={counties}
-          preview={preview}
-          cardRef={cardRef}
-          onPreview={setPreviewFips}
-        />
+        {/* Heading first in the source on every screen, so it's read first;
+          on desktop the grid moves the map to the left. */}
+        <div className={cn(withMap && "lg:col-start-2 lg:row-start-1")}>
+          <ViewHeading className="font-serif text-3xl text-content">
+            {t("statewide.title")}
+          </ViewHeading>
+          <p className="mt-2 max-w-xl text-content-dim">
+            {t("statewide.intro")}
+          </p>
+        </div>
+
+        {/* Keyed by readiness here and below: the filled-in column is a new
+            element, not the loading one moved down the page. */}
+        {withMap && (
+          <div
+            key={ready ? "map" : "map-loading"}
+            className="mt-8 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0"
+          >
+            {ready && shapes && (
+              <StatewideMap
+                shapes={shapes}
+                activeFips={previewFips}
+                onPreview={setPreviewFips}
+                onTapPreview={previewTapped}
+                onOpen={(fips) => router.push(countyHref(fips))}
+              />
+            )}
+          </div>
+        )}
+
+        <div
+          key={ready ? "list" : "list-loading"}
+          className={cn(
+            "mt-8 space-y-6",
+            withMap && "lg:col-start-2 lg:row-start-2 lg:self-start",
+          )}
+        >
+          {ready ? (
+            <CountyPanel
+              failed={Boolean(thresholds.error)}
+              counties={counties}
+              preview={preview}
+              cardRef={cardRef}
+              onPreview={setPreviewFips}
+            />
+          ) : (
+            <LoadingSkeleton count={4} height="h-10" />
+          )}
+        </div>
       </div>
-    </div>
+      {ready && after}
+    </>
   );
 }
 
 /** The card and the list, or why they aren't here. */
 function CountyPanel({
-  loading,
   failed,
   counties,
   preview,
   cardRef,
   onPreview,
 }: Readonly<{
-  loading: boolean;
   failed: boolean;
   counties: readonly CountyThreshold[];
   preview: CountyThreshold | null;
@@ -133,7 +159,6 @@ function CountyPanel({
   onPreview: (fips: string) => void;
 }>) {
   const { t } = useTranslation("map");
-  if (loading) return <LoadingSkeleton count={4} height="h-10" />;
   if (failed) return <ErrorState entity={t("directory.entity")} />;
   // Not a figure, so not a placeholder (plan §3): the page says why the way
   // in it promises is missing rather than ending at the intro.

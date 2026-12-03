@@ -205,9 +205,9 @@ test.describe("Region without an account (#1456)", () => {
     };
 
     await page.goto("/region/where");
-    // Region pages have no <main> landmark yet; every name used below is
-    // unique on the page, the header's chip included.
-    const main = page;
+    // The region layout's one <main> (#1111), so the header's chip never
+    // answers for a name used below.
+    const main = page.getByRole("main");
 
     // Step 1: the county, from the searchable list.
     await expect(main.getByText("Step 1 of 3")).toBeVisible();

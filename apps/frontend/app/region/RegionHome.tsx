@@ -29,9 +29,12 @@ export function RegionHome() {
     if (homeFips) router.replace(countyHref(homeFips));
   }, [homeFips, router]);
 
+  // The statewide view's own width: the loading state is the same element
+  // React later fills, so a narrower one would move the page sideways when
+  // the view arrives (#1111).
   if (loading || homeFips) {
     return (
-      <div className="mx-auto max-w-3xl px-8 py-12">
+      <div className="mx-auto max-w-6xl px-8 py-12">
         <LoadingSkeleton count={3} height="h-20" />
       </div>
     );
@@ -50,10 +53,13 @@ export function RegionHome() {
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-12">
-      <StatewideView />
-      <div className="mt-12 max-w-3xl">
-        <NoLocationState framed />
-      </div>
+      <StatewideView
+        after={
+          <div className="mt-12 max-w-3xl">
+            <NoLocationState framed />
+          </div>
+        }
+      />
     </div>
   );
 }
