@@ -11,6 +11,7 @@ import {
 } from "@/lib/graphql/counties";
 import type { RegionShapes } from "@/lib/shapes";
 import { useRegionShapesFileState } from "@/lib/shapes/use-shape-file";
+import { RegionMapPlaceholder } from "@/components/map/Shapes";
 import { countyHref } from "@/lib/region/counties";
 import { cn } from "@/lib/ui/cn";
 import { usePrefersReducedMotion } from "@/lib/hooks";
@@ -28,9 +29,9 @@ import { CountyDirectory } from "./CountyDirectory";
  * on the right; a phone stacks them, heading first. Nothing here needs the
  * map: the list opens every county the map does.
  *
- * The outlines are read in the browser. Desktop holds the map's column
- * while they load, so the page doesn't shift when they arrive, and gives it
- * up only if the read failed.
+ * The outlines are read in the browser. The map's box is held while they
+ * load, on every screen, so the page doesn't shift when they arrive; it's
+ * given up only if the read failed.
  */
 export function StatewideView({
   shapes: givenShapes = null,
@@ -85,7 +86,7 @@ export function StatewideView({
 
       {withMap && (
         <div className="mt-8 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0">
-          {shapes && (
+          {shapes ? (
             <StatewideMap
               shapes={shapes}
               activeFips={previewFips}
@@ -93,6 +94,10 @@ export function StatewideView({
               onTapPreview={previewTapped}
               onOpen={(fips) => router.push(countyHref(fips))}
             />
+          ) : (
+            // Held while the outlines load, so nothing moves when they
+            // arrive: under the map on a phone, beside it on desktop (#1111).
+            <RegionMapPlaceholder />
           )}
         </div>
       )}

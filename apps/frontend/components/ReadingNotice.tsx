@@ -8,6 +8,7 @@ import {
   dismissedServerSnapshot,
   dismissedSnapshot,
   isDismissed,
+  NOTICE_ATTRIBUTE,
   noDismissalSubscription,
   rememberDismissed,
 } from "@/lib/device-dismissals";
@@ -25,6 +26,11 @@ const NAME = "reading-notice";
  * carries the same notice on every page.
  *
  * Inline, never a modal: it mustn't stand between a reader and the record.
+ *
+ * It renders on the server, and a reader who dismissed it never sees it:
+ * the head script and globals.css hide it before first paint (#1111).
+ * Waiting for the browser to decide put it above the page after the page
+ * had drawn, which shifted everything below it.
  */
 export function ReadingNotice() {
   const { t } = useTranslation("common");
@@ -35,12 +41,13 @@ export function ReadingNotice() {
   );
   const [dismissedNow, setDismissedNow] = useState(false);
 
-  if (stored === null || isDismissed(stored, NAME) || dismissedNow) {
+  if ((stored !== null && isDismissed(stored, NAME)) || dismissedNow) {
     return null;
   }
 
   return (
     <aside
+      {...{ [NOTICE_ATTRIBUTE]: NAME }}
       aria-labelledby="reading-notice-title"
       className="border-b border-line bg-surface-alt"
     >

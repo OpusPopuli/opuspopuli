@@ -52,8 +52,14 @@ const REGION_SHAPES = {
   })),
 };
 
-async function mockBackends(page: Page) {
+/**
+ * `delayMs` holds every response back, so the loading states paint before
+ * what replaces them, as on a real connection.
+ */
+async function mockBackends(page: Page, delayMs = 0) {
+  const wait = () => new Promise((done) => setTimeout(done, delayMs));
   await page.route("**/api", async (route) => {
+    await wait();
     const body =
       route.request().method() === "POST"
         ? (route.request().postDataJSON() as { query?: string } | null)
@@ -67,8 +73,9 @@ async function mockBackends(page: Page) {
       body: JSON.stringify({ data }),
     });
   });
-  await page.route("**/shapes/manifest.json", (route) =>
-    route.fulfill({
+  await page.route("**/shapes/manifest.json", async (route) => {
+    await wait();
+    await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
@@ -78,14 +85,34 @@ async function mockBackends(page: Page) {
         region: { COUNTY: `${VERSION}/region-COUNTY.json` },
         counties: {},
       }),
-    }),
-  );
-  await page.route(`**/shapes/${VERSION}/region-COUNTY.json`, (route) =>
-    route.fulfill({
+    });
+  });
+  await page.route(`**/shapes/${VERSION}/region-COUNTY.json`, async (route) => {
+    await wait();
+    await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify(REGION_SHAPES),
-    }),
+    });
+  });
+}
+
+/** The page's cumulative layout shift so far, from the browser's own record. */
+async function layoutShift(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let total = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as unknown as {
+            value: number;
+            hadRecentInput: boolean;
+          }[]) {
+            if (!entry.hadRecentInput) total += entry.value;
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+        setTimeout(() => done(total), 100);
+      }),
   );
 }
 
@@ -147,4 +174,38 @@ test.describe("Statewide county page (#1476)", () => {
       .analyze();
     expect(results.violations).toEqual([]);
   });
+});
+
+/**
+ * #1111: nothing moves as the page fills in. The server's HTML is a loading
+ * state, so the reading notice, the map's box and the footer all have to be
+ * where they'll stay before the counties and outlines arrive. The outlines
+ * here are three times as wide as they are tall, nothing like the box.
+ */
+test.describe("Statewide county page holds still (#1111)", () => {
+  // The Layout Instability API is Chromium's.
+  test.skip(
+    ({ browserName }) => browserName !== "chromium",
+    "layout-shift entries are Chromium-only",
+  );
+
+  for (const dismissed of [false, true]) {
+    test(`shifts less than 0.1 as it loads, notice ${dismissed ? "dismissed" : "shown"}`, async ({
+      page,
+    }) => {
+      await mockBackends(page, 400);
+      if (dismissed) {
+        await page.addInitScript(() =>
+          localStorage.setItem("op-dismissed-notices-v1", "reading-notice"),
+        );
+      }
+      await page.goto("/region");
+      await expect(page.getByTestId("county-list")).toBeVisible();
+      await expect(page.getByTestId("statewide-map")).toBeVisible();
+      await expect(
+        page.getByRole("complementary", { name: /How to read this site/i }),
+      ).toHaveCount(dismissed ? 0 : 1);
+      expect(await layoutShift(page)).toBeLessThan(0.1);
+    });
+  }
 });

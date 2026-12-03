@@ -19,12 +19,41 @@ export interface ShapeItem {
   readonly tone: ShapeTone;
 }
 
+/**
+ * The box a region-wide map is drawn in (#1111). Fixed rather than the
+ * region's own proportions, which aren't known until the outlines arrive:
+ * a page holds the same box while they load, so nothing below it moves when
+ * they do. The drawing fits inside, centred (SVG's default `meet`), for a
+ * region of any shape.
+ */
+export const REGION_MAP_BOX = "aspect-[10/11] w-full";
+
+/**
+ * Holds a region-wide map's place while its outlines load: the box and the
+ * one-line source caption under it (`text-xs`, one line, `mt-2`).
+ */
+export function RegionMapPlaceholder({
+  className,
+}: Readonly<{ className?: string }>) {
+  return (
+    <div aria-hidden="true" className={className} data-testid="map-placeholder">
+      <div className={REGION_MAP_BOX} />
+      <div className="mt-2 h-4" />
+    </div>
+  );
+}
+
 export interface ShapesProps {
   /** [minX, minY, width, height]. */
   readonly viewBox: readonly number[];
   /** Drawn in order, so later items sit on top. Empty paths are skipped. */
   readonly items: readonly ShapeItem[];
   readonly className?: string;
+  /**
+   * Fill the parent's box (`REGION_MAP_BOX`) instead of sizing to the
+   * drawing's own proportions.
+   */
+  readonly fill?: boolean;
 }
 
 const TONE: Record<ShapeTone, string> = {
@@ -33,7 +62,7 @@ const TONE: Record<ShapeTone, string> = {
   highlight: "fill-accent stroke-content",
 };
 
-export function Shapes({ viewBox, items, className }: ShapesProps) {
+export function Shapes({ viewBox, items, className, fill }: ShapesProps) {
   if (viewBox.length !== 4) return null;
   const [, , width, height] = viewBox;
   return (
@@ -41,9 +70,13 @@ export function Shapes({ viewBox, items, className }: ShapesProps) {
       viewBox={viewBox.join(" ")}
       aria-hidden="true"
       focusable="false"
-      // The frame's own ratio, so the box never letterboxes or crops.
-      style={{ aspectRatio: `${width} / ${height}` }}
-      className={cn("block h-auto w-full", className)}
+      // The frame's own ratio, so the box never letterboxes or crops,
+      // unless the caller holds a fixed box for it.
+      style={fill ? undefined : { aspectRatio: `${width} / ${height}` }}
+      className={cn(
+        fill ? "block h-full w-full" : "block h-auto w-full",
+        className,
+      )}
       data-testid="shapes"
     >
       {items

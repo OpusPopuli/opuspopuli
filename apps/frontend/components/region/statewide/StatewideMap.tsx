@@ -3,6 +3,7 @@
 import { useRef, type MouseEvent, type PointerEvent } from "react";
 import type { MapShape, RegionShapes } from "@/lib/shapes";
 import { ShapeSources, distinctSources } from "@/components/map/ShapeSources";
+import { REGION_MAP_BOX } from "@/components/map/Shapes";
 
 /**
  * Smaller than this on screen, a tap is too likely to have meant a
@@ -53,7 +54,6 @@ export function StatewideMap({
   const pointerType = useRef<string>("mouse");
 
   if (shapes.viewBox.length !== 4) return null;
-  const [, , width, height] = shapes.viewBox;
 
   // A fixed order. Moving the hovered county to the end of the drawing, so
   // its outline sat on top, moved the element between press and release,
@@ -81,8 +81,8 @@ export function StatewideMap({
         viewBox={shapes.viewBox.join(" ")}
         aria-hidden="true"
         focusable="false"
-        style={{ aspectRatio: `${width} / ${height}` }}
-        className="block h-auto w-full"
+        // The fixed box the page held while the outlines loaded (#1111).
+        className={`block h-auto ${REGION_MAP_BOX}`}
         data-testid="statewide-map"
         onPointerDown={(event: PointerEvent) => {
           pointerType.current = event.pointerType || "mouse";

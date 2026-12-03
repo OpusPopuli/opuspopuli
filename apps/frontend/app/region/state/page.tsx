@@ -26,7 +26,11 @@ import { findState } from "@/lib/region-stack";
 import { useStateLegislators } from "@/lib/hooks/useStateLegislators";
 import { formatDate } from "@/lib/format";
 import { useRegionShapesFileState } from "@/lib/shapes/use-shape-file";
-import { Shapes } from "@/components/map/Shapes";
+import {
+  REGION_MAP_BOX,
+  RegionMapPlaceholder,
+  Shapes,
+} from "@/components/map/Shapes";
 import { ShapeSources, distinctSources } from "@/components/map/ShapeSources";
 import { LevelNav } from "@/components/region/LevelNav";
 
@@ -104,23 +108,23 @@ export default function StateLayerPage() {
           {/* The state's shape (#1478): every county's outline, as the
               statewide map draws them. A picture, so aria-hidden. */}
           {/* The box is held while the outlines load, so the content below
-              doesn't move once they arrive. */}
+              doesn't move once they arrive (#1111). */}
           {!shapeRead.settled && (
-            <div
-              aria-hidden="true"
-              className="mx-auto mb-8 aspect-[10/11] w-full max-w-[320px]"
-            />
+            <RegionMapPlaceholder className="mx-auto mb-8 w-full max-w-[320px]" />
           )}
           {shapes && (
             <figure className="mx-auto mb-8 w-full max-w-[320px]">
-              <Shapes
-                viewBox={shapes.viewBox}
-                items={shapes.shapes.map((shape) => ({
-                  id: shape.jurisdictionId,
-                  d: shape.path,
-                  tone: "land" as const,
-                }))}
-              />
+              <div className={REGION_MAP_BOX}>
+                <Shapes
+                  fill
+                  viewBox={shapes.viewBox}
+                  items={shapes.shapes.map((shape) => ({
+                    id: shape.jurisdictionId,
+                    d: shape.path,
+                    tone: "land" as const,
+                  }))}
+                />
+              </div>
               <figcaption className="mt-2 text-xs text-content-dim">
                 <ShapeSources sources={distinctSources(shapes.shapes)} />
               </figcaption>

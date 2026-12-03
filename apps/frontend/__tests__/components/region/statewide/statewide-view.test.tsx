@@ -343,6 +343,10 @@ describe("StatewideView (#1476)", () => {
     mockShapeRead = { value: null, settled: false };
     const { container, rerender } = render(<StatewideView />);
     expect(container.firstChild).toHaveClass("lg:grid-cols-2");
+    // The box itself, on every screen, so the list below doesn't move (#1111).
+    expect(screen.getByTestId("map-placeholder").firstElementChild).toHaveClass(
+      "aspect-[10/11]",
+    );
 
     mockShapeRead = { value: null, settled: true };
     rerender(<StatewideView />);
@@ -355,6 +359,17 @@ describe("StatewideView (#1476)", () => {
     render(<StatewideView />);
     expect(screen.queryByTestId("statewide-map")).not.toBeInTheDocument();
     expect(listLinks()).toHaveLength(3);
+  });
+
+  it("draws the map in the box it held, whatever the region's proportions (#1111)", () => {
+    setup();
+    render(
+      <StatewideView shapes={{ ...SHAPES, viewBox: [0, 0, 1000, 400] }} />,
+    );
+    const map = screen.getByTestId("statewide-map");
+    expect(map).toHaveClass("aspect-[10/11]");
+    expect(map.getAttribute("style") ?? "").not.toContain("aspect-ratio");
+    expect(screen.queryByTestId("map-placeholder")).not.toBeInTheDocument();
   });
 
   it("hides the map from assistive technology", () => {

@@ -189,6 +189,18 @@ describe("state view (#1478)", () => {
     expect(container.querySelector('[class*="aspect-[10/11]"]')).not.toBeNull();
   });
 
+  it("draws the outlines in the same box it held (#1111)", () => {
+    mockShapeRead = {
+      value: { ...SHAPES, viewBox: [0, 0, 1000, 400] },
+      settled: true,
+    };
+    render(<StateLayerPage />);
+    expect(screen.queryByTestId("map-placeholder")).not.toBeInTheDocument();
+    const drawn = screen.getByTestId("shapes");
+    expect(drawn.parentElement).toHaveClass("aspect-[10/11]");
+    expect(drawn.getAttribute("style") ?? "").not.toContain("aspect-ratio");
+  });
+
   it("draws nothing when the read came back with no outlines", () => {
     mockShapeRead = {
       value: { viewBox: [0, 0, 1, 1], shapes: [] },

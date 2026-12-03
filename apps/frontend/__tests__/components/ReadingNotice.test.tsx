@@ -68,3 +68,60 @@ describe("ReadingNotice", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 });
+
+/**
+ * #1111: the notice is in the server's HTML, so it never appears above a
+ * page that has already drawn; a reader who dismissed it is hidden by CSS
+ * from the first frame, before React knows.
+ */
+describe("ReadingNotice without layout shift (#1111)", () => {
+  const { renderToString } =
+    require("react-dom/server") as typeof import("react-dom/server");
+  const { readFileSync } = require("node:fs") as typeof import("node:fs");
+  const { join } = require("node:path") as typeof import("node:path");
+  const dismissals =
+    require("@/lib/device-dismissals") as typeof import("@/lib/device-dismissals");
+
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute(dismissals.DISMISSED_ATTRIBUTE);
+  });
+
+  it("is in the server's HTML, marked for the dismissal rule", () => {
+    const html = renderToString(<ReadingNotice />);
+    expect(html).toContain('data-notice="reading-notice"');
+    expect(html).toContain("readingNotice.title");
+  });
+
+  it("the head script names the reader's dismissals on <html>", () => {
+    localStorage.setItem(
+      "op-dismissed-notices-v1",
+      "account-prompt:bill,reading-notice",
+    );
+    new Function(dismissals.dismissedNoFlashScript)();
+    expect(
+      document.documentElement.getAttribute(dismissals.DISMISSED_ATTRIBUTE),
+    ).toBe("account-prompt:bill reading-notice");
+  });
+
+  it("the head script leaves <html> alone with nothing dismissed or no storage", () => {
+    new Function(dismissals.dismissedNoFlashScript)();
+    expect(
+      document.documentElement.hasAttribute(dismissals.DISMISSED_ATTRIBUTE),
+    ).toBe(false);
+
+    jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("SecurityError");
+    });
+    expect(() =>
+      new Function(dismissals.dismissedNoFlashScript)(),
+    ).not.toThrow();
+  });
+
+  it("globals.css hides it once dismissed", () => {
+    const css = readFileSync(join(__dirname, "../../app/globals.css"), "utf8");
+    expect(css).toMatch(
+      /html\[data-dismissed~="reading-notice"\]\s*\[data-notice="reading-notice"\]\s*\{\s*display:\s*none;/,
+    );
+  });
+});
