@@ -1359,13 +1359,16 @@ test.describe("Region Pages - Loading State", () => {
       }
       const postData = request.postDataJSON();
 
-      if (postData?.query?.includes("regionInfo")) {
+      // The statewide view's own read (#1476) as well as regionInfo:
+      // delaying only a query the page no longer waits on let the skeleton
+      // come and go before the assertion looked (#1111).
+      if (/regionInfo|countyThresholds/.test(postData?.query ?? "")) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         await route.fulfill({
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({
-            data: { regionInfo: mockRegionInfo },
+            data: { regionInfo: mockRegionInfo, countyThresholds: [] },
           }),
         });
       } else {
