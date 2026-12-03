@@ -9,6 +9,7 @@
 
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import { CountyGovernmentsQueryService } from '../../../src/apps/region/src/domains/county-governments-query.service';
+import { RegionCacheService } from '../../../src/apps/region/src/domains/region-cache.service';
 import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
 
 type Type =
@@ -194,6 +195,28 @@ describe('countyGovernments (#1484, real DB)', () => {
       cities: [],
       schoolDistricts: [],
     });
+  });
+
+  it('answers from the cache, whole, once it has read a county', async () => {
+    await place('Test County', 'COUNTY', '06097', [0, 0, 1, 1]);
+    await place('Alder city', 'CITY', '0600001', [0.1, 0.1, 0.3, 0.3]);
+    const store = new Map<string, string>();
+    const cached = new CountyGovernmentsQueryService(
+      db,
+      new RegionCacheService({
+        get: async (k: string) => store.get(k),
+        set: async (k: string, v: string) => void store.set(k, v),
+        keys: async () => [...store.keys()],
+        delete: async (k: string) => store.delete(k),
+      } as never),
+    );
+
+    const first = await cached.forCounty('06097');
+    await place('Later city', 'CITY', '0600012', [0.5, 0.5, 0.6, 0.6]);
+    const second = await cached.forCounty('06097');
+
+    expect(second).toEqual(first);
+    expect(names(second.cities)).toEqual(['Alder city']);
   });
 
   it('is not loaded for a code no county has', async () => {

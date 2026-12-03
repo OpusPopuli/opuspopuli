@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import {
   type JurisdictionLevelGQL,
@@ -6,6 +6,7 @@ import {
   JurisdictionTypeGQL,
 } from './models/jurisdiction.model';
 import type { CountyGovernmentsModel } from './models/county-governments.model';
+import { RegionCacheService } from './region-cache.service';
 
 /** The school-district types: one government each, whichever kind. */
 const SCHOOL_DISTRICT_TYPES: readonly JurisdictionTypeGQL[] = [
@@ -46,13 +47,28 @@ interface GovernmentRow {
  * the shapes builder does, leaving the stored geometry to address
  * placement as it is.
  *
+ * Cached per county: the answer moves only when boundaries are reloaded,
+ * and it holds no dates, so the cache's JSON round trip keeps it whole
+ * (#1525). A reload shows within the cache's lifetime.
+ *
  * Public records only.
  */
 @Injectable()
 export class CountyGovernmentsQueryService {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    @Optional() private readonly cache?: RegionCacheService,
+  ) {}
 
-  async forCounty(fips: string): Promise<CountyGovernmentsModel> {
+  forCounty(fips: string): Promise<CountyGovernmentsModel> {
+    return this.cache
+      ? this.cache.cachedQuery(`jurisdictions:countyGovernments:${fips}`, () =>
+          this.read(fips),
+        )
+      : this.read(fips);
+  }
+
+  private async read(fips: string): Promise<CountyGovernmentsModel> {
     const county = await this.db.$queryRaw<{ found: boolean }[]>`
       SELECT EXISTS (
         SELECT 1 FROM jurisdictions
