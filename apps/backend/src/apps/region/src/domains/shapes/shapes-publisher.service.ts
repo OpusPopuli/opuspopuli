@@ -3,6 +3,12 @@ import { Readable } from 'node:stream';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { IStorageProvider } from '@opuspopuli/common';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
+import { CountyThresholdQueryService } from '../county-threshold-query.service';
+import {
+  type CountyCardInput,
+  findFontDir,
+  renderCountyCard,
+} from './county-card';
 import { REGION_FRAME } from './shapes-builder.service';
 import {
   FRAME_INCLUDE,
@@ -28,7 +34,10 @@ const KEEP_VERSIONS = 2;
 /** 64 bits of SHA-256: a name, not a signature. */
 const VERSION_HEX_LENGTH = 16;
 
-/** Long enough for a region's few hundred KB to upload under the lock. */
+/**
+ * Long enough for a region's files, a few MB with the share cards, to render
+ * and upload under the lock.
+ */
 const PUBLISH_TIMEOUT_MS = 5 * 60_000;
 const MANIFEST_READ_TIMEOUT_MS = 5_000;
 
@@ -49,6 +58,11 @@ export interface ShapesManifest {
   region: Record<string, string>;
   /** County FIPS → its county-frame file. */
   counties: Record<string, string>;
+  /**
+   * County FIPS → its share card, a 1200×630 PNG (#1113). Only counties with
+   * a threshold; absent when the cards couldn't be drawn.
+   */
+  cards?: Record<string, string>;
 }
 
 export interface ShapesPublishResult {
@@ -69,8 +83,17 @@ export interface ShapesPublishResult {
   error?: string;
 }
 
-/** File name → JSON body, in a stable order. */
-type RenderedFiles = Map<string, string>;
+/** One published file: its bytes and how to serve them. */
+interface RenderedFile {
+  body: Buffer;
+  contentType: string;
+}
+
+/** File name → file, in a stable order. */
+type RenderedFiles = Map<string, RenderedFile>;
+
+const JSON_TYPE = 'application/json';
+const PNG_TYPE = 'image/png';
 
 /**
  * Publishes the built map shapes as static files (#1498), so the map reads
@@ -78,14 +101,18 @@ type RenderedFiles = Map<string, string>;
  *
  *   shapes/<version>/region-<TYPE>.json   one per type in the region frame
  *   shapes/<version>/county-<fips>.json   one per county frame
+ *   shapes/<version>/card-<fips>.png      one share card per county (#1113)
  *   shapes/manifest.json                  names the current version
  *
  * `<version>` hashes the files' bytes, so a URL's content never changes and
  * the edge may keep it for a year. Files go up first and the manifest last,
  * so a reader never follows a manifest to a version still being written.
  *
- * The bodies are exactly what the region service's shape queries return, so
- * the frontend's types describe both. Public geography only.
+ * The JSON bodies are exactly what the region service's shape queries
+ * return, so the frontend's types describe both. The cards draw each
+ * county's threshold beside its outline, from the same snapshot, so a
+ * changed figure is a new version and every link preview moves with it.
+ * Public geography and public records only.
  */
 @Injectable()
 export class ShapesPublisherService {
@@ -95,6 +122,8 @@ export class ShapesPublisherService {
    * dev stack's real bucket: unlike Postgres, storage has no `_test` twin.
    */
   protected readonly bucket: string = SHAPES_BUCKET;
+  /** Where the card fonts are; null skips the cards. Overridden in tests. */
+  protected readonly fontDir: string | null = findFontDir();
 
   constructor(
     private readonly db: DbService,
@@ -135,10 +164,10 @@ export class ShapesPublisherService {
     `;
     if (!locked) return { ...NONE, skipped: 'busy' };
 
-    const files = render(
-      await tx.shapeFrame.findMany({ include: FRAME_INCLUDE }),
-    );
+    const frames = await tx.shapeFrame.findMany({ include: FRAME_INCLUDE });
+    const files = render(frames);
     if (!files) return { ...NONE, skipped: 'no-shapes' };
+    await this.addCards(tx, frames, files);
     const version = versionOf(files);
     const bytes = byteSizeOf(files);
 
@@ -164,6 +193,65 @@ export class ShapesPublisherService {
       `ShapesPublisher: published ${version} (${files.size} files, ${bytes} bytes); pruned ${pruned}.`,
     );
     return { version, files: files.size, bytes, pruned };
+  }
+
+  /**
+   * One share card per county with a threshold, from the same snapshot as
+   * the shapes. Without the fonts the shapes still publish, and the log says
+   * why the cards didn't: a missing card must never hold up the map.
+   */
+  private async addCards(
+    tx: Prisma.TransactionClient,
+    frames: FrameWithShapes[],
+    files: RenderedFiles,
+  ): Promise<void> {
+    if (!this.fontDir) {
+      this.logger.error(
+        'ShapesPublisher: card fonts not found (apps/backend/assets/fonts); publishing without share cards.',
+      );
+      return;
+    }
+    const thresholds = await tx.countyThreshold.findMany({
+      include: { jurisdiction: { select: { name: true } } },
+      orderBy: { fips: 'asc' },
+    });
+    const outlines = new Map(frames.flatMap(outlineEntry));
+    // All or none, and never at the map's expense: a render that throws (the
+    // native binding missing from an image, a path resvg refuses) publishes
+    // the shapes without cards, rather than fail the whole publication.
+    const cards: RenderedFiles = new Map();
+    try {
+      for (const row of thresholds) {
+        if (!SAFE_FIPS.test(row.fips)) continue;
+        const card = await renderCountyCard(
+          {
+            name: row.jurisdiction.name,
+            signaturesRequired: CountyThresholdQueryService.signaturesFor(
+              row.gubernatorialVotes,
+            ),
+            electionYear: row.gubernatorialYear,
+            sourceUrl: row.sourceUrl,
+            legalBasis: row.legalBasisCitation
+              ? { citation: row.legalBasisCitation }
+              : null,
+            outline: outlines.get(row.fips) ?? null,
+          },
+          this.fontDir,
+        );
+        cards.set(`card-${row.fips}.png`, {
+          body: card,
+          contentType: PNG_TYPE,
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `ShapesPublisher: share cards not drawn (${message}); publishing without them.`,
+      );
+      return;
+    }
+    for (const [name, card] of cards) files.set(name, card);
+    sortInPlace(files);
   }
 
   /** The version the live manifest names, or null when it can't be read. */
@@ -198,18 +286,18 @@ export class ShapesPublisherService {
     // A failure partway leaves this version's files with no row; the next
     // run either completes the same version (same names) or, if the shapes
     // moved on, leaves them behind — a few hundred KB, never served.
-    for (const [name, body] of files) {
+    for (const [name, file] of files) {
       await this.put(
         storage,
         `${version}/${name}`,
-        body,
+        file,
         VERSION_MAX_AGE_SECONDS,
       );
     }
     await this.put(
       storage,
       MANIFEST_KEY,
-      JSON.stringify(manifestFor(version, files)),
+      jsonFile(JSON.stringify(manifestFor(version, files))),
       MANIFEST_MAX_AGE_SECONDS,
     );
   }
@@ -217,15 +305,19 @@ export class ShapesPublisherService {
   private async put(
     storage: UploadingStorage,
     key: string,
-    body: string,
+    file: RenderedFile,
     maxAge: number,
   ): Promise<void> {
-    const bytes = Buffer.from(body, 'utf8');
-    await storage.putStream(this.bucket, key, () => Readable.from([bytes]), {
-      contentLength: bytes.byteLength,
-      contentType: 'application/json',
-      cacheMaxAgeSeconds: maxAge,
-    });
+    await storage.putStream(
+      this.bucket,
+      key,
+      () => Readable.from([file.body]),
+      {
+        contentLength: file.body.byteLength,
+        contentType: file.contentType,
+        cacheMaxAgeSeconds: maxAge,
+      },
+    );
   }
 
   /**
@@ -285,16 +377,40 @@ function render(frames: FrameWithShapes[]): RenderedFiles | null {
   for (const type of types) {
     files.set(
       `region-${type}.json`,
-      JSON.stringify(regionShapesOf(region, [type])),
+      jsonFile(JSON.stringify(regionShapesOf(region, [type]))),
     );
   }
   for (const frame of frames) {
     const fips = frame.jurisdiction?.fipsCode;
     if (!fips || !SAFE_FIPS.test(fips)) continue;
     const shapes = countyShapesOf(frame, fips);
-    if (shapes) files.set(`county-${fips}.json`, JSON.stringify(shapes));
+    if (shapes)
+      files.set(`county-${fips}.json`, jsonFile(JSON.stringify(shapes)));
   }
-  return files.size ? new Map([...files].sort(byName)) : null;
+  return files.size ? sortInPlace(files) : null;
+}
+
+/** A county frame's outline, keyed by its FIPS, for its card; none for the region frame. */
+function outlineEntry(
+  frame: FrameWithShapes,
+): [string, NonNullable<CountyCardInput['outline']>][] {
+  const fips = frame.jurisdiction?.fipsCode;
+  if (!fips) return [];
+  const shapes = countyShapesOf(frame, fips);
+  if (!shapes) return [];
+  return [[fips, { viewBox: shapes.viewBox, path: shapes.outline.path }]];
+}
+
+function jsonFile(body: string): RenderedFile {
+  return { body: Buffer.from(body, 'utf8'), contentType: JSON_TYPE };
+}
+
+/** Name order, which the version hash depends on. */
+function sortInPlace(files: RenderedFiles): RenderedFiles {
+  const sorted = [...files].sort(byName);
+  files.clear();
+  for (const [name, file] of sorted) files.set(name, file);
+  return files;
 }
 
 /**
@@ -340,22 +456,22 @@ function isConcurrentWrite(err: unknown): boolean {
   );
 }
 
-function byName([a]: [string, string], [b]: [string, string]): number {
+function byName([a]: [string, unknown], [b]: [string, unknown]): number {
   return a < b ? -1 : Number(a > b);
 }
 
 /** A hash over every file's name and bytes, in name order. */
 export function versionOf(files: RenderedFiles): string {
   const hash = createHash('sha256');
-  for (const [name, body] of files) {
-    hash.update(name).update('\0').update(body).update('\0');
+  for (const [name, file] of files) {
+    hash.update(name).update('\0').update(file.body).update('\0');
   }
   return hash.digest('hex').slice(0, VERSION_HEX_LENGTH);
 }
 
 function byteSizeOf(files: RenderedFiles): number {
   let total = 0;
-  for (const body of files.values()) total += Buffer.byteLength(body, 'utf8');
+  for (const file of files.values()) total += file.body.byteLength;
   return total;
 }
 
@@ -365,12 +481,15 @@ export function manifestFor(
 ): ShapesManifest {
   const region: Record<string, string> = {};
   const counties: Record<string, string> = {};
+  const cards: Record<string, string> = {};
   for (const name of files.keys()) {
     const path = `${version}/${name}`;
     const regionType = /^region-(.+)\.json$/.exec(name)?.[1];
     const countyFips = /^county-(.+)\.json$/.exec(name)?.[1];
+    const cardFips = /^card-(.+)\.png$/.exec(name)?.[1];
     if (regionType) region[regionType] = path;
     else if (countyFips) counties[countyFips] = path;
+    else if (cardFips) cards[cardFips] = path;
   }
   return {
     schema: 1,
@@ -378,5 +497,7 @@ export function manifestFor(
     publishedAt: new Date().toISOString(),
     region,
     counties,
+    // Additive: a reader that doesn't know cards ignores the key.
+    ...(Object.keys(cards).length ? { cards } : {}),
   };
 }

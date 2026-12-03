@@ -6,6 +6,7 @@
  * publisher declared.
  */
 import {
+  fetchCountyCardUrl,
   fetchCountyShapes,
   fetchRegionCountyShapes,
 } from "@/lib/server/shapes";
@@ -164,5 +165,57 @@ describe("fetchRegionCountyShapes (#1498)", () => {
 
   it("is null when the read fails, so the browser can try", async () => {
     expect(await fetchRegionCountyShapes({ fetchImpl: serve({}) })).toBeNull();
+  });
+});
+
+describe("fetchCountyCardUrl (#1113)", () => {
+  const withCards = (cards: unknown) =>
+    serve({ [`${BASE}manifest.json`]: { ...MANIFEST, cards } });
+
+  it("gives the card's public URL from the manifest, without fetching the card", async () => {
+    const fetchImpl = withCards({ "06075": `${V}/card-06075.png` });
+
+    expect(await fetchCountyCardUrl("06075", { fetchImpl })).toBe(
+      `${BASE}${V}/card-06075.png`,
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads through the internal address but hands out the public one", async () => {
+    process.env.SHAPES_INTERNAL_URL = "http://kong:8000/shapes/";
+    const fetchImpl = serve({
+      "http://kong:8000/shapes/manifest.json": {
+        ...MANIFEST,
+        cards: { "06075": `${V}/card-06075.png` },
+      },
+    });
+
+    expect(await fetchCountyCardUrl("06075", { fetchImpl })).toBe(
+      `${BASE}${V}/card-06075.png`,
+    );
+  });
+
+  it.each([
+    ["no cards", undefined],
+    ["no card for the county", { "06097": `${V}/card-06097.png` }],
+    ["a path that isn't a card", { "06075": `${V}/county-06075.json` }],
+    ["another host", { "06075": "https://evil.example/card-06075.png" }],
+    ["a climb out of the bucket", { "06075": `../${V}/card-06075.png` }],
+  ])("is null with %s", async (_label, cards) => {
+    expect(
+      await fetchCountyCardUrl("06075", { fetchImpl: withCards(cards) }),
+    ).toBeNull();
+  });
+
+  it("is null when the manifest can't be read", async () => {
+    expect(
+      await fetchCountyCardUrl("06075", { fetchImpl: serve({}) }),
+    ).toBeNull();
+  });
+
+  it("never reads anything for a code that isn't a county", async () => {
+    const fetchImpl = withCards({});
+    expect(await fetchCountyCardUrl("../x", { fetchImpl })).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

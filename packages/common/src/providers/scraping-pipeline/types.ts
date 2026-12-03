@@ -381,6 +381,14 @@ export interface TextFieldMapping {
 // DECLARATIVE REGION CONFIGURATION
 // ============================================
 
+/** A law as a reader sees it cited, with its official text. */
+export interface LegalBasisConfig {
+  /** As a reader sees it cited, in the region's own words. */
+  citation: string;
+  /** The official text. HTTPS, per the regions schema. */
+  url: string;
+}
+
 /**
  * Configuration for a single data source in a declarative plugin.
  * This is what region plugin authors provide instead of scraper code.
@@ -394,6 +402,12 @@ export interface DataSourceConfig {
   contentGoal: string;
   /** Optional: sub-category for grouping (e.g., "Assembly", "Senate") */
   category?: string;
+  /**
+   * Optional: the law a figure from this source is computed under, cited
+   * where the figure is shown (#1113). The region declares it, so no state's
+   * law lives in the platform's code.
+   */
+  legalBasis?: LegalBasisConfig;
   /** Optional: hints to help the AI find the right content */
   hints?: string[];
   /** Optional: override rate limit for this specific source */

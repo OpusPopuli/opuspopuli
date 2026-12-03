@@ -22,6 +22,8 @@ const row = (
   populationAsOf: null,
   sourceUrl: 'https://elections.example/sov.xlsx',
   retrievedAt: new Date('2026-09-03T00:00:00Z'),
+  legalBasisCitation: null as string | null,
+  legalBasisUrl: null as string | null,
 });
 
 describe('CountyThresholdQueryService', () => {
@@ -98,6 +100,35 @@ describe('CountyThresholdQueryService', () => {
       // the figure against the record it came from.
       expect(county.sourceUrl).toContain('sov.xlsx');
       expect(county.retrievedAt).toBeInstanceOf(Date);
+    });
+
+    it('cites the law the region recorded, as one object (#1113)', async () => {
+      db.$queryRaw.mockResolvedValue([
+        {
+          ...row('06057', 'Nevada', 50737),
+          legalBasisCitation: 'Example Elections Code §100',
+          legalBasisUrl: 'https://law.example.gov/100',
+        },
+      ]);
+
+      const [county] = await service.findAll();
+
+      expect(county.legalBasis).toEqual({
+        citation: 'Example Elections Code §100',
+        url: 'https://law.example.gov/100',
+      });
+      expect(county).not.toHaveProperty('legalBasisCitation');
+    });
+
+    it('cites no law when the row has none, or only half of one', async () => {
+      db.$queryRaw.mockResolvedValue([
+        row('06057', 'Nevada', 50737),
+        { ...row('06003', 'Alpine', 600), legalBasisCitation: 'Code §1' },
+      ]);
+
+      const counties = await service.findAll();
+
+      expect(counties.map((c) => c.legalBasis)).toEqual([null, null]);
     });
   });
 

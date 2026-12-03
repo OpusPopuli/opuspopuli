@@ -24,6 +24,21 @@ export class CheapestNeighborModel {
   signaturesRequired!: number;
 }
 
+/** A law as a reader sees it cited, with its official text (#1113). */
+@ObjectType({
+  description:
+    'The law a figure is computed under, as the region configuration declares it.',
+})
+export class LegalBasisModel {
+  @Field(() => String, {
+    description: 'The citation as a reader sees it, as the region writes it.',
+  })
+  citation!: string;
+
+  @Field(() => String, { description: 'The official text of the law.' })
+  url!: string;
+}
+
 /**
  * One county's signature threshold for a county initiative.
  *
@@ -117,4 +132,11 @@ export class CountyThresholdModel {
 
   @Field(() => Date, { description: 'When the source was last read.' })
   retrievedAt!: Date;
+
+  @Field(() => LegalBasisModel, {
+    nullable: true,
+    description:
+      "The statute that sets the requirement, from the region's configuration. Null until a threshold sync records one; never inferred.",
+  })
+  legalBasis?: LegalBasisModel | null;
 }

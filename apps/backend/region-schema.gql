@@ -931,6 +931,17 @@ type CheapestNeighborModel {
 }
 
 """
+The law a figure is computed under, as the region configuration declares it.
+"""
+type LegalBasisModel {
+  """The citation as a reader sees it, as the region writes it."""
+  citation: String!
+
+  """The official text of the law."""
+  url: String!
+}
+
+"""
 A county's signature threshold for a county initiative under California Elections Code §9118, with the public records it derives from.
 """
 type CountyThresholdModel {
@@ -989,6 +1000,11 @@ type CountyThresholdModel {
 
   """When the source was last read."""
   retrievedAt: DateTime!
+
+  """
+  The statute that sets the requirement, from the region's configuration. Null until a threshold sync records one; never inferred.
+  """
+  legalBasis: LegalBasisModel
 }
 
 type Query {

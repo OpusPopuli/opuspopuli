@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import type {
   CountyBoardMember,
   CountyMeeting,
@@ -79,7 +79,44 @@ export function LeverageSection({
           }}
         />
       </dl>
+      <LawNote law={county.legalBasis ?? null} />
     </Section>
+  );
+}
+
+/**
+ * The law behind the signature figure, when the region names one, and what
+ * qualifying means (#1113): it puts a question to the voters, who decide it.
+ */
+function LawNote({
+  law,
+}: Readonly<{ law: { citation: string; url: string } | null }>) {
+  const { t } = useTranslation("map");
+  // Only a link the reader can safely follow: the regions schema requires
+  // HTTPS, and this is the last place to refuse anything else.
+  const cited = law?.url.startsWith("https://") ? law : null;
+  return (
+    <div className="mt-3 space-y-1 text-sm text-content-dim">
+      {cited && (
+        <p>
+          <Trans
+            t={t}
+            i18nKey="countyView.leverage.law"
+            values={{ citation: cited.citation }}
+            components={[
+              <a
+                key="law"
+                href={cited.url}
+                rel="noopener noreferrer"
+                target="_blank"
+                className="underline underline-offset-2"
+              />,
+            ]}
+          />
+        </p>
+      )}
+      <p>{t("countyView.leverage.notPassing")}</p>
+    </div>
   );
 }
 

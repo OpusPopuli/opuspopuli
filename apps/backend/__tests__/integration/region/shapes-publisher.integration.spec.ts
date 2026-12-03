@@ -184,6 +184,38 @@ describeWithStorage('ShapesPublisherService — integration (#1498)', () => {
     });
   });
 
+  it("publishes a county's share card as a PNG beside its shapes (#1113)", async () => {
+    await seed(db, 'M0 0H5V5Z');
+    await db.countyThreshold.create({
+      data: {
+        fips: '99001',
+        gubernatorialVotes: 12_345,
+        gubernatorialYear: 2022,
+        sourceUrl: 'https://elections.example.gov/sov.xlsx',
+        retrievedAt: new Date('2026-09-04T00:00:00Z'),
+        legalBasisCitation: 'Example Elections Code §100',
+        legalBasisUrl: 'https://law.example.gov/100',
+      },
+    });
+
+    const result = await publisher.publish();
+    expect(result).toMatchObject({ files: 3 });
+
+    const manifest = (await (
+      await read(MANIFEST_KEY)
+    ).json()) as ShapesManifest;
+    expect(manifest.cards).toEqual({
+      '99001': `${result.version}/card-99001.png`,
+    });
+    const cardRes = await read(manifest.cards!['99001']);
+    expect(cardRes.status).toBe(200);
+    expect(cardRes.headers.get('content-type')).toContain('image/png');
+    expect(cardRes.headers.get('cache-control')).toContain('max-age=31536000');
+    const png = Buffer.from(await cardRes.arrayBuffer());
+    expect(png.readUInt32BE(16)).toBe(1200);
+    expect(png.readUInt32BE(20)).toBe(630);
+  });
+
   it('answers a missing file with a real 404, which the edge does not keep', async () => {
     const res = await read('0000000000000000/county-00000.json');
     expect(res.status).toBeGreaterThanOrEqual(400);

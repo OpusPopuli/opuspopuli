@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { edgeQuery } from "./edge-read";
+import { fetchCountyCardUrl } from "./shapes";
 
 /**
  * Server metadata for a county's page (#1477): the title and description a
@@ -42,9 +43,22 @@ export function describeCounty(row: CountyMetaRow): string {
   );
 }
 
+/** The share card's size, as the region service draws it (#1113). */
+const CARD_WIDTH = 1200;
+const CARD_HEIGHT = 630;
+
+/** The root layout's preview image, for a county with no card yet. */
+const SITE_IMAGE = {
+  url: "/social/og-image.png",
+  width: 1200,
+  height: 630,
+  alt: "Opus Populi - Civic Engagement Platform",
+};
+
 export async function countyMetadata(
   fips: string,
   query: typeof edgeQuery = edgeQuery,
+  cardUrl: (fips: string) => Promise<string | null> = fetchCountyCardUrl,
 ): Promise<Metadata> {
   const canonical = countyPath(fips);
   const fallback: Metadata = { title: "County", alternates: { canonical } };
@@ -55,11 +69,14 @@ export async function countyMetadata(
     return { ...fallback, robots: { index: false, follow: true } };
   }
 
-  const data = await query<{ countyThresholds: CountyMetaRow[] }>(
-    QUERY,
-    undefined,
-    { ttl: METADATA_TTL_SECONDS },
-  );
+  // Together: both are edge reads, and the card is only a picture of the
+  // figures the query returns, so neither waits on the other.
+  const [data, card] = await Promise.all([
+    query<{ countyThresholds: CountyMetaRow[] }>(QUERY, undefined, {
+      ttl: METADATA_TTL_SECONDS,
+    }),
+    cardUrl(fips),
+  ]);
   // A failed read is transient: generic metadata, still indexable.
   if (!data) return fallback;
 
@@ -68,10 +85,28 @@ export async function countyMetadata(
   if (!row) return { ...fallback, robots: { index: false, follow: true } };
 
   const description = describeCounty(row);
+  // The card is versioned by its figures: a changed threshold is a new
+  // URL, so a preview can't keep showing the old number (#1113). Without
+  // one, the site's own image, which a page's openGraph and twitter would
+  // otherwise drop: Next replaces the layout's blocks, it doesn't merge them.
+  const image = card
+    ? { url: card, width: CARD_WIDTH, height: CARD_HEIGHT, alt: description }
+    : SITE_IMAGE;
   return {
     title: row.name,
     description,
     alternates: { canonical },
-    openGraph: { title: row.name, description, url: canonical },
+    openGraph: {
+      title: row.name,
+      description,
+      url: canonical,
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: row.name,
+      description,
+      images: [image.url],
+    },
   };
 }

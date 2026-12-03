@@ -20,6 +20,8 @@ interface ThresholdRow {
   populationAsOf: Date | null;
   sourceUrl: string;
   retrievedAt: Date;
+  legalBasisCitation: string | null;
+  legalBasisUrl: string | null;
 }
 
 /**
@@ -61,7 +63,9 @@ export class CountyThresholdQueryService {
              t.population_source    AS "populationSource",
              t.population_as_of     AS "populationAsOf",
              t.source_url           AS "sourceUrl",
-             t.retrieved_at         AS "retrievedAt"
+             t.retrieved_at         AS "retrievedAt",
+             t.legal_basis_citation AS "legalBasisCitation",
+             t.legal_basis_url      AS "legalBasisUrl"
       FROM county_thresholds t
       JOIN jurisdictions j ON j.fips_code = t.fips
       ORDER BY t.gubernatorial_votes ASC, j.name ASC
@@ -76,10 +80,14 @@ export class CountyThresholdQueryService {
     const nameByFips = new Map(rows.map((r) => [r.fips, r.name]));
     const cheapest = await this.cheapestNeighbors(signaturesByFips, nameByFips);
 
-    return rows.map((row, index) => {
+    return rows.map(({ legalBasisCitation, legalBasisUrl, ...row }, index) => {
       const signaturesRequired = signaturesByFips.get(row.fips)!;
       return {
         ...row,
+        legalBasis:
+          legalBasisCitation && legalBasisUrl
+            ? { citation: legalBasisCitation, url: legalBasisUrl }
+            : null,
         signaturesRequired,
         shareOfRegistered: row.registeredVoters
           ? signaturesRequired / row.registeredVoters

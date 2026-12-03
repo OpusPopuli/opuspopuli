@@ -39,6 +39,11 @@ export interface CountyThreshold {
   /** The record the figures derive from. Rendered, not decoration. */
   sourceUrl: string;
   retrievedAt: string;
+  /**
+   * The statute that sets the requirement, as the region's configuration
+   * declares it (#1113). Null until a sync records one.
+   */
+  legalBasis?: { citation: string; url: string } | null;
 }
 
 export interface CountyThresholdsData {
@@ -79,6 +84,10 @@ export const GET_COUNTY_THRESHOLDS = gql`
       }
       sourceUrl
       retrievedAt
+      legalBasis {
+        citation
+        url
+      }
     }
   }
 `;

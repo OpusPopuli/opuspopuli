@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import {
   DataType,
@@ -6,6 +6,7 @@ import {
   type XlsxSheetConfig,
 } from '@opuspopuli/common';
 import { parseXlsxGrid } from '@opuspopuli/scraping-pipeline';
+import { ShapesPublisherService } from './shapes/shapes-publisher.service';
 
 /** One label with its interpreted numeric value, e.g. `Nevada` → 50,737. */
 export interface SheetFact {
@@ -18,6 +19,27 @@ export interface SheetFact {
    * requiring two publishers to spell "San Luis Obispo" the same way forever.
    */
   fips?: string;
+}
+
+/** A publish takes a few seconds; three tries cover one in progress. */
+const REPUBLISH_ATTEMPTS = 3;
+const REPUBLISH_DELAY_MS = 5_000;
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The law the vote-total source says its threshold comes from (#1113), or
+ * null. Both parts or neither, and only an HTTPS link: the regions schema
+ * requires that, and a citation the reader can't follow is no citation.
+ */
+export function legalBasisOf(
+  source: DataSourceConfig,
+): { citation: string; url: string } | null {
+  const citation = source.legalBasis?.citation?.trim();
+  const url = source.legalBasis?.url?.trim();
+  if (!citation || !url?.startsWith('https://')) return null;
+  return { citation, url };
 }
 
 /**
@@ -43,7 +65,19 @@ export interface SheetFact {
 export class CountyThresholdSyncService {
   private readonly logger = new Logger(CountyThresholdSyncService.name);
 
-  constructor(private readonly db: DbService) {}
+  /** Between attempts while another publisher holds the lock. Overridden in tests. */
+  protected readonly republishDelayMs: number = REPUBLISH_DELAY_MS;
+
+  constructor(
+    private readonly db: DbService,
+    /**
+     * Republishes the share cards after a write (#1113): each card states its
+     * county's threshold, so new figures must reach every link preview with
+     * the sync, not with the next boundary load. Optional for the specs that
+     * build this service by hand.
+     */
+    @Optional() private readonly shapesPublisher?: ShapesPublisherService,
+  ) {}
 
   /**
    * Read every configured county-threshold source, then write the counties.
@@ -91,7 +125,7 @@ export class CountyThresholdSyncService {
       : [];
 
     const fipsByName = await this.countyFipsByName(stateCode);
-    return this.persist(
+    const result = await this.persist(
       votes,
       voteFacts,
       registration,
@@ -100,6 +134,37 @@ export class CountyThresholdSyncService {
       populationSource,
       populationFacts,
     );
+    await this.republishCards();
+    return result;
+  }
+
+  /**
+   * Reported, never thrown: the thresholds are written, and a card that
+   * fails to publish now is retried by the next sync or boundary load. A
+   * publish that finds nothing changed costs one render and no upload.
+   *
+   * `busy` means another publisher holds the lock, and its snapshot may
+   * predate the rows just written, so this waits and tries again rather
+   * than leave the new figures off every card until next month's sync.
+   */
+  private async republishCards(): Promise<void> {
+    if (!this.shapesPublisher) return;
+    try {
+      for (let attempt = 1; ; attempt++) {
+        const published = await this.shapesPublisher.publish();
+        if (published.skipped !== 'busy' || attempt >= REPUBLISH_ATTEMPTS) {
+          const outcome = published.skipped ?? 'published ' + published.version;
+          this.logger.log(`CountyThresholds: share cards ${outcome}.`);
+          return;
+        }
+        await sleep(this.republishDelayMs);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `CountyThresholds: share cards not published (${message}).`,
+      );
+    }
   }
 
   /** Pick the source whose sheet config sets a given field. */
@@ -352,6 +417,7 @@ export class CountyThresholdSyncService {
     }
 
     const retrievedAt = new Date();
+    const law = legalBasisOf(votesSource);
     // Guaranteed by the up-front check in sync().
     const year = votesSource.bulk!.xlsx!.electionYear!;
     const asOf = registrationSource?.bulk?.xlsx?.asOf;
@@ -381,6 +447,8 @@ export class CountyThresholdSyncService {
             : null,
         sourceUrl: votesSource.url,
         retrievedAt,
+        legalBasisCitation: law?.citation ?? null,
+        legalBasisUrl: law?.url ?? null,
       };
 
       const existing = await this.db.countyThreshold.findUnique({
