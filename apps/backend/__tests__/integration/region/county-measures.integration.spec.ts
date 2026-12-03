@@ -2,31 +2,27 @@
  * Measures by county (#1483), against a real `postgres_test`.
  *
  * The answer joins `region_plugins` (which region covers a county) to
- * `propositions.region_plugin_name`, and asks `source_versions` whether the
- * county's measures source has been read, so it's tested on the database
- * rather than a mocked Prisma. Shaped like the one county with measures
- * loaded today: two ballots, lettered measures past Z.
+ * `propositions.region_plugin_name`, and asks `pipeline_executions` whether
+ * the county's measures source has been run, so it's tested on the database
+ * rather than a mocked Prisma. Runs are recorded through the pipeline's own
+ * tracker, the path every scrape takes, so the signal read here is the one
+ * the pipeline writes. Shaped like the one county with measures loaded
+ * today: two ballots, lettered measures past Z.
  */
 
-import type { ICache } from '@opuspopuli/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
+import { ExecutionTrackerService } from '@opuspopuli/scraping-pipeline';
 import { RegionQueryService } from '../../../src/apps/region/src/domains/region-query.service';
 import { RegionCacheService } from '../../../src/apps/region/src/domains/region-cache.service';
+import { PrismaExecutionTrackerRepository } from '../../../src/apps/region/src/infrastructure/prisma-execution-tracker-repository';
 import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
 
-/** A working in-memory cache, so the listing's caching is real too. */
-function memoryCache(): ICache<string> {
-  const store = new Map<string, string>();
-  return {
-    get: async (key: string) => store.get(key),
-    set: async (key: string, value: string) => void store.set(key, value),
-    has: async (key: string) => store.has(key),
-    delete: async (key: string) => store.delete(key),
-    keys: async () => [...store.keys()],
-    clear: async () => store.clear(),
-    size: 0,
-    destroy: async () => store.clear(),
-  } as unknown as ICache<string>;
+/** The cache must never be reached: a cached answer loses its Dates. */
+function failingCache() {
+  const fail = () => {
+    throw new Error('countyMeasures must not use the region cache');
+  };
+  return { get: fail, set: fail, has: fail, delete: fail, keys: fail } as never;
 }
 
 const NOVEMBER = new Date('2026-11-03T00:00:00Z');
@@ -35,43 +31,57 @@ const MARCH = new Date('2024-03-05T00:00:00Z');
 
 describe('measures by county (#1483, real DB)', () => {
   let db: DbService;
-  let cache: RegionCacheService;
   let query: RegionQueryService;
+  let tracker: ExecutionTrackerService;
 
   beforeAll(async () => {
     db = await getDbService();
+    query = new RegionQueryService(db, new RegionCacheService(failingCache()));
+    tracker = new ExecutionTrackerService(
+      new PrismaExecutionTrackerRepository(db),
+    );
   });
 
   beforeEach(async () => {
     await cleanDatabase();
-    cache = new RegionCacheService(memoryCache());
-    query = new RegionQueryService(db, cache);
   });
 
   afterAll(async () => {
     await disconnectDatabase();
   });
 
-  async function plugin(name: string, fipsCode: string, enabled = true) {
+  async function plugin(
+    name: string,
+    fipsCode: string,
+    { enabled = true, regionId = name } = {},
+  ) {
     await db.regionPlugin.create({
-      data: { name, displayName: name, version: '1', fipsCode, enabled },
+      data: {
+        name,
+        displayName: name,
+        version: '1',
+        fipsCode,
+        enabled,
+        config: { regionId },
+      },
     });
   }
 
-  let reads = 0;
-  /** A fetch of the region's source for `dataType`, as the pipeline files it. */
-  async function sourceRead(regionId: string, dataType: string) {
-    reads += 1;
-    await db.sourceVersion.create({
-      data: {
-        contentHash: `hash-${regionId}-${dataType}-${reads}`.padEnd(64, '0'),
-        content: Buffer.from('<html></html>'),
-        byteSize: 13,
-        sourceUrl: `https://registrar.example.gov/${regionId}/${dataType}`,
-        fetchedAt: new Date('2026-10-12T00:00:00Z'),
+  /** A run of a region's source, recorded as the pipeline records one. */
+  async function run(regionId: string, dataType: string, success = true) {
+    const session = await ExecutionTrackerService.beginSession(
+      tracker,
+      undefined,
+      {
         regionId,
+        sourceUrl: `https://registrar.example.gov/${regionId}/${dataType}`,
         dataType,
       },
+    );
+    await session.finalize(success, {
+      itemsExtracted: 0,
+      itemsFailed: success ? 0 : 1,
+      extractionTimeMs: 1,
     });
   }
 
@@ -97,10 +107,12 @@ describe('measures by county (#1483, real DB)', () => {
   const titles = (ballot: { measures: { title: string }[] }) =>
     ballot.measures.map((m) => m.title);
 
+  const notLoaded = (fips: string) => ({ fips, loaded: false, elections: [] });
+
   describe('a county whose measures are in the record', () => {
     beforeEach(async () => {
       await plugin('test-sonoma', '06097');
-      await sourceRead('test-sonoma', 'propositions');
+      await run('test-sonoma', 'propositions');
       for (const letter of ['d', 'ab', 'aa', 'e']) {
         await measure('test-sonoma', letter, NOVEMBER);
       }
@@ -133,6 +145,17 @@ describe('measures by county (#1483, real DB)', () => {
       ]);
     });
 
+    it('answers in Dates, which the DateTime scalar requires', async () => {
+      const result = await query.getCountyMeasures('06097', 2);
+      for (const ballot of result.elections) {
+        expect(ballot.electionDate).toBeInstanceOf(Date);
+        for (const m of ballot.measures) {
+          expect(m.electionDate).toBeInstanceOf(Date);
+          expect(m.createdAt).toBeInstanceOf(Date);
+        }
+      }
+    });
+
     it('takes as many ballots as asked', async () => {
       const one = await query.getCountyMeasures('06097', 1);
       expect(one.elections.map((b) => b.electionDate)).toEqual([NOVEMBER]);
@@ -145,9 +168,18 @@ describe('measures by county (#1483, real DB)', () => {
       ]);
     });
 
+    it('counts one election written at two times of day as one ballot', async () => {
+      await measure('test-sonoma', 'f', new Date('2026-11-03T07:00:00Z'));
+      const result = await query.getCountyMeasures('06097', 2);
+      expect(result.elections.map((b) => b.electionDate)).toEqual([
+        NOVEMBER,
+        JUNE,
+      ]);
+      expect(titles(result.elections[0])).toContain('Measure F');
+    });
+
     it("carries only the county's own measures: not the state's, another county's, a deleted or an undated one", async () => {
       await plugin('test-state', '06');
-      await sourceRead('test-state', 'propositions');
       await measure('test-state', '1', NOVEMBER);
       await plugin('test-marin', '06041');
       await measure('test-marin', 'f', NOVEMBER);
@@ -166,59 +198,55 @@ describe('measures by county (#1483, real DB)', () => {
         expect(all).not.toContain(stray);
       }
     });
-
-    it('serves a sync from the cache until the propositions sync clears it', async () => {
-      await query.getCountyMeasures('06097', 2);
-      await measure('test-sonoma', 'f', NOVEMBER);
-
-      const cached = await query.getCountyMeasures('06097', 2);
-      expect(titles(cached.elections[0])).not.toContain('Measure F');
-
-      // The prefix PropositionsSyncService clears after writing.
-      await cache.invalidateCache('propositions:');
-      const fresh = await query.getCountyMeasures('06097', 2);
-      expect(titles(fresh.elections[0])).toContain('Measure F');
-    });
   });
 
-  describe('a county whose measures are not in the record', () => {
-    const notLoaded = (fips: string) => ({
-      fips,
-      loaded: false,
-      elections: [],
+  describe('loaded', () => {
+    it('is true with no ballots when its measures source ran and found none', async () => {
+      await plugin('test-alpine', '06003');
+      await run('test-alpine', 'propositions');
+      expect(await query.getCountyMeasures('06003', 2)).toEqual({
+        fips: '06003',
+        loaded: true,
+        elections: [],
+      });
     });
 
-    it('says so for a county no region covers', async () => {
+    it('is true for measures on file from before runs were recorded', async () => {
+      await plugin('test-sonoma', '06097');
+      await measure('test-sonoma', 'a', JUNE);
+      const result = await query.getCountyMeasures('06097', 2);
+      expect(result.loaded).toBe(true);
+      expect(titles(result.elections[0])).toEqual(['Measure A']);
+    });
+
+    it("finds the run under the config's regionId when it differs from the plugin's name", async () => {
+      await plugin('test-napa', '06055', { regionId: 'us-ca-napa' });
+      await run('us-ca-napa', 'propositions');
+      expect((await query.getCountyMeasures('06055', 2)).loaded).toBe(true);
+    });
+
+    it('is false for a county no region covers', async () => {
       expect(await query.getCountyMeasures('06003', 2)).toEqual(
         notLoaded('06003'),
       );
     });
 
-    it('says so for a switched-off region, whatever it holds', async () => {
-      await plugin('test-yolo', '06113', false);
-      await sourceRead('test-yolo', 'propositions');
+    it('is false for a switched-off region, whatever it holds', async () => {
+      await plugin('test-yolo', '06113', { enabled: false });
+      await run('test-yolo', 'propositions');
       await measure('test-yolo', 'a', NOVEMBER);
       expect(await query.getCountyMeasures('06113', 2)).toEqual(
         notLoaded('06113'),
       );
     });
 
-    it('says so when its measures source has never been read, even with other sources read', async () => {
+    it('is false when its measures source has only failed, or only other sources have run', async () => {
       await plugin('test-alameda', '06001');
-      await sourceRead('test-alameda', 'meetings');
+      await run('test-alameda', 'propositions', false);
+      await run('test-alameda', 'meetings');
       expect(await query.getCountyMeasures('06001', 2)).toEqual(
         notLoaded('06001'),
       );
-    });
-  });
-
-  it('is loaded with no ballots when the source was read and had no measures', async () => {
-    await plugin('test-alpine', '06003');
-    await sourceRead('test-alpine', 'propositions');
-    expect(await query.getCountyMeasures('06003', 2)).toEqual({
-      fips: '06003',
-      loaded: true,
-      elections: [],
     });
   });
 });

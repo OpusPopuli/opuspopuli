@@ -150,23 +150,47 @@ export interface CountyMeasuresRecord {
  * the designation's, whatever form a region gives its ids.
  */
 export function ballotOrder(a: string, b: string): number {
-  return a.length - b.length || a.localeCompare(b);
+  return a.length - b.length || a.localeCompare(b, 'en');
 }
 
-/** Measures grouped by election, newest first, each in ballot order. */
+/** The UTC calendar day of a date, as `YYYY-MM-DD`. */
+function electionDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** The half-open UTC range covering one `YYYY-MM-DD` day. */
+function dayRange(day: string): { gte: Date; lt: Date } {
+  const start = new Date(`${day}T00:00:00.000Z`);
+  return { gte: start, lt: new Date(start.getTime() + 86_400_000) };
+}
+
+/** The `count` most recent distinct election days among these dates. */
+export function recentElectionDays(
+  dates: readonly Date[],
+  count: number,
+): string[] {
+  return [...new Set(dates.map(electionDay))]
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, count);
+}
+
+/**
+ * Measures grouped by election day, newest first, each in ballot order. A
+ * ballot's date is its day's midnight UTC.
+ */
 export function groupIntoBallots(
   measures: readonly PropositionModel[],
 ): CountyBallotRecord[] {
-  const byDate = new Map<number, PropositionModel[]>();
+  const byDay = new Map<string, PropositionModel[]>();
   for (const measure of measures) {
     if (!measure.electionDate) continue;
-    const key = new Date(measure.electionDate).getTime();
-    byDate.set(key, [...(byDate.get(key) ?? []), measure]);
+    const day = electionDay(measure.electionDate);
+    byDay.set(day, [...(byDay.get(day) ?? []), measure]);
   }
-  return [...byDate.entries()]
-    .sort(([a], [b]) => b - a)
-    .map(([time, group]) => ({
-      electionDate: new Date(time),
+  return [...byDay.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([day, group]) => ({
+      electionDate: new Date(`${day}T00:00:00.000Z`),
       measures: group.sort((x, y) => ballotOrder(x.externalId, y.externalId)),
     }));
 }
@@ -1793,59 +1817,101 @@ export class RegionQueryService {
   /**
    * A county's measures on its most recent ballots, newest first.
    *
-   * `loaded` is whether the county's measures source has been read: an
-   * enabled plugin covers the county and a source version is on file for
-   * its measures. Rows alone can't say it, since a county whose source was
-   * read may have had no measures; nor can the plugin's config, since every
-   * county's declares a source that may never have been fetched.
+   * `loaded` is whether the county's measures are in the record: an enabled
+   * plugin covers the county, and either its measures are on file or the
+   * pipeline has completed a run of its measures source. The run is what
+   * tells a county whose source had no measures from one never read; the
+   * rows cover a county loaded before runs were recorded. Neither config
+   * (every county declares a source) nor archived documents (only detail
+   * pages are archived, best effort) can say it.
    *
-   * The plugin lookup and the read check aren't cached, so switching a
-   * county on or off answers at once. The listing is, under the
-   * `propositions:` prefix the propositions sync already clears.
+   * Not cached: two indexed reads per county, like the meetings, and the
+   * region cache's JSON round trip would hand the DateTime scalar strings.
    */
   async getCountyMeasures(
     fipsCode: string,
     elections: number,
   ): Promise<CountyMeasuresRecord> {
-    const notLoaded = { fips: fipsCode, loaded: false, elections: [] };
-    const regionId = await this.regionIdForCounty(fipsCode);
-    if (!regionId) return notLoaded;
-    const read = await this.db.sourceVersion.findFirst({
-      where: { regionId, dataType: DataType.PROPOSITIONS },
-      select: { id: true },
-    });
-    if (!read) return notLoaded;
+    const notLoaded: CountyMeasuresRecord = {
+      fips: fipsCode,
+      loaded: false,
+      elections: [],
+    };
+    const scope = await this.measuresScopeFor(fipsCode);
+    if (!scope) return notLoaded;
 
-    const ballots = await this.cacheService.cachedQuery(
-      `propositions:county:${regionId}:${elections}`,
-      () => this.recentBallots(regionId, elections),
-    );
+    const ballots = await this.recentBallots(scope.pluginName, elections);
+    if (ballots.length === 0 && !(await this.measuresRunCompleted(scope))) {
+      return notLoaded;
+    }
     return { fips: fipsCode, loaded: true, elections: ballots };
   }
 
-  /** The measures on a region's most recent ballots, grouped by ballot. */
+  /**
+   * The two names a county's measures go by: the plugin's, on each row it
+   * writes, and its config's `regionId`, on each pipeline run (they match by
+   * convention, which nothing enforces). Null when no enabled plugin covers
+   * the county.
+   */
+  private async measuresScopeFor(
+    fipsCode: string,
+  ): Promise<{ pluginName: string; runRegionId: string } | null> {
+    const plugin = await this.db.regionPlugin.findUnique({
+      where: { fipsCode },
+      select: { name: true, enabled: true, config: true },
+    });
+    if (!plugin?.enabled) return null;
+    const config = plugin.config as { regionId?: unknown } | null;
+    const runRegionId =
+      typeof config?.regionId === 'string' && config.regionId !== ''
+        ? config.regionId
+        : plugin.name;
+    return { pluginName: plugin.name, runRegionId };
+  }
+
+  /** Whether the pipeline has completed a run of the county's measures source. */
+  private async measuresRunCompleted(scope: {
+    runRegionId: string;
+  }): Promise<boolean> {
+    const run = await this.db.pipelineExecution.findFirst({
+      where: {
+        regionId: scope.runRegionId,
+        dataType: DataType.PROPOSITIONS,
+        status: 'completed',
+      },
+      select: { id: true },
+    });
+    return run !== null;
+  }
+
+  /**
+   * The measures on a region's most recent ballots. A ballot is a calendar
+   * day (UTC), so one election written at two times of day stays one ballot.
+   */
   private async recentBallots(
-    regionId: string,
+    pluginName: string,
     elections: number,
   ): Promise<CountyBallotRecord[]> {
     const scope = {
-      regionPluginName: regionId,
+      regionPluginName: pluginName,
       deletedAt: null,
       electionDate: { not: null },
     };
-    const dates = await this.db.proposition.findMany({
+    const dated = await this.db.proposition.findMany({
       where: scope,
       distinct: ['electionDate'],
       select: { electionDate: true },
-      orderBy: { electionDate: 'desc' },
-      take: elections,
     });
-    if (dates.length === 0) return [];
+    const days = recentElectionDays(
+      dated.map((d) => d.electionDate as Date),
+      elections,
+    );
+    if (days.length === 0) return [];
 
     const rows = await this.db.proposition.findMany({
       where: {
         ...scope,
-        electionDate: { in: dates.map((d) => d.electionDate as Date) },
+        OR: days.map((day) => ({ electionDate: dayRange(day) })),
       },
       include: { sourceVersion: { select: SOURCE_VERSION_REF_SELECT } },
     });
