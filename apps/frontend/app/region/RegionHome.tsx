@@ -53,10 +53,13 @@ export function RegionHome() {
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-12">
-      <StatewideView />
-      <div className="mt-12 max-w-3xl">
-        <NoLocationState framed />
-      </div>
+      <StatewideView
+        after={
+          <div className="mt-12 max-w-3xl">
+            <NoLocationState framed />
+          </div>
+        }
+      />
     </div>
   );
 }

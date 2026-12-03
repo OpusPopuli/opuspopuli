@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { MAX_LAYOUT_SHIFT, cumulativeLayoutShift } from "./utils/test-helpers";
 
 /**
  * The statewide county page (#1476): a reader with no county opens one by
@@ -97,25 +98,6 @@ async function mockBackends(page: Page, delayMs = 0) {
   });
 }
 
-/** The page's cumulative layout shift so far, from the browser's own record. */
-async function layoutShift(page: Page): Promise<number> {
-  return page.evaluate(
-    () =>
-      new Promise<number>((done) => {
-        let total = 0;
-        new PerformanceObserver((list) => {
-          for (const entry of list.getEntries() as unknown as {
-            value: number;
-            hadRecentInput: boolean;
-          }[]) {
-            if (!entry.hadRecentInput) total += entry.value;
-          }
-        }).observe({ type: "layout-shift", buffered: true });
-        setTimeout(() => done(total), 100);
-      }),
-  );
-}
-
 test.describe("Statewide county page (#1476)", () => {
   test.beforeEach(async ({ page }) => {
     await mockBackends(page);
@@ -180,7 +162,7 @@ test.describe("Statewide county page (#1476)", () => {
  * #1111: nothing moves as the page fills in. The server's HTML is a loading
  * state, so the reading notice, the map's box and the footer all have to be
  * where they'll stay before the counties and outlines arrive. The outlines
- * here are three times as wide as they are tall, nothing like the box.
+ * here are three times as wide as they are tall, nothing like California.
  */
 test.describe("Statewide county page holds still (#1111)", () => {
   // The Layout Instability API is Chromium's.
@@ -190,7 +172,7 @@ test.describe("Statewide county page holds still (#1111)", () => {
   );
 
   for (const dismissed of [false, true]) {
-    test(`shifts less than 0.1 as it loads, notice ${dismissed ? "dismissed" : "shown"}`, async ({
+    test(`holds still as it loads, notice ${dismissed ? "dismissed" : "shown"}`, async ({
       page,
     }) => {
       await mockBackends(page, 400);
@@ -205,7 +187,7 @@ test.describe("Statewide county page holds still (#1111)", () => {
       await expect(
         page.getByRole("complementary", { name: /How to read this site/i }),
       ).toHaveCount(dismissed ? 0 : 1);
-      expect(await layoutShift(page)).toBeLessThan(0.1);
+      expect(await cumulativeLayoutShift(page)).toBeLessThan(MAX_LAYOUT_SHIFT);
     });
   }
 });

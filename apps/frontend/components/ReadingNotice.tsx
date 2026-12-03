@@ -8,7 +8,6 @@ import {
   dismissedServerSnapshot,
   dismissedSnapshot,
   isDismissed,
-  NOTICE_ATTRIBUTE,
   noDismissalSubscription,
   rememberDismissed,
 } from "@/lib/device-dismissals";
@@ -47,7 +46,8 @@ export function ReadingNotice() {
 
   return (
     <aside
-      {...{ [NOTICE_ATTRIBUTE]: NAME }}
+      // Matched by the dismissal rule in globals.css.
+      data-notice={NAME}
       aria-labelledby="reading-notice-title"
       className="border-b border-line bg-surface-alt"
     >
@@ -70,7 +70,9 @@ export function ReadingNotice() {
         </div>
         <Button
           size="sm"
-          className="shrink-0"
+          // Held but hidden until the page can act on it: without script
+          // the notice still reads, and no button sits there doing nothing.
+          className={stored === null ? "invisible shrink-0" : "shrink-0"}
           onClick={() => {
             rememberDismissed(NAME);
             setDismissedNow(true);

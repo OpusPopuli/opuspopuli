@@ -107,6 +107,17 @@ export function useRegionShapesFileState(
   return useShapeFileState(skip ? null : type, loadRegion);
 }
 
+/**
+ * A county's drawing, with whether the read has finished, so a page can wait
+ * for it and draw once instead of inserting the shape later (#1111).
+ */
+export function useCountyShapesFileState(
+  fips: string | null | undefined,
+  skip: boolean,
+): ShapeFileState<CountyShapes> {
+  return useShapeFileState(skip || !fips ? null : fips, loadCounty);
+}
+
 /** A county's drawing, read in the browser unless `skip`. */
 export function useCountyShapesFile(
   fips: string | null | undefined,

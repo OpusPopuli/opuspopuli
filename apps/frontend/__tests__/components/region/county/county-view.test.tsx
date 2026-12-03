@@ -40,8 +40,12 @@ jest.mock("next/link", () => {
 });
 
 let mockShapes: CountyShapes | null = null;
+let mockShapeSettled = true;
 jest.mock("@/lib/shapes/use-shape-file", () => ({
-  useCountyShapesFile: () => mockShapes,
+  useCountyShapesFileState: () => ({
+    value: mockShapes,
+    settled: mockShapeSettled,
+  }),
 }));
 // The drawing has its own tests; here only whether it's on the page.
 jest.mock("@/components/map/CountyShape", () => ({
@@ -222,6 +226,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockReplace.mockReset();
   mockShapes = null;
+  mockShapeSettled = true;
   mockPlace = { jurisdictions: [], loading: false, source: null };
 });
 
@@ -462,6 +467,18 @@ describe("CountyView (#1477)", () => {
     answer({ board: BOARD, seatLoading: true });
     render(<CountyView fips="06097" />);
     expect(screen.queryByTestId("county-sections")).not.toBeInTheDocument();
+  });
+
+  it("waits for the county's outline, so it isn't inserted into a drawn page (#1111)", () => {
+    mockShapeSettled = false;
+    answer({ board: BOARD });
+    const { rerender } = render(<CountyView fips="06097" />);
+    expect(screen.queryByTestId("county-sections")).not.toBeInTheDocument();
+
+    // A failed read gives the page without the shape, not a skeleton forever.
+    mockShapeSettled = true;
+    rerender(<CountyView fips="06097" />);
+    expect(sections()).not.toContain("shape");
   });
 
   it("calls a seat yours only on a board with more than one seat", () => {

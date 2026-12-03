@@ -26,11 +26,7 @@ import { findState } from "@/lib/region-stack";
 import { useStateLegislators } from "@/lib/hooks/useStateLegislators";
 import { formatDate } from "@/lib/format";
 import { useRegionShapesFileState } from "@/lib/shapes/use-shape-file";
-import {
-  REGION_MAP_BOX,
-  RegionMapPlaceholder,
-  Shapes,
-} from "@/components/map/Shapes";
+import { Shapes } from "@/components/map/Shapes";
 import { ShapeSources, distinctSources } from "@/components/map/ShapeSources";
 import { LevelNav } from "@/components/region/LevelNav";
 
@@ -72,9 +68,11 @@ export default function StateLayerPage() {
   const located = findState(jurisdictions);
   const stateName = located?.name ?? regionData?.regionInfo?.name;
 
-  if (loading || (!stateName && regionLoading)) {
+  // The state's outline too, so it appears with the page rather than
+  // pushing it down when it arrives (#1111).
+  if (loading || (!stateName && regionLoading) || !shapeRead.settled) {
     return (
-      <div className="mx-auto max-w-3xl px-8 py-12">
+      <div className="mx-auto max-w-6xl px-8 py-12">
         <LoadingSkeleton count={3} height="h-20" />
       </div>
     );
@@ -107,24 +105,16 @@ export default function StateLayerPage() {
         <div className="mt-8">
           {/* The state's shape (#1478): every county's outline, as the
               statewide map draws them. A picture, so aria-hidden. */}
-          {/* The box is held while the outlines load, so the content below
-              doesn't move once they arrive (#1111). */}
-          {!shapeRead.settled && (
-            <RegionMapPlaceholder className="mx-auto mb-8 w-full max-w-[320px]" />
-          )}
           {shapes && (
             <figure className="mx-auto mb-8 w-full max-w-[320px]">
-              <div className={REGION_MAP_BOX}>
-                <Shapes
-                  fill
-                  viewBox={shapes.viewBox}
-                  items={shapes.shapes.map((shape) => ({
-                    id: shape.jurisdictionId,
-                    d: shape.path,
-                    tone: "land" as const,
-                  }))}
-                />
-              </div>
+              <Shapes
+                viewBox={shapes.viewBox}
+                items={shapes.shapes.map((shape) => ({
+                  id: shape.jurisdictionId,
+                  d: shape.path,
+                  tone: "land" as const,
+                }))}
+              />
               <figcaption className="mt-2 text-xs text-content-dim">
                 <ShapeSources sources={distinctSources(shapes.shapes)} />
               </figcaption>

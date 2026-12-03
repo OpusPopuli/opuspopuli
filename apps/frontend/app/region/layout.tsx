@@ -40,10 +40,10 @@ export default function RegionLayout({
             footer starts below the fold: the server's HTML is a loading
             state, and whatever replaces it would otherwise push a visible
             footer down (#1111). */}
-        <main id="main-content" className="min-h-svh">
+        <main className="min-h-svh">
           <Suspense
             fallback={
-              <div className="mx-auto max-w-3xl px-8 py-12">
+              <div className="mx-auto max-w-6xl px-8 py-12">
                 <LoadingSkeleton count={3} height="h-20" />
               </div>
             }

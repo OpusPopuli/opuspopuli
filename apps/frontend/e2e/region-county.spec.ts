@@ -1,5 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import {
+  MAX_LAYOUT_SHIFT,
+  cumulativeLayoutShift,
+  routeLateCountyShape,
+} from "./utils/test-helpers";
 
 /**
  * A county's page (#1477): any county, for anyone. Sonoma has a board, lines
@@ -166,6 +171,23 @@ const sectionsInOrder = (page: Page) =>
 test.describe("County page (#1477), signed out", () => {
   test.beforeEach(async ({ page }) => {
     await mockApi(page);
+  });
+
+  test("holds still while its outline arrives after its record (#1111)", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "layout-shift entries are Chromium-only",
+    );
+    await routeLateCountyShape(page, "06097", 800);
+    await page.goto("/region/county/06097");
+    await expect(page.locator('[data-section="shape"]')).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Sonoma County" }),
+    ).toBeVisible();
+    expect(await cumulativeLayoutShift(page)).toBeLessThan(MAX_LAYOUT_SHIFT);
   });
 
   test("opens any county from its URL, with its board and next meeting", async ({

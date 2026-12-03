@@ -338,15 +338,15 @@ describe("StatewideView (#1476)", () => {
     expect(screen.getByTestId("statewide-map")).toBeInTheDocument();
   });
 
-  it("holds the map's column while the outlines load, and gives it up if they fail", () => {
+  it("fills in the map and list together, holding the map's column meanwhile, and gives it up if the outlines fail (#1111)", () => {
     setup();
     mockShapeRead = { value: null, settled: false };
     const { container, rerender } = render(<StatewideView />);
+    // The heading at once; the map and list together, once both are read.
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByTestId("county-list")).not.toBeInTheDocument();
+    expect(container.querySelector(".animate-pulse")).not.toBeNull();
     expect(container.firstChild).toHaveClass("lg:grid-cols-2");
-    // The box itself, on every screen, so the list below doesn't move (#1111).
-    expect(screen.getByTestId("map-placeholder").firstElementChild).toHaveClass(
-      "aspect-[10/11]",
-    );
 
     mockShapeRead = { value: null, settled: true };
     rerender(<StatewideView />);
@@ -359,17 +359,6 @@ describe("StatewideView (#1476)", () => {
     render(<StatewideView />);
     expect(screen.queryByTestId("statewide-map")).not.toBeInTheDocument();
     expect(listLinks()).toHaveLength(3);
-  });
-
-  it("draws the map in the box it held, whatever the region's proportions (#1111)", () => {
-    setup();
-    render(
-      <StatewideView shapes={{ ...SHAPES, viewBox: [0, 0, 1000, 400] }} />,
-    );
-    const map = screen.getByTestId("statewide-map");
-    expect(map).toHaveClass("aspect-[10/11]");
-    expect(map.getAttribute("style") ?? "").not.toContain("aspect-ratio");
-    expect(screen.queryByTestId("map-placeholder")).not.toBeInTheDocument();
   });
 
   it("hides the map from assistive technology", () => {
@@ -423,5 +412,19 @@ describe("StatewideView in Spanish", () => {
     });
     expect(listLinks()).toEqual(["Condado de Yolo"]);
     expect(screen.getByRole("status")).toHaveTextContent("1 condado");
+  });
+});
+
+describe("StatewideView appears once (#1111)", () => {
+  it("shows what follows it only with the view, never beside the skeleton", () => {
+    setup({ loading: true });
+    const { rerender } = render(
+      <StatewideView shapes={SHAPES} after={<p>after the view</p>} />,
+    );
+    expect(screen.queryByText("after the view")).not.toBeInTheDocument();
+
+    setup();
+    rerender(<StatewideView shapes={SHAPES} after={<p>after the view</p>} />);
+    expect(screen.getByText("after the view")).toBeInTheDocument();
   });
 });

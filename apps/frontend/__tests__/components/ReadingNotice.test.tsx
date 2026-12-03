@@ -87,10 +87,23 @@ describe("ReadingNotice without layout shift (#1111)", () => {
     document.documentElement.removeAttribute(dismissals.DISMISSED_ATTRIBUTE);
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("is in the server's HTML, marked for the dismissal rule", () => {
     const html = renderToString(<ReadingNotice />);
     expect(html).toContain('data-notice="reading-notice"');
     expect(html).toContain("readingNotice.title");
+    // Nothing to press until the page can act on it.
+    expect(html).toMatch(/<button[^>]*class="[^"]*\binvisible\b/);
+  });
+
+  it("shows the dismiss button once the page can act on it", () => {
+    render(<ReadingNotice />);
+    expect(
+      screen.getByRole("button", { name: "readingNotice.dismiss" }),
+    ).not.toHaveClass("invisible");
   });
 
   it("the head script names the reader's dismissals on <html>", () => {

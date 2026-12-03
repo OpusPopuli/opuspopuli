@@ -20,7 +20,13 @@ import { GET_MY_ADDRESSES } from "@/lib/graphql/profile";
 // The statewide view has its own tests (statewide-view.test.tsx); here only
 // whether the home shows it matters.
 jest.mock("@/components/region/statewide/StatewideView", () => ({
-  StatewideView: () => <div data-testid="statewide-view" />,
+  // Renders what follows it, as the real view does once it's ready.
+  StatewideView: ({ after }: { after?: React.ReactNode }) => (
+    <>
+      <div data-testid="statewide-view" />
+      {after}
+    </>
+  ),
 }));
 
 jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));

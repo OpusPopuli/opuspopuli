@@ -21,7 +21,7 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
 }));
 jest.mock("@/lib/shapes/use-shape-file", () => ({
-  useCountyShapesFile: () => null,
+  useCountyShapesFileState: () => ({ value: null, settled: true }),
 }));
 let mockPlace: { jurisdictions: unknown[]; loading: boolean; source: unknown } =
   { jurisdictions: [], loading: false, source: null };

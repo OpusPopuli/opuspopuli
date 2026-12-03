@@ -1,5 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import {
+  MAX_LAYOUT_SHIFT,
+  cumulativeLayoutShift,
+  routeLateRegionShapes,
+} from "./utils/test-helpers";
 
 /**
  * The level strip, State ‹ County › City & town (#1478): keyboard-operable,
@@ -114,6 +119,23 @@ test.describe("Level strip (#1478)", () => {
       page.getByRole("heading", { level: 1, name: "City & town" }),
     ).toBeFocused();
     await expect(page.getByText("Coming later.")).toBeVisible();
+  });
+
+  test("holds still while the state's outline arrives (#1111)", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "layout-shift entries are Chromium-only",
+    );
+    await routeLateRegionShapes(page, 800);
+    await page.goto("/region/state");
+    await expect(page.getByTestId("shapes")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "California" }),
+    ).toBeVisible();
+    expect(await cumulativeLayoutShift(page)).toBeLessThan(MAX_LAYOUT_SHIFT);
   });
 
   test("opens the state view to a reader with no location", async ({

@@ -50,9 +50,6 @@ export const dismissedServerSnapshot = () => null;
 /** The `<html>` attribute naming the dismissed notices, space-separated. */
 export const DISMISSED_ATTRIBUTE = "data-dismissed";
 
-/** The attribute a notice carries, so CSS can match it to a dismissal. */
-export const NOTICE_ATTRIBUTE = "data-notice";
-
 /**
  * Runs in `<head>` before first paint (#1111): copies the dismissed names
  * onto `<html>`, so a notice the server rendered is hidden by CSS from the
