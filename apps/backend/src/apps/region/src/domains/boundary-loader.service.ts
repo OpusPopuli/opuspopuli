@@ -781,8 +781,9 @@ export class BoundaryLoaderService {
         where: { fipsCode: row.fipsCode },
         select: { id: true, type: true, name: true },
       });
-      if (byFips)
+      if (byFips) {
         return { id: sameType(row, byFips, 'fipsCode'), matchedBy: 'fips' };
+      }
     }
 
     if (row.ocdId) {

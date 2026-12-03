@@ -500,8 +500,20 @@ describe('BoundaryLoaderService — integration (#804)', () => {
       geometryGeoJSON: MULTIPOLYGON_GEOJSON,
     };
 
-    /** The row a school district took over: created as the city, now the school. */
+    /**
+     * The row a school district took over (created as the city, now the
+     * school), beside an ordinary school row still under its bare code.
+     */
     async function seedTakenOverRow() {
+      await db.jurisdiction.create({
+        data: {
+          name: otherSchool.name,
+          type: 'SCHOOL_DISTRICT_HIGH',
+          level: 'DISTRICT',
+          stateCode: 'CA',
+          fipsCode: '0630450',
+        },
+      });
       return db.jurisdiction.create({
         data: {
           name: 'Fortuna Union High School District',
@@ -514,22 +526,42 @@ describe('BoundaryLoaderService — integration (#804)', () => {
       });
     }
 
+    /** An ordinary school row, written before its layer had a prefix. */
+    const otherSchool: BoundaryRow = {
+      ...school,
+      name: 'Petaluma Joint Union High School District',
+      fipsCode: 'scsd-0630450',
+      unprefixedFipsCode: '0630450',
+    };
+
     function loadInConfigOrder() {
       mockRegistry.getActive.mockReturnValue(buildPlugin(sources));
       mockTigerFetcher.fetch
-        .mockResolvedValueOnce([school])
+        .mockResolvedValueOnce([school, otherSchool])
         .mockResolvedValueOnce([city]);
       return service.loadAll({ force: true });
     }
 
-    it('the repair and one load give back two jurisdictions, each with its own geometry', async () => {
+    it('the repair and one load give back two jurisdictions, each with its own geometry, and rename the ordinary school rows in place', async () => {
       const takenOver = await seedTakenOverRow();
+      const ordinary = await db.jurisdiction.findFirstOrThrow({
+        where: { fipsCode: '0630450' },
+      });
       await runRepairMigration();
 
       const result = await loadInConfigOrder();
 
       expect(result.counts.failed).toBe(0);
+      // The ordinary school row, renamed in place: not a second row beside it.
+      expect(
+        await db.jurisdiction.findMany({
+          where: { name: otherSchool.name },
+          select: { id: true, fipsCode: true },
+        }),
+      ).toEqual([{ id: ordinary.id, fipsCode: 'scsd-0630450' }]);
+
       const rows = await db.jurisdiction.findMany({
+        where: { name: { not: otherSchool.name } },
         orderBy: { type: 'asc' },
         select: {
           id: true,
@@ -558,7 +590,7 @@ describe('BoundaryLoaderService — integration (#804)', () => {
       ]);
       const parts = await db.$queryRaw<{ type: string; parts: number }[]>`
         SELECT type::text AS type, ST_NumGeometries(boundary::geometry)::int AS parts
-          FROM jurisdictions ORDER BY type`;
+          FROM jurisdictions WHERE name <> ${otherSchool.name} ORDER BY type`;
       expect(parts).toEqual([
         { type: 'CITY', parts: 2 },
         { type: 'SCHOOL_DISTRICT_HIGH', parts: 1 },
@@ -573,7 +605,7 @@ describe('BoundaryLoaderService — integration (#804)', () => {
       const result = await loadInConfigOrder();
 
       expect(result.counts.failed).toBe(0);
-      expect(await db.jurisdiction.count()).toBe(2);
+      expect(await db.jurisdiction.count()).toBe(3);
     });
 
     it('never lets one type take over a row another type holds, even unrepaired', async () => {
