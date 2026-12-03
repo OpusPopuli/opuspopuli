@@ -106,19 +106,26 @@ describe("ReadingNotice without layout shift (#1111)", () => {
     ).not.toHaveClass("invisible");
   });
 
+  const markHtml = () =>
+    dismissals.markDismissedNotices(
+      document.documentElement,
+      "op-dismissed-notices-v1",
+      dismissals.DISMISSED_ATTRIBUTE,
+    );
+
   it("the head script names the reader's dismissals on <html>", () => {
     localStorage.setItem(
       "op-dismissed-notices-v1",
       "account-prompt:bill,reading-notice",
     );
-    new Function(dismissals.dismissedNoFlashScript)();
+    markHtml();
     expect(
       document.documentElement.getAttribute(dismissals.DISMISSED_ATTRIBUTE),
     ).toBe("account-prompt:bill reading-notice");
   });
 
   it("the head script leaves <html> alone with nothing dismissed or no storage", () => {
-    new Function(dismissals.dismissedNoFlashScript)();
+    markHtml();
     expect(
       document.documentElement.hasAttribute(dismissals.DISMISSED_ATTRIBUTE),
     ).toBe(false);
@@ -126,9 +133,15 @@ describe("ReadingNotice without layout shift (#1111)", () => {
     jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("SecurityError");
     });
-    expect(() =>
-      new Function(dismissals.dismissedNoFlashScript)(),
-    ).not.toThrow();
+    expect(markHtml).not.toThrow();
+  });
+
+  it("the head script is that function, called on <html> with the real key", () => {
+    const script = dismissals.dismissedNoFlashScript;
+    expect(script.startsWith("(function markDismissedNotices(")).toBe(true);
+    expect(script).toMatch(
+      /\)\(document\.documentElement,"op-dismissed-notices-v1","data-dismissed"\);$/,
+    );
   });
 
   it("globals.css hides it once dismissed", () => {

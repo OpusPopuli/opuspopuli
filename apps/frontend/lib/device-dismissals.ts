@@ -51,10 +51,31 @@ export const dismissedServerSnapshot = () => null;
 export const DISMISSED_ATTRIBUTE = "data-dismissed";
 
 /**
- * Runs in `<head>` before first paint (#1111): copies the dismissed names
- * onto `<html>`, so a notice the server rendered is hidden by CSS from the
- * first frame rather than inserted after hydration, which moved every page
- * down for a first-time reader. Same approach as the theme's no-flash
- * script; each notice needs its rule in globals.css.
+ * Copies the dismissed names onto `root`, space-separated for CSS's `~=`.
+ * Runs in `<head>` before first paint (#1111), as its own source text (see
+ * below), so it takes everything it needs as arguments and reaches nothing
+ * outside itself. Storage that refuses, even on access, leaves `root` alone
+ * and the notice shows.
  */
-export const dismissedNoFlashScript = `(function(){try{var d=localStorage.getItem('${DISMISSED_KEY}');if(d)document.documentElement.setAttribute('${DISMISSED_ATTRIBUTE}',d.split(',').join(' '));}catch(e){}})();`;
+export function markDismissedNotices(
+  root: Element,
+  key: string,
+  attribute: string,
+): void {
+  try {
+    const names = globalThis.localStorage.getItem(key);
+    if (names) root.setAttribute(attribute, names.split(",").join(" "));
+  } catch {
+    // Unreadable storage: nothing is known to be dismissed.
+  }
+}
+
+/**
+ * The head script (#1111): a notice the server rendered is hidden by CSS
+ * from the first frame for a reader who dismissed it, rather than inserted
+ * after hydration, which moved every page down for a first-time reader.
+ * Same approach as the theme's no-flash script; each notice needs its rule
+ * in globals.css. Built from the tested function, so the script that runs
+ * is the code under test.
+ */
+export const dismissedNoFlashScript = `(${markDismissedNotices.toString()})(document.documentElement,${JSON.stringify(DISMISSED_KEY)},${JSON.stringify(DISMISSED_ATTRIBUTE)});`;
