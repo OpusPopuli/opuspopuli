@@ -1880,10 +1880,30 @@ export class RegionQueryService {
     if (!scope) return notLoaded;
 
     const ballots = await this.recentBallots(scope.pluginName, elections);
-    if (ballots.length === 0 && !(await this.measuresRunCompleted(scope))) {
+    if (ballots.length === 0 && !(await this.measuresInRecord(scope))) {
       return notLoaded;
     }
     return { fips: fipsCode, loaded: true, elections: ballots };
+  }
+
+  /**
+   * Whether a county's measures are in the record, the one rule countyMeasures
+   * and nextElection share: a completed run of its measures source, or dated
+   * measures on file (from before runs were recorded).
+   */
+  private async measuresInRecord(scope: {
+    pluginName: string;
+    runRegionId: string;
+  }): Promise<boolean> {
+    if (await this.measuresRunCompleted(scope)) return true;
+    const dated = await this.db.proposition.count({
+      where: {
+        regionPluginName: scope.pluginName,
+        deletedAt: null,
+        electionDate: { not: null },
+      },
+    });
+    return dated > 0;
   }
 
   /**
@@ -1979,7 +1999,14 @@ export class RegionQueryService {
         OR: [{ fips: null }, { fips: fipsCode }],
         date: { gte: new Date(`${today}T00:00:00.000Z`) },
       },
-      orderBy: [{ date: 'asc' }, { fips: { sort: 'asc', nulls: 'first' } }],
+      // Statewide first on the same day, then a fixed order, so the same
+      // calendar always gives the same answer.
+      orderBy: [
+        { date: 'asc' },
+        { fips: { sort: 'asc', nulls: 'first' } },
+        { kind: 'asc' },
+        { id: 'asc' },
+      ],
     });
     if (!election) return null;
 
@@ -2009,6 +2036,8 @@ export class RegionQueryService {
    * zone where a day ends last (UTC-12), so an election stays "next" until
    * its day has ended everywhere rather than vanishing a day early.
    */
+  // Not filtered on `enabled`: a state's clock is its clock, whether or not
+  // its plugin syncs.
   private async timeZoneOfState(stateFips: string): Promise<string> {
     const plugin = await this.db.regionPlugin.findUnique({
       where: { fipsCode: stateFips },
@@ -2038,12 +2067,7 @@ export class RegionQueryService {
       },
       include: { sourceVersion: { select: SOURCE_VERSION_REF_SELECT } },
     });
-    const loaded =
-      rows.length > 0 ||
-      (await this.measuresRunCompleted(scope)) ||
-      (await this.db.proposition.count({
-        where: { regionPluginName: scope.pluginName, deletedAt: null },
-      })) > 0;
+    const loaded = rows.length > 0 || (await this.measuresInRecord(scope));
     if (!loaded) return { loaded: false, measures: [] };
     const measures = rows
       .map((r) => mapPropositionRecord(r))

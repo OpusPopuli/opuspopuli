@@ -169,6 +169,20 @@ describe('nextElection (#1497, real DB)', () => {
     expect(late?.date).toBe('2026-11-03');
   });
 
+  it('puts a statewide election before a special one on the same day, and always in the same order', async () => {
+    await state('America/Los_Angeles');
+    await county('06097');
+    await election('2026-11-03', 'special', '06097');
+    await election('2026-11-03', 'recall');
+    await election('2026-11-03', 'general');
+    const at = new Date('2026-07-01T12:00:00Z');
+    const first = await query.getNextElection('06097', at);
+    expect(first).toEqual(
+      expect.objectContaining({ kind: 'general', countySpecial: false }),
+    );
+    expect((await query.getNextElection('06097', at))?.kind).toBe('general');
+  });
+
   it('is null when the calendar holds no future election', async () => {
     await state('America/Los_Angeles');
     await election('2026-06-02', 'primary');
@@ -218,6 +232,72 @@ describe('nextElection (#1497, real DB)', () => {
         'Measure D',
         'Measure AB',
       ]);
+    });
+
+    it('says loaded with none when the county has measures only on other ballots', async () => {
+      // The June measure is on file; nothing is on November's ballot yet.
+      await db.proposition.deleteMany({
+        where: { electionDate: new Date('2026-11-03T00:00:00Z') },
+      });
+      const next = await query.getNextElection(
+        '06097',
+        new Date('2026-07-01T12:00:00Z'),
+      );
+      expect(next?.measuresLoaded).toBe(true);
+      expect(next?.measures).toEqual([]);
+    });
+
+    it('says loaded with none when its measures source ran and found none', async () => {
+      await db.regionPlugin.create({
+        data: {
+          name: 'test-marin',
+          displayName: 'test-marin',
+          version: '1',
+          fipsCode: '06041',
+          enabled: true,
+          config: { regionId: 'test-marin' },
+        },
+      });
+      await db.pipelineExecution.create({
+        data: {
+          regionId: 'test-marin',
+          sourceUrl: 'https://registrar.example.gov/measures',
+          dataType: 'propositions',
+          status: 'completed',
+        },
+      });
+      const next = await query.getNextElection(
+        '06041',
+        new Date('2026-07-01T12:00:00Z'),
+      );
+      expect(next?.measuresLoaded).toBe(true);
+    });
+
+    it('counts undated measures for nothing, as countyMeasures does', async () => {
+      await db.regionPlugin.create({
+        data: {
+          name: 'test-napa',
+          displayName: 'test-napa',
+          version: '1',
+          fipsCode: '06055',
+          enabled: true,
+          config: { regionId: 'test-napa' },
+        },
+      });
+      await db.proposition.create({
+        data: {
+          externalId: 'test-napa-undated-measure-a',
+          title: 'Measure A',
+          summary: 's',
+          regionPluginName: 'test-napa',
+        },
+      });
+      const next = await query.getNextElection(
+        '06055',
+        new Date('2026-07-01T12:00:00Z'),
+      );
+      expect(next?.measuresLoaded).toBe(false);
+      expect((await query.getCountyMeasures('06055', 2)).loaded).toBe(false);
     });
 
     it('says not loaded for a county whose measures are not in the record', async () => {
