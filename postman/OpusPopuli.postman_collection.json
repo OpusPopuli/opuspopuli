@@ -965,6 +965,12 @@
                   "    const body = pm.response.json();",
                   "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
                   "    pm.expect(body.data).to.have.property('nextElection');",
+                  "});",
+                  "pm.test('gives election days as plain days, when it has one', () => {",
+                  "    const next = pm.response.json().data.nextElection;",
+                  "    if (next === null) return; // no calendar loaded yet",
+                  "    pm.expect(next.date).to.match(/^\\d{4}-\\d{2}-\\d{2}$/);",
+                  "    pm.expect(next.measuresLoaded).to.be.a('boolean');",
                   "});"
                 ]
               }
