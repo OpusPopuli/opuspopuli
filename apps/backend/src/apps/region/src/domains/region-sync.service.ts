@@ -31,6 +31,7 @@ import {
   type Meeting,
   type Representative,
   type CampaignFinanceResult,
+  type ElectionDate,
   type MinutesWithActions,
   type ILLMProvider,
   type DataSourceConfig,
@@ -53,6 +54,7 @@ import {
 } from './bills-pubinfo-sync.service';
 import { CivicsSyncService } from './civics-sync.service';
 import { CountyThresholdSyncService } from './county-threshold-sync.service';
+import { ElectionCalendarSyncService } from './election-calendar-sync.service';
 import {
   RegionPluginService,
   type RegionPluginRow,
@@ -449,6 +451,7 @@ interface DataFetcher {
     pipelineJobId?: string,
   ): Promise<CampaignFinanceResult>;
   fetchMeetingMinutes?(): Promise<MinutesWithActions[]>;
+  fetchElectionDates?(pipelineJobId?: string): Promise<ElectionDate[]>;
   fetchBillsBulk?: BillsBulkProvider['fetchBillsBulk'];
   getName?(): string;
   getDataSources?(dataType?: DataType): DataSourceConfig[];
@@ -777,6 +780,9 @@ export class RegionSyncService implements OnModuleDestroy {
     /** Bills from a published export (`bills-phase-b.md`, D9). Last, for the hand-built specs. */
     @Optional()
     private readonly billsPubinfoSync?: BillsPubinfoSyncService,
+    /** The election calendar (#1496). After the bills, for the hand-built specs. */
+    @Optional()
+    private readonly electionCalendar?: ElectionCalendarSyncService,
   ) {
     this.hostRateLimiter =
       hostRateLimiter ?? new MemoryHostRateLimiter(DEFAULT_HOST_RATE);
@@ -1250,6 +1256,8 @@ export class RegionSyncService implements OnModuleDestroy {
       [DataType.BILLS]: () =>
         this.syncBills(maxBills, provider, forceStatusRecheck, pipelineJobId),
       [DataType.COUNTY_THRESHOLDS]: () => this.syncCountyThresholds(provider),
+      [DataType.ELECTION_DATES]: () =>
+        this.syncElectionDates(provider, pipelineJobId),
     };
 
     const handler = syncHandlers[dataType];
@@ -1517,6 +1525,42 @@ export class RegionSyncService implements OnModuleDestroy {
     }
 
     const result = await this.countyThresholds.sync(sources, stateCode);
+    return { processed: result.created + result.updated, ...result };
+  }
+
+  // ─── Election calendar sync ─────────────────────────────────────────────────
+
+  /**
+   * The elections the region's voters face, with the deadlines its calendar
+   * states (#1496). Config-driven: the region declares the calendar and the
+   * rules for reading it, so a second state needs no code here.
+   */
+  private async syncElectionDates(
+    plugin: DataFetcher,
+    pipelineJobId?: string,
+  ): Promise<{
+    processed: number;
+    created: number;
+    updated: number;
+    skipped: number;
+  }> {
+    const none = { processed: 0, created: 0, updated: 0, skipped: 0 };
+    if (!this.electionCalendar || !plugin.fetchElectionDates) {
+      this.logger.warn(
+        'Election calendar sync needs ElectionCalendarSyncService and a plugin that fetches election dates; skipping',
+      );
+      return none;
+    }
+    const stateFips = this.pluginRegistry
+      .getActive()
+      ?.getRegionInfo?.()?.fipsCode;
+    if (!stateFips) {
+      throw new Error(
+        'Election calendar sync needs the active region fipsCode to file its elections',
+      );
+    }
+    const elections = await plugin.fetchElectionDates(pipelineJobId);
+    const result = await this.electionCalendar.write(elections, stateFips);
     return { processed: result.created + result.updated, ...result };
   }
 

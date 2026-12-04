@@ -1584,6 +1584,26 @@
               "path": ["api"]
             }
           }
+        },
+        {
+          "name": "Sync — ELECTION_DATES (Admin)",
+          "description": "Ingest the region's election calendar into election_dates (#1496): each upcoming statewide election with the deadlines its key-dates table states. Read through the scraping pipeline from the region config: linkDiscovery walks the Secretary of State's Upcoming Elections page to each election's Key Dates and Deadlines page, and a staticManifest reads it. A deadline the table doesn't state stays empty; none is ever computed, and a page whose table disagrees with its heading is refused.\n\nEnqueues a BullMQ job and returns a jobId immediately. Poll with 'Poll Job Status (by sync_job_id)'. Then check the County (public) folder's Next Election request.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation SyncRegionData($dataTypes: [DataType!], $regionId: String) {\n  syncRegionData(dataTypes: $dataTypes, regionId: $regionId) {\n    jobId\n    status\n    triggerSource\n    regionId\n    dataTypes\n    enqueuedAt\n  }\n}",
+                "variables": "{\n  \"dataTypes\": [\"ELECTION_DATES\"],\n  \"regionId\": \"california\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
         }
       ]
     },

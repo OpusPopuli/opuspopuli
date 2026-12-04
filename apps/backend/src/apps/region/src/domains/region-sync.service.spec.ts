@@ -257,6 +257,70 @@ describe('RegionSyncService', () => {
     expect(service).toBeDefined();
   });
 
+  describe('election calendar (#1496)', () => {
+    type Calendar = { write: jest.Mock };
+    const syncElectionDates = (provider: unknown, pipelineJobId?: string) =>
+      (
+        service as unknown as {
+          syncElectionDates: (p: unknown, id?: string) => Promise<unknown>;
+        }
+      ).syncElectionDates(provider, pipelineJobId);
+    const withCalendar = (calendar: Calendar | undefined) =>
+      Object.assign(service, { electionCalendar: calendar });
+
+    const ELECTION = {
+      name: 'General Election',
+      kind: 'general',
+      date: '2028-11-07',
+      registrationDeadline: '2028-10-23',
+      sourceUrl: 'https://elections.example.gov/g/key-dates',
+    };
+
+    it("fetches the plugin's election dates and writes them under the active state", async () => {
+      const calendar = {
+        write: jest
+          .fn()
+          .mockResolvedValue({ created: 1, updated: 0, skipped: 0 }),
+      };
+      withCalendar(calendar);
+      mockRegistry.getActive.mockReturnValue({
+        getRegionInfo: () => ({ fipsCode: '06' }),
+      });
+      const fetchElectionDates = jest.fn().mockResolvedValue([ELECTION]);
+
+      const result = await syncElectionDates({ fetchElectionDates }, 'job-1');
+
+      expect(fetchElectionDates).toHaveBeenCalledWith('job-1');
+      expect(calendar.write).toHaveBeenCalledWith([ELECTION], '06');
+      expect(result).toEqual({
+        processed: 1,
+        created: 1,
+        updated: 0,
+        skipped: 0,
+      });
+    });
+
+    it('skips a plugin that fetches no election dates', async () => {
+      const calendar = { write: jest.fn() };
+      withCalendar(calendar);
+      expect(await syncElectionDates({})).toEqual({
+        processed: 0,
+        created: 0,
+        updated: 0,
+        skipped: 0,
+      });
+      expect(calendar.write).not.toHaveBeenCalled();
+    });
+
+    it('refuses to file elections without the active state', async () => {
+      withCalendar({ write: jest.fn() });
+      mockRegistry.getActive.mockReturnValue({ getRegionInfo: () => ({}) });
+      await expect(
+        syncElectionDates({ fetchElectionDates: jest.fn() }),
+      ).rejects.toThrow('needs the active region fipsCode');
+    });
+  });
+
   describe('civics re-extraction (K1) and cancellation (S3)', () => {
     const syncCivics = (
       pipelineJobId?: string,

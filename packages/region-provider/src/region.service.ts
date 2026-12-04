@@ -4,6 +4,7 @@ import {
   RegionInfo,
   DataType,
   Proposition,
+  ElectionDate,
   Meeting,
   Representative,
   MinutesWithActions,
@@ -107,6 +108,17 @@ export class RegionService {
    * with at least one `pdf_archive` source). Returns an empty array
    * when the underlying provider doesn't support it. Issue #665.
    */
+  /**
+   * The election calendar (#1496). Empty when the provider has no
+   * election_dates sources.
+   */
+  async fetchElectionDates(pipelineJobId?: string): Promise<ElectionDate[]> {
+    if (!this.provider.fetchElectionDates) {
+      return [];
+    }
+    return this.provider.fetchElectionDates(pipelineJobId);
+  }
+
   async fetchMeetingMinutes(): Promise<MinutesWithActions[]> {
     if (!this.provider.fetchMeetingMinutes) {
       return [];

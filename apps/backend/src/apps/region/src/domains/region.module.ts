@@ -49,6 +49,7 @@ import { BillsPubinfoSyncService } from './bills-pubinfo-sync.service';
 import { CivicsSyncService } from './civics-sync.service';
 import { ChildJobQueues } from 'src/common/child-jobs/child-job-queues';
 import { CountyThresholdSyncService } from './county-threshold-sync.service';
+import { ElectionCalendarSyncService } from './election-calendar-sync.service';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
 import { CountyGovernmentsQueryService } from './county-governments-query.service';
 import { RegionPluginService } from './region-plugin.service';
@@ -305,6 +306,7 @@ const promptClientAsyncConfig = {
     CivicsSyncService,
     ChildJobQueues,
     CountyThresholdSyncService,
+    ElectionCalendarSyncService,
     CountyThresholdQueryService,
     CountyGovernmentsQueryService,
     RegionQueryService,
