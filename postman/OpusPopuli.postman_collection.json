@@ -952,6 +952,53 @@
           }
         },
         {
+          "name": "County Statistics",
+          "description": "A county's figures (#1485): each one's latest vintage, its source, and the state's value of the same figure. Empty until a county_statistics source is configured and synced.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers without errors', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "    pm.expect(body.data).to.have.property('countyStatistics');",
+                  "});",
+                  "pm.test('lists the figures', () => {",
+                  "    pm.expect(pm.response.json().data.countyStatistics).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query CountyStatistics($fips: String!) {\n  countyStatistics(fips: $fips) {\n    metric\n    value\n    marginOfError\n    unit\n    vintage\n    asOf\n    stateValue\n    sourceName\n    sourceUrl\n  }\n}",
+                "variables": "{\n  \"fips\": \"{{county_fips}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
+        },
+        {
           "name": "Next Election",
           "description": "The next election a county's voters face, with its deadlines and the county's measures on that ballot. Null until the election calendar is loaded (#1497, #1496).",
           "event": [
@@ -1596,6 +1643,26 @@
               "graphql": {
                 "query": "mutation SyncRegionData($dataTypes: [DataType!], $regionId: String) {\n  syncRegionData(dataTypes: $dataTypes, regionId: $regionId) {\n    jobId\n    status\n    triggerSource\n    regionId\n    dataTypes\n    enqueuedAt\n  }\n}",
                 "variables": "{\n  \"dataTypes\": [\"ELECTION_DATES\"],\n  \"regionId\": \"california\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
+        },
+        {
+          "name": "Sync — COUNTY_STATISTICS (Admin)",
+          "description": "Ingest the region's county figures into county_statistics (#1485): each county_statistics source's bulk file, read by column into the metrics its statistics block names. Every county and the state are written for every metric, or none; an additive metric's counties must sum to the state's own row.\n\nEnqueues a BullMQ job and returns a jobId immediately. Poll with 'Poll Job Status (by sync_job_id)'. Then check the County (public) folder's County Statistics request.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation SyncRegionData($dataTypes: [DataType!], $regionId: String) {\n  syncRegionData(dataTypes: $dataTypes, regionId: $regionId) {\n    jobId\n    status\n    triggerSource\n    regionId\n    dataTypes\n    enqueuedAt\n  }\n}",
+                "variables": "{\n  \"dataTypes\": [\"COUNTY_STATISTICS\"],\n  \"regionId\": \"california\"\n}"
               }
             },
             "url": {

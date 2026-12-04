@@ -11,6 +11,7 @@ import { PipelineJobService } from './pipeline-job.service';
 import { QueueService } from '@opuspopuli/queue-provider';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
 import { CountyGovernmentsQueryService } from './county-governments-query.service';
+import { CountyStatisticsQueryService } from './county-statistics-query.service';
 import { DataTypeGQL } from './models/region-info.model';
 import { SyncJobStatus, SyncTriggerSource } from './models/pipeline-job.model';
 
@@ -21,6 +22,7 @@ describe('RegionResolver', () => {
   let queueService: jest.Mocked<QueueService>;
   let countyThresholdQuery: jest.Mocked<CountyThresholdQueryService>;
   let countyGovernmentsQuery: { forCounty: jest.Mock };
+  let countyStatisticsQuery: { forCounty: jest.Mock };
   let searchSuggest: jest.Mock;
 
   const mockRegionInfo = {
@@ -199,12 +201,19 @@ describe('RegionResolver', () => {
           provide: CountyGovernmentsQueryService,
           useValue: { forCounty: jest.fn() },
         },
+        // Its SQL runs against a real DB in
+        // __tests__/integration/region/county-statistics.integration.spec.ts.
+        {
+          provide: CountyStatisticsQueryService,
+          useValue: { forCounty: jest.fn() },
+        },
       ],
     }).compile();
 
     resolver = module.get<RegionResolver>(RegionResolver);
     countyThresholdQuery = module.get(CountyThresholdQueryService);
     countyGovernmentsQuery = module.get(CountyGovernmentsQueryService);
+    countyStatisticsQuery = module.get(CountyStatisticsQueryService);
     searchSuggest = (
       module.get(RegionSearchService) as unknown as { suggest: jest.Mock }
     ).suggest;
@@ -370,6 +379,14 @@ describe('RegionResolver', () => {
       expect(countyGovernmentsQuery.forCounty).toHaveBeenCalledWith('06097');
     });
 
+    it("returns a county's figures as the query reads them (#1485)", async () => {
+      countyStatisticsQuery.forCounty.mockResolvedValue([]);
+      await expect(
+        resolver.countyStatistics({ fips: '06097' }),
+      ).resolves.toEqual([]);
+      expect(countyStatisticsQuery.forCounty).toHaveBeenCalledWith('06097');
+    });
+
     it('passes a null next election through: none in the calendar (#1497)', async () => {
       regionService.getNextElection.mockResolvedValue(null);
       await expect(
@@ -384,6 +401,7 @@ describe('RegionResolver', () => {
       'countyMeasures',
       'countyGovernments',
       'nextElection',
+      'countyStatistics',
     ] as const)('%s is public', (name) => {
       expect(
         Reflect.getMetadata(IS_PUBLIC_KEY, RegionResolver.prototype[name]),

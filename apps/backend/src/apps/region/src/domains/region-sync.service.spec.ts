@@ -11,6 +11,7 @@ import {
   billPruneLimit,
   electionScopeOf,
   isSessionCovered,
+  statisticsScopeOf,
   normalizeCommitteeName,
   type EnrichmentOutcome,
 } from './region-sync.service';
@@ -256,6 +257,101 @@ describe('RegionSyncService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('county statistics (#1485)', () => {
+    const syncCountyStatistics = (provider: unknown) =>
+      (
+        service as unknown as {
+          syncCountyStatistics: (p: unknown) => Promise<unknown>;
+        }
+      ).syncCountyStatistics(provider);
+    const source = {
+      url: 'https://stats.example.gov/counties.csv',
+      dataType: 'county_statistics',
+    };
+
+    it("syncs the region's sources under the active state's codes", async () => {
+      const statistics = {
+        sync: jest
+          .fn()
+          .mockResolvedValue({ created: 8, updated: 0, skipped: 0 }),
+      };
+      Object.assign(service, { countyStatistics: statistics });
+      mockRegistry.getActive.mockReturnValue({
+        getRegionInfo: () => ({ stateCode: 'XS', fipsCode: '98' }),
+      });
+
+      const result = await syncCountyStatistics({
+        getDataSources: () => [source],
+      });
+
+      expect(statistics.sync).toHaveBeenCalledWith([source], {
+        stateCode: 'XS',
+        stateFips: '98',
+      });
+      expect(result).toEqual({
+        processed: 8,
+        created: 8,
+        updated: 0,
+        skipped: 0,
+      });
+    });
+
+    it('skips a region with no county_statistics sources', async () => {
+      const statistics = { sync: jest.fn() };
+      Object.assign(service, { countyStatistics: statistics });
+      expect(await syncCountyStatistics({ getDataSources: () => [] })).toEqual({
+        processed: 0,
+        created: 0,
+        updated: 0,
+        skipped: 0,
+      });
+      expect(statistics.sync).not.toHaveBeenCalled();
+    });
+
+    it('refuses without the active state', async () => {
+      Object.assign(service, { countyStatistics: { sync: jest.fn() } });
+      mockRegistry.getActive.mockReturnValue({ getRegionInfo: () => ({}) });
+      await expect(
+        syncCountyStatistics({ getDataSources: () => [source] }),
+      ).rejects.toThrow(
+        "needs a state region's stateCode and two-digit fipsCode",
+      );
+    });
+
+    it("files under the synced plugin's own state before the active one", async () => {
+      const statistics = {
+        sync: jest
+          .fn()
+          .mockResolvedValue({ created: 0, updated: 0, skipped: 0 }),
+      };
+      Object.assign(service, { countyStatistics: statistics });
+      mockRegistry.getActive.mockReturnValue({
+        getRegionInfo: () => ({ stateCode: 'XS', fipsCode: '98' }),
+      });
+      await syncCountyStatistics({
+        getDataSources: () => [source],
+        getRegionInfo: () => ({ stateCode: 'XT', fipsCode: '97' }),
+      });
+      expect(statistics.sync).toHaveBeenCalledWith([source], {
+        stateCode: 'XT',
+        stateFips: '97',
+      });
+    });
+
+    it('accepts only a state: a two-letter code and a two-digit FIPS', () => {
+      expect(statisticsScopeOf({ stateCode: 'XS', fipsCode: '98' })).toEqual({
+        stateCode: 'XS',
+        stateFips: '98',
+      });
+      // A county plugin has no state row to file.
+      expect(() =>
+        statisticsScopeOf({ stateCode: 'XS', fipsCode: '98001' }),
+      ).toThrow();
+      expect(() => statisticsScopeOf({ fipsCode: '98' })).toThrow();
+      expect(() => statisticsScopeOf(undefined)).toThrow();
+    });
   });
 
   describe('election calendar (#1496)', () => {
