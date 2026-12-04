@@ -31,6 +31,7 @@ import {
   type Meeting,
   type Representative,
   type CampaignFinanceResult,
+  type ElectionDate,
   type MinutesWithActions,
   type ILLMProvider,
   type DataSourceConfig,
@@ -53,6 +54,7 @@ import {
 } from './bills-pubinfo-sync.service';
 import { CivicsSyncService } from './civics-sync.service';
 import { CountyThresholdSyncService } from './county-threshold-sync.service';
+import { ElectionCalendarSyncService } from './election-calendar-sync.service';
 import {
   RegionPluginService,
   type RegionPluginRow,
@@ -449,6 +451,8 @@ interface DataFetcher {
     pipelineJobId?: string,
   ): Promise<CampaignFinanceResult>;
   fetchMeetingMinutes?(): Promise<MinutesWithActions[]>;
+  fetchElectionDates?(pipelineJobId?: string): Promise<ElectionDate[]>;
+  getRegionInfo?(): { fipsCode?: string };
   fetchBillsBulk?: BillsBulkProvider['fetchBillsBulk'];
   getName?(): string;
   getDataSources?(dataType?: DataType): DataSourceConfig[];
@@ -777,6 +781,9 @@ export class RegionSyncService implements OnModuleDestroy {
     /** Bills from a published export (`bills-phase-b.md`, D9). Last, for the hand-built specs. */
     @Optional()
     private readonly billsPubinfoSync?: BillsPubinfoSyncService,
+    /** The election calendar (#1496). After the bills, for the hand-built specs. */
+    @Optional()
+    private readonly electionCalendar?: ElectionCalendarSyncService,
   ) {
     this.hostRateLimiter =
       hostRateLimiter ?? new MemoryHostRateLimiter(DEFAULT_HOST_RATE);
@@ -1250,6 +1257,8 @@ export class RegionSyncService implements OnModuleDestroy {
       [DataType.BILLS]: () =>
         this.syncBills(maxBills, provider, forceStatusRecheck, pipelineJobId),
       [DataType.COUNTY_THRESHOLDS]: () => this.syncCountyThresholds(provider),
+      [DataType.ELECTION_DATES]: () =>
+        this.syncElectionDates(provider, pipelineJobId),
     };
 
     const handler = syncHandlers[dataType];
@@ -1517,6 +1526,48 @@ export class RegionSyncService implements OnModuleDestroy {
     }
 
     const result = await this.countyThresholds.sync(sources, stateCode);
+    return { processed: result.created + result.updated, ...result };
+  }
+
+  // ─── Election calendar sync ─────────────────────────────────────────────────
+
+  /**
+   * The elections the region's voters face, with the deadlines its calendar
+   * states (#1496). Config-driven: the region declares the calendar and the
+   * rules for reading it, so a second state needs no code here.
+   */
+  private async syncElectionDates(
+    plugin: DataFetcher,
+    pipelineJobId?: string,
+  ): Promise<{
+    processed: number;
+    created: number;
+    updated: number;
+    skipped: number;
+  }> {
+    const none = { processed: 0, created: 0, updated: 0, skipped: 0 };
+    if (!this.electionCalendar || !plugin.fetchElectionDates) {
+      this.logger.warn(
+        'Election calendar sync needs ElectionCalendarSyncService and a plugin that fetches election dates; skipping',
+      );
+      return none;
+    }
+    // Filed under the region being synced, not the active one: a state's
+    // calendar is statewide, a county's is that county's own elections.
+    const scope = electionScopeOf(
+      plugin.getRegionInfo?.()?.fipsCode ??
+        this.pluginRegistry.getActive()?.getRegionInfo?.()?.fipsCode,
+    );
+    const elections = await plugin.fetchElectionDates(pipelineJobId);
+    if (elections.length === 0) {
+      // A calendar that lists nothing upcoming is possible; one whose pages
+      // stopped reading is the likelier cause, and the job would otherwise
+      // pass in silence.
+      this.logger.warn(
+        'Election calendar sync read no elections; check the source still reads (linkDiscovery and staticManifest)',
+      );
+    }
+    const result = await this.electionCalendar.write(elections, scope);
     return { processed: result.created + result.updated, ...result };
   }
 
@@ -3810,4 +3861,23 @@ export class RegionSyncService implements OnModuleDestroy {
   private htmlToReadableText(html: string): string {
     return htmlToReadableText(html);
   }
+}
+
+/**
+ * Where a region's elections are filed (#1496): a state (two-digit FIPS) files
+ * statewide elections; a county (five digits) files its own, under its state.
+ */
+export function electionScopeOf(fipsCode: string | undefined): {
+  stateFips: string;
+  fips: string | null;
+} {
+  if (fipsCode && /^\d{2}$/.test(fipsCode)) {
+    return { stateFips: fipsCode, fips: null };
+  }
+  if (fipsCode && /^\d{5}$/.test(fipsCode)) {
+    return { stateFips: fipsCode.slice(0, 2), fips: fipsCode };
+  }
+  throw new Error(
+    `Election calendar sync needs a state or county fipsCode to file its elections, not "${fipsCode ?? ''}"`,
+  );
 }

@@ -5121,6 +5121,11 @@
           {
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "ELECTION_DATES"
+          },
+          {
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "MEETINGS"
           },
           {

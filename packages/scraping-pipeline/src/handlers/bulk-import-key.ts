@@ -21,8 +21,10 @@ import { stableHash, type DataSourceConfig } from "@opuspopuli/common";
  * of the final diff).
  * bm4: the committee hearings mirror, and committee referrals derived from it
  * (bills-phase-b.md, D13/D20).
+ * bm5: the domain mapper reads election dates (#1496). No bulk table's rows
+ * change; the next sync re-maps its lines once, as for any version.
  */
-export const BULK_MAPPING_VERSION = "bm4";
+export const BULK_MAPPING_VERSION = "bm5";
 
 /**
  * What a bulk import's rows were written under: the mapping version, and the

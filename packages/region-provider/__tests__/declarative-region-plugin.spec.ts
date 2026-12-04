@@ -209,6 +209,47 @@ describe("DeclarativeRegionPlugin", () => {
     });
   });
 
+  describe("fetchElectionDates (#1496)", () => {
+    const calendar = {
+      url: "https://elections.example.gov/upcoming",
+      dataType: DataType.ELECTION_DATES,
+      contentGoal: "Upcoming elections and their key dates",
+      sourceType: "html_scrape" as const,
+    };
+
+    it("reads the calendar through the pipeline, with the run's job id", async () => {
+      const elections = [
+        {
+          name: "General Election",
+          kind: "general",
+          date: "2028-11-07",
+          registrationDeadline: "2028-10-23",
+        },
+      ];
+      pipeline.execute.mockResolvedValue(createExtractionResult(elections));
+      plugin = new DeclarativeRegionPlugin(
+        createMockConfig({ dataSources: [calendar] }),
+        pipeline,
+      );
+
+      const result = await plugin.fetchElectionDates("job-1");
+
+      expect(pipeline.execute).toHaveBeenCalledWith(
+        { ...calendar, timezone: "America/Los_Angeles" },
+        "california",
+        undefined,
+        "job-1",
+        { bulkDownloads: expect.any(Object) },
+      );
+      expect(result).toEqual(elections);
+    });
+
+    it("is empty with no calendar configured", async () => {
+      expect(await plugin.fetchElectionDates()).toEqual([]);
+      expect(pipeline.execute).not.toHaveBeenCalled();
+    });
+  });
+
   describe("fetchMeetings", () => {
     it("should call pipeline.execute for all meeting sources and concatenate results", async () => {
       const assemblyMeetings = [

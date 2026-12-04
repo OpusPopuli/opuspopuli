@@ -52,6 +52,11 @@ export enum DataType {
   /// gubernatorial votes change every four years, but registration is
   /// republished several times a year. See OpusPopuli/opuspopuli#1107.
   COUNTY_THRESHOLDS = "county_thresholds",
+  /// The elections a region's voters face, with the deadlines its election
+  /// calendar states, into `election_dates` (#1496). An html_scrape source
+  /// whose linkDiscovery reaches each election's key-dates page and whose
+  /// staticManifest reads it; no deadline is ever computed.
+  ELECTION_DATES = "election_dates",
   /// Civic-boundary geometries (counties, cities, congressional / state
   /// legislative districts, county supervisorial districts, school &
   /// special districts) loaded into `jurisdictions` from the active
@@ -199,6 +204,25 @@ export interface RowProvenance {
    * other page's bytes.
    */
   sourceVersionId?: string;
+}
+
+/**
+ * One election as its calendar states it (#1496), from an `election_dates`
+ * source. Days are calendar days, `YYYY-MM-DD`: an election day is a day in
+ * the state's own time, not an instant.
+ */
+export interface ElectionDate extends RowProvenance {
+  /** As the calendar names it, e.g. "General Election". */
+  name: string;
+  /** e.g. 'primary', 'general', 'special'. */
+  kind: string;
+  date: string;
+  /** As the calendar states it. Never computed from `date`. */
+  registrationDeadline: string;
+  /** As the calendar states it; absent when it states none. */
+  vbmRequestDeadline?: string;
+  /** The page the dates were read from. */
+  sourceUrl?: string;
 }
 
 export interface Proposition extends RowProvenance {
@@ -865,6 +889,13 @@ export interface IRegionProvider {
    * cold-start work. Issue #665.
    */
   fetchMeetingMinutes?(): Promise<MinutesWithActions[]>;
+
+  /**
+   * The elections the region's voters face, with the deadlines its election
+   * calendar states (#1496). Optional — only plugins with `election_dates`
+   * sources.
+   */
+  fetchElectionDates?(pipelineJobId?: string): Promise<ElectionDate[]>;
 
   /**
    * Fetch legislative bills from the region's official legislature website.

@@ -4,6 +4,7 @@ import {
   RegionInfo,
   DataType,
   Proposition,
+  ElectionDate,
   Meeting,
   Representative,
   MinutesWithActions,
@@ -98,6 +99,17 @@ export class RegionService {
     );
 
     return representatives;
+  }
+
+  /**
+   * The election calendar (#1496). Empty when the provider has no
+   * election_dates sources.
+   */
+  async fetchElectionDates(pipelineJobId?: string): Promise<ElectionDate[]> {
+    if (!this.provider.fetchElectionDates) {
+      return [];
+    }
+    return this.provider.fetchElectionDates(pipelineJobId);
   }
 
   /**

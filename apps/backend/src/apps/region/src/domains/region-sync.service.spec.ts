@@ -9,6 +9,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import {
   RegionSyncService,
   billPruneLimit,
+  electionScopeOf,
   isSessionCovered,
   normalizeCommitteeName,
   type EnrichmentOutcome,
@@ -255,6 +256,103 @@ describe('RegionSyncService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('election calendar (#1496)', () => {
+    type Calendar = { write: jest.Mock };
+    const syncElectionDates = (provider: unknown, pipelineJobId?: string) =>
+      (
+        service as unknown as {
+          syncElectionDates: (p: unknown, id?: string) => Promise<unknown>;
+        }
+      ).syncElectionDates(provider, pipelineJobId);
+    const withCalendar = (calendar: Calendar | undefined) =>
+      Object.assign(service, { electionCalendar: calendar });
+
+    const ELECTION = {
+      name: 'General Election',
+      kind: 'general',
+      date: '2028-11-07',
+      registrationDeadline: '2028-10-23',
+      sourceUrl: 'https://elections.example.gov/g/key-dates',
+    };
+
+    it("fetches the plugin's election dates and writes them as its state's", async () => {
+      const calendar = {
+        write: jest
+          .fn()
+          .mockResolvedValue({ created: 1, updated: 0, skipped: 0 }),
+      };
+      withCalendar(calendar);
+      const fetchElectionDates = jest.fn().mockResolvedValue([ELECTION]);
+
+      const result = await syncElectionDates(
+        { fetchElectionDates, getRegionInfo: () => ({ fipsCode: '06' }) },
+        'job-1',
+      );
+
+      expect(fetchElectionDates).toHaveBeenCalledWith('job-1');
+      expect(calendar.write).toHaveBeenCalledWith([ELECTION], {
+        stateFips: '06',
+        fips: null,
+      });
+      expect(result).toEqual({
+        processed: 1,
+        created: 1,
+        updated: 0,
+        skipped: 0,
+      });
+    });
+
+    it('skips a plugin that fetches no election dates', async () => {
+      const calendar = { write: jest.fn() };
+      withCalendar(calendar);
+      expect(await syncElectionDates({})).toEqual({
+        processed: 0,
+        created: 0,
+        updated: 0,
+        skipped: 0,
+      });
+      expect(calendar.write).not.toHaveBeenCalled();
+    });
+
+    it("files a county plugin's elections under that county, not the active state", async () => {
+      const calendar = {
+        write: jest
+          .fn()
+          .mockResolvedValue({ created: 1, updated: 0, skipped: 0 }),
+      };
+      withCalendar(calendar);
+      mockRegistry.getActive.mockReturnValue({
+        getRegionInfo: () => ({ fipsCode: '06' }),
+      });
+      await syncElectionDates({
+        fetchElectionDates: jest.fn().mockResolvedValue([ELECTION]),
+        getRegionInfo: () => ({ fipsCode: '06097' }),
+      });
+      expect(calendar.write).toHaveBeenCalledWith([ELECTION], {
+        stateFips: '06',
+        fips: '06097',
+      });
+    });
+
+    it('refuses to file elections with no state or county code', async () => {
+      withCalendar({ write: jest.fn() });
+      mockRegistry.getActive.mockReturnValue({ getRegionInfo: () => ({}) });
+      await expect(
+        syncElectionDates({ fetchElectionDates: jest.fn() }),
+      ).rejects.toThrow('needs a state or county fipsCode');
+    });
+
+    it('files by the shape of the code: a state, a county, or neither', () => {
+      expect(electionScopeOf('06')).toEqual({ stateFips: '06', fips: null });
+      expect(electionScopeOf('06097')).toEqual({
+        stateFips: '06',
+        fips: '06097',
+      });
+      expect(() => electionScopeOf('0609')).toThrow();
+      expect(() => electionScopeOf(undefined)).toThrow();
+    });
   });
 
   describe('civics re-extraction (K1) and cancellation (S3)', () => {

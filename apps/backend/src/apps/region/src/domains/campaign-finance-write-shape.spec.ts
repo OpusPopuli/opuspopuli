@@ -112,6 +112,29 @@ const PINS: { version: string; files: Record<string, string> }[] = [
         '6031eccdc5368d3667aa246ad0b5eab557d7c5b5968c138286f9777fe6fb58e3',
     },
   },
+  {
+    // The pipeline's domain mapper reads election dates (#1496); none of
+    // these files changed.
+    version: 'bm5',
+    files: {
+      writeShape:
+        'd46277fe1f25132ae0231325ad4a468f651ea807814640cf830d8eb3d4d917d3',
+      routing:
+        'd7a0a6fe9eb69212b359d58a4e542e99a6e5f59f590b068adfcaa1f350a6cc88',
+      billsWriteShape:
+        'e7ce16540182470c479f38e6234d18b61b603a12f5c5bbf71a52aeabd3145510',
+      billsDerive:
+        '05d699c576c083b76b4f67596268853d7586e70188020c2a3e3a2ed39beff9ad',
+      billsSync:
+        'e084be151c9557308f8b86ba98ebc8503f8158fe6699e911d9a314f7cdb86908',
+      billLifecycle:
+        '088a2d4f6c9cf157a47a453453e21dc3b2d6553a59d5e2d5393d451915787621',
+      billLifecycleWriter:
+        '89e0295e7c720e77b618031f87c6a9ca59869064d51428b46b574733d35758cb',
+      committeeKey:
+        '6031eccdc5368d3667aa246ad0b5eab557d7c5b5968c138286f9777fe6fb58e3',
+    },
+  },
 ];
 
 function hashOf(path: string): string {

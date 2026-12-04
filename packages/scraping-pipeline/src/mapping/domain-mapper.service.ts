@@ -15,6 +15,7 @@ import {
   DataType,
   PropositionStatus,
   CommitteeType,
+  type ElectionDate,
   type Proposition,
   type Meeting,
   type Representative,
@@ -237,6 +238,7 @@ export class DomainMapperService {
     | CvrFiling
     | FilingSummary
     | PubinfoRow
+    | ElectionDate
     | null {
     switch (source.dataType) {
       case DataType.PROPOSITIONS:
@@ -249,9 +251,35 @@ export class DomainMapperService {
         return this.mapCampaignFinanceItem(record, diag, source.category);
       case DataType.BILLS:
         return this.mapPubinfoRow(record, diag, source.category);
+      case DataType.ELECTION_DATES:
+        return this.mapElectionDate(record, diag, source.url);
       default:
         return null;
     }
+  }
+
+  /**
+   * One election from its key-dates page (#1496). The dates arrive as the
+   * page writes them and become calendar days here: `date_parse` would make
+   * an instant in the server's zone, and would read a range's last day as if
+   * it were the deadline. The table's election day must agree with the
+   * page's heading, so a manifest that picked the wrong row is refused
+   * rather than written.
+   */
+  private mapElectionDate(
+    record: Record<string, unknown>,
+    diag: MappingDiagnostics,
+    pageUrl: string,
+  ): ElectionDate | null {
+    const parsed = this.parseOrCollect(
+      ElectionDateSchema,
+      record,
+      "ElectionDate",
+      diag,
+    );
+    if (!parsed) return null;
+    const { electionDay: _checked, ...election } = parsed;
+    return { ...election, sourceUrl: election.sourceUrl ?? pageUrl };
   }
 
   /**
@@ -1027,6 +1055,81 @@ function coerceFirstString(v: unknown): string | undefined {
   }
   return undefined;
 }
+
+const MONTHS = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
+/**
+ * A calendar day as a page writes it ("November 3, 2026", a footnote mark
+ * allowed) or as `YYYY-MM-DD`, to `YYYY-MM-DD`. Null for anything else, a
+ * range or an impossible day included.
+ */
+export function calendarDayOf(text: string): string | null {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  const written = /^([A-Za-z]+) (\d{1,2}), ?(\d{4})\**$/.exec(clean);
+  let year: number;
+  let month: number;
+  let day: number;
+  if (iso) {
+    [year, month, day] = [Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])];
+  } else if (written) {
+    year = Number(written[3]);
+    month = MONTHS.indexOf(written[1].toLowerCase());
+    day = Number(written[2]);
+  } else {
+    return null;
+  }
+  const date = new Date(Date.UTC(year, month, day));
+  if (month < 0 || date.getUTCMonth() !== month || date.getUTCDate() !== day) {
+    return null;
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+const calendarDay = z.string().transform((value, ctx) => {
+  const day = calendarDayOf(value);
+  if (!day) {
+    ctx.addIssue({
+      code: "custom",
+      message: `not a single calendar day: "${value}"`,
+    });
+    return z.NEVER;
+  }
+  return day;
+});
+
+const ElectionDateSchema = z
+  .object({
+    name: z.string().trim().min(1),
+    kind: z.string().trim().toLowerCase().min(1),
+    date: calendarDay,
+    electionDay: calendarDay,
+    registrationDeadline: calendarDay,
+    vbmRequestDeadline: calendarDay.optional(),
+    sourceUrl: z.string().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.electionDay !== value.date) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["electionDay"],
+        message: `the table's election day ${value.electionDay} disagrees with ${value.date}`,
+      });
+    }
+  });
 
 const MeetingSchema = z.object({
   externalId: z.string().min(1),

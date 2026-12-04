@@ -17,6 +17,7 @@ import type {
   DataType,
   RegionInfo,
   Proposition,
+  ElectionDate,
   Meeting,
   Representative,
   CampaignFinanceResult,
@@ -114,6 +115,16 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
   async fetchPropositions(pipelineJobId?: string): Promise<Proposition[]> {
     return this.fetchByDataType<Proposition>(
       "propositions",
+      undefined,
+      undefined,
+      pipelineJobId,
+    );
+  }
+
+  /** The election calendar (#1496), through the pipeline like any page source. */
+  async fetchElectionDates(pipelineJobId?: string): Promise<ElectionDate[]> {
+    return this.fetchByDataType<ElectionDate>(
+      "election_dates",
       undefined,
       undefined,
       pipelineJobId,
