@@ -113,6 +113,7 @@ import { CountyGovernmentsQueryService } from './county-governments-query.servic
 import { CountyGovernmentsModel } from './models/county-governments.model';
 import { CountyBoardModel } from './models/county-board.model';
 import { CountyMeasuresModel } from './models/county-measures.model';
+import { NextElectionModel } from './models/next-election.model';
 import {
   CountyFipsArgs,
   CountyMeasuresArgs,
@@ -1274,6 +1275,24 @@ export class RegionResolver {
     @Args() { fips }: CountyFipsArgs,
   ): Promise<CountyGovernmentsModel> {
     return this.countyGovernmentsQuery.forCounty(fips);
+  }
+
+  /**
+   * The next election a county's voters face (#1497), with its deadlines and
+   * the county's measures on that ballot. Null when the calendar holds none.
+   * A county code chosen from a list isn't personal: an ordinary public read.
+   */
+  @Public()
+  @Query(() => NextElectionModel, {
+    nullable: true,
+    description:
+      "The next election a county's voters face, with its deadlines and the county's measures on that ballot. Null when the election calendar holds none.",
+  })
+  @Extensions({ complexity: 20 })
+  async nextElection(
+    @Args() { fips }: CountyFipsArgs,
+  ): Promise<NextElectionModel | null> {
+    return this.regionService.getNextElection(fips);
   }
 
   /**

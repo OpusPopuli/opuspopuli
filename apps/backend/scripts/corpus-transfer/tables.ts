@@ -80,6 +80,8 @@ export const CIVIC_TABLES = [
   'jurisdictions',
   'county_thresholds',
   'county_adjacency',
+  // the elections a region's voters face, from its election calendar (#1497)
+  'election_dates',
   // map shapes, built from jurisdictions by the region sync (#1475)
   'shape_frames',
   'jurisdiction_shapes',

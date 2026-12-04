@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import {
   RegionQueryService,
   ballotOrder,
+  calendarDay,
   groupIntoBallots,
   recentElectionDays,
 } from './region-query.service';
@@ -2108,5 +2109,14 @@ describe('county measures ordering (#1483)', () => {
       ),
     ).toEqual(['2026-11-03', '2026-06-02']);
     expect(recentElectionDays([], 2)).toEqual([]);
+  });
+});
+
+describe('calendarDay (#1497)', () => {
+  it("names the day an instant falls on in a zone's own time", () => {
+    const instant = new Date('2026-11-04T05:00:00Z');
+    expect(calendarDay(instant, 'UTC')).toBe('2026-11-04');
+    expect(calendarDay(instant, 'America/Los_Angeles')).toBe('2026-11-03');
+    expect(calendarDay(instant, 'Etc/GMT+12')).toBe('2026-11-03');
   });
 });

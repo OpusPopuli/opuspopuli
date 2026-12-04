@@ -370,11 +370,20 @@ describe('RegionResolver', () => {
       expect(countyGovernmentsQuery.forCounty).toHaveBeenCalledWith('06097');
     });
 
+    it('passes a null next election through: none in the calendar (#1497)', async () => {
+      regionService.getNextElection.mockResolvedValue(null);
+      await expect(
+        resolver.nextElection({ fips: '06097' }),
+      ).resolves.toBeNull();
+      expect(regionService.getNextElection).toHaveBeenCalledWith('06097');
+    });
+
     it.each([
       'upcomingMeetings',
       'meetingsCount',
       'countyMeasures',
       'countyGovernments',
+      'nextElection',
     ] as const)('%s is public', (name) => {
       expect(
         Reflect.getMetadata(IS_PUBLIC_KEY, RegionResolver.prototype[name]),
