@@ -25,13 +25,26 @@ const PERSONAL = [
   ['user_jurisdictions', 'userJurisdiction'],
 ];
 
-const COUNTY_STATISTICS = /\bcounty_statistics\b|\bcountyStatistic\b/;
+// The table, its Prisma model and the Jurisdiction relation field.
+/** Relation fields that reach a person through an `include` or `select`. */
+const RELATIONS = [
+  'users',
+  'user',
+  'userJurisdictions',
+  'userAddresses',
+  'signalProfile',
+  'signalProfiles',
+];
+
+const COUNTY_STATISTICS = /\bcounty_statistics\b|\bcountyStatistics?\b/;
 // A table reached in SQL (FROM/JOIN/INTO/UPDATE) or through the Prisma client.
 const personal = new RegExp(
   PERSONAL.flatMap(([table, model]) => [
     `\\b(?:FROM|JOIN|INTO|UPDATE)\\s+"?${table}"?\\b`,
     `\\.${model}\\.`,
-  ]).join('|'),
+  ])
+    .concat(RELATIONS.map((r) => `\\b${r}\\s*:`))
+    .join('|'),
   'i',
 );
 
@@ -76,5 +89,10 @@ describe('county statistics never meet personal data (#1485)', () => {
     const prisma =
       'db.countyStatistic.findMany(); db.signalProfile.findFirst()';
     expect(COUNTY_STATISTICS.test(prisma) && personal.test(prisma)).toBe(true);
+    const include =
+      'jurisdiction.findMany({ include: { countyStatistics: true, userJurisdictions: true } })';
+    expect(COUNTY_STATISTICS.test(include) && personal.test(include)).toBe(
+      true,
+    );
   });
 });

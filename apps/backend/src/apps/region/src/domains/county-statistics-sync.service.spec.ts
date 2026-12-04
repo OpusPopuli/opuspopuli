@@ -117,6 +117,19 @@ describe('readDelimitedFigures', () => {
     ).toThrow('"(X)" is not a number');
   });
 
+  it('refuses hex and exponents, which Number() would accept', () => {
+    for (const cell of ['0x10', '1e3']) {
+      expect(() =>
+        readDelimitedFigures(
+          csvSource,
+          CSV.replace('3000,65000', `${cell},65000`),
+          csvSource.statistics!.metrics,
+          STATE,
+        ),
+      ).toThrow(`"${cell}" is not a number`);
+    }
+  });
+
   it('refuses a county read twice, rather than keep the last', () => {
     expect(() =>
       readDelimitedFigures(
@@ -349,10 +362,14 @@ describe('CountyStatisticsSyncService.sync', () => {
         fn({ $queryRaw: queryRaw }),
       ),
     };
-    global.fetch = jest.fn().mockResolvedValue({
+    jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       text: async () => CSV,
-    }) as unknown as typeof fetch;
+    } as Response);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('writes a row per place and metric, counting new and updated', async () => {
@@ -363,10 +380,39 @@ describe('CountyStatisticsSyncService.sync', () => {
     expect(result).toEqual({ created: 7, updated: 1, skipped: 0 });
   });
 
-  it('refuses before reading when the state has no jurisdiction', async () => {
+  it('refuses to file a state row with no STATE jurisdiction', async () => {
     db.jurisdiction.findFirst.mockResolvedValue(null);
     await expect(service().sync([named], scope)).rejects.toThrow(
       'no STATE jurisdiction with code 98',
+    );
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('needs no STATE jurisdiction when no state row is written', async () => {
+    db.jurisdiction.findFirst.mockResolvedValue(null);
+    const countiesOnly: DataSourceConfig = {
+      ...named,
+      bulk: {
+        format: 'csv',
+        csv: { fipsColumns: ['STATE', 'COUNTY'], rowFilter: { SUMLEV: '050' } },
+      },
+      statistics: {
+        ...named.statistics!,
+        metrics: named.statistics!.metrics.filter((m) => m.additive === false),
+      },
+    };
+    const result = await service().sync([countiesOnly], scope);
+    expect(result.created).toBe(3);
+    expect(db.jurisdiction.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('refuses a day that does not exist, before fetching', async () => {
+    const feb30: DataSourceConfig = {
+      ...named,
+      statistics: { ...named.statistics!, asOf: '2024-02-30' },
+    };
+    await expect(service().sync([feb30], scope)).rejects.toThrow(
+      'asOf "2024-02-30" is not a real YYYY-MM-DD day',
     );
     expect(global.fetch).not.toHaveBeenCalled();
   });
@@ -416,10 +462,17 @@ describe('CountyStatisticsSyncService.sync', () => {
     );
   });
 
-  it('refuses a source with no readable name', async () => {
+  it('refuses a source with no readable name, before fetching', async () => {
     await expect(service().sync([csvSource], scope)).rejects.toThrow(
       'has no category',
     );
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('binds asOf as the day itself, so no time zone moves it', async () => {
+    await service().sync([named], scope);
+    const values = queryRaw.mock.calls[0].slice(1);
+    expect(values).toContain('2024-07-01');
   });
 
   it('writes nothing when a later source fails', async () => {
@@ -439,11 +492,11 @@ describe('CountyStatisticsSyncService.sync', () => {
   });
 
   it('fails on a non-success fetch', async () => {
-    global.fetch = jest.fn().mockResolvedValue({
+    jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: false,
       status: 404,
       statusText: 'Not Found',
-    }) as unknown as typeof fetch;
+    } as Response);
     await expect(service().sync([named], scope)).rejects.toThrow('HTTP 404');
   });
 });

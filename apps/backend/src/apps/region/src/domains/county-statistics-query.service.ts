@@ -39,6 +39,8 @@ export class CountyStatisticsQueryService {
         LEFT JOIN county_statistics s
           ON s.fips = ${stateFips} AND s.metric = c.metric AND s.vintage = c.vintage
        WHERE c.fips = ${fips}
+       -- Two vintages on one day (rare) fall back to the later label, so the
+       -- choice is stable rather than whichever row the plan reads first.
        ORDER BY c.metric, c.as_of DESC, c.vintage DESC
     `;
     return rows.map((r) => ({

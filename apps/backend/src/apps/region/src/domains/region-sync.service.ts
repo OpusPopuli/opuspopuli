@@ -1549,7 +1549,13 @@ export class RegionSyncService implements OnModuleDestroy {
   }> {
     const none = { processed: 0, created: 0, updated: 0, skipped: 0 };
     const sources = plugin.getDataSources?.(DataType.COUNTY_STATISTICS) ?? [];
-    if (!this.countyStatistics || sources.length === 0) {
+    if (!this.countyStatistics) {
+      this.logger.warn(
+        'County statistics sync requires CountyStatisticsSyncService; skipping',
+      );
+      return none;
+    }
+    if (sources.length === 0) {
       this.logger.log(
         'No county_statistics sources configured for this region; skipping',
       );
@@ -3900,10 +3906,6 @@ export class RegionSyncService implements OnModuleDestroy {
 }
 
 /**
- * Where a region's elections are filed (#1496): a state (two-digit FIPS) files
- * statewide elections; a county (five digits) files its own, under its state.
- */
-/**
  * Where a state's county figures are filed: its counties by two-letter code,
  * its own row under its two-digit FIPS. A county or federal plugin has no
  * state row to file, so it can't sync county statistics.
@@ -3926,6 +3928,10 @@ export function statisticsScopeOf(
   );
 }
 
+/**
+ * Where a region's elections are filed (#1496): a state (two-digit FIPS) files
+ * statewide elections; a county (five digits) files its own, under its state.
+ */
 export function electionScopeOf(fipsCode: string | undefined): {
   stateFips: string;
   fips: string | null;

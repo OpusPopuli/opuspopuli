@@ -220,6 +220,16 @@ describe('county statistics (#1485, real DB)', () => {
     expect(await db.countyStatistic.count()).toBe(0);
   });
 
+  it('rolls back the rows already written when the database refuses one', async () => {
+    served = csv([1000, 2000, 3000], 6000);
+    const refused = source('2024 estimates', '2024-07-01');
+    // Passes every check in code, then exceeds the column (VARCHAR(100)), so
+    // the failure is inside the transaction, after earlier rows are written.
+    refused.statistics!.metrics[1].metric = 'm'.repeat(101);
+    await expect(sync.sync([refused], SCOPE)).rejects.toThrow();
+    expect(await db.countyStatistic.count()).toBe(0);
+  });
+
   it('reads a figure with no state row as having no state value', async () => {
     served = csv([1000, 2000, 3000], 6000)
       .split('\n')

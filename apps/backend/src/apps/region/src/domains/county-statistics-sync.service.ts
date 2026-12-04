@@ -36,7 +36,8 @@ interface StatisticRow {
   fips: string;
   metric: string;
   vintage: string;
-  asOf: Date;
+  /** `YYYY-MM-DD`, bound as text so no time zone can move the day. */
+  asOf: string;
   value: number;
   marginOfError: number | null;
   unit: string;
@@ -76,23 +77,19 @@ export class CountyStatisticsSyncService {
     sources: DataSourceConfig[],
     scope: StatisticsScope,
   ): Promise<{ created: number; updated: number; skipped: number }> {
+    // Every config is checked before anything is fetched.
+    const configs = configsOf(sources);
     const fipsByName = await countyFipsByName(this.db, scope.stateCode);
     const counties = new Set(fipsByName.values());
-    await this.assertPlacesLoaded(scope, counties);
+    if (counties.size === 0) {
+      throw new Error(
+        `County statistics: no counties loaded for ${scope.stateCode}; load boundaries first`,
+      );
+    }
 
     const rows: StatisticRow[] = [];
-    const seen = new Set<string>();
-    for (const source of sources) {
-      const config = configOf(source);
-      for (const m of config.metrics) {
-        const key = `${m.metric}|${config.vintage}`;
-        if (seen.has(key)) {
-          throw new Error(
-            `County statistics: ${m.metric} (${config.vintage}) comes from more than one source; ${source.url} is the second`,
-          );
-        }
-        seen.add(key);
-      }
+    for (const [i, source] of sources.entries()) {
+      const config = configs[i];
       const figures = await this.readFigures(source, fipsByName, scope);
       const reconciled = config.metrics.filter((m) => m.additive !== false);
       assertComplete(source.url, figures, counties, scope.stateFips, {
@@ -103,19 +100,14 @@ export class CountyStatisticsSyncService {
       }
       rows.push(...toRows(source, config, figures));
     }
+    if (rows.some((r) => r.fips === scope.stateFips)) {
+      await this.assertStateLoaded(scope);
+    }
     return this.persist(rows);
   }
 
-  /** The counties, and the state's own jurisdiction its row is filed under. */
-  private async assertPlacesLoaded(
-    scope: StatisticsScope,
-    counties: Set<string>,
-  ): Promise<void> {
-    if (counties.size === 0) {
-      throw new Error(
-        `County statistics: no counties loaded for ${scope.stateCode}; load boundaries first`,
-      );
-    }
+  /** The state's own jurisdiction, which its row is filed under. */
+  private async assertStateLoaded(scope: StatisticsScope): Promise<void> {
     const state = await this.db.jurisdiction.findFirst({
       where: { fipsCode: scope.stateFips, type: 'STATE' },
       select: { id: true },
@@ -202,12 +194,40 @@ export class CountyStatisticsSyncService {
   }
 }
 
-/** A source's statistics block, with each metric named once. */
+/** Each source's statistics block, checked, with no metric supplied twice. */
+function configsOf(sources: DataSourceConfig[]): CountyStatisticsConfig[] {
+  const seen = new Set<string>();
+  return sources.map((source) => {
+    const config = configOf(source);
+    for (const m of config.metrics) {
+      const key = `${m.metric}|${config.vintage}`;
+      if (seen.has(key)) {
+        throw new Error(
+          `County statistics: ${m.metric} (${config.vintage}) comes from more than one source; ${source.url} is the second`,
+        );
+      }
+      seen.add(key);
+    }
+    return config;
+  });
+}
+
+/** A source's statistics block: named, dated, each metric once. */
 function configOf(source: DataSourceConfig): CountyStatisticsConfig {
   const config = source.statistics;
   if (!config) {
     throw new Error(
       `${DataType.COUNTY_STATISTICS} source ${source.url} has no statistics block`,
+    );
+  }
+  if (!source.category) {
+    throw new Error(
+      `County statistics: ${source.url} has no category, the source name a reader sees`,
+    );
+  }
+  if (!isCalendarDay(config.asOf)) {
+    throw new Error(
+      `County statistics: ${source.url} asOf "${config.asOf}" is not a real YYYY-MM-DD day`,
     );
   }
   const names = config.metrics.map((m) => m.metric);
@@ -220,13 +240,23 @@ function configOf(source: DataSourceConfig): CountyStatisticsConfig {
   return config;
 }
 
+/** `YYYY-MM-DD` naming a day that exists: not Feb 30, which Date rolls on. */
+function isCalendarDay(day: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const date = new Date(`${day}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+}
+
+/** A plain decimal, thousands commas allowed: not hex, not an exponent. */
+const PLAIN_NUMBER = /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+
 /** A cell as a number, or an error naming where it came from. */
 function numberAt(cell: string | undefined, where: string): number {
-  const value = Number((cell ?? '').replace(/,/g, ''));
-  if (cell === undefined || cell.trim() === '' || !Number.isFinite(value)) {
+  const text = (cell ?? '').trim();
+  if (!PLAIN_NUMBER.test(text)) {
     throw new Error(`${where}: "${cell ?? ''}" is not a number`);
   }
-  return value;
+  return Number(text.replace(/,/g, ''));
 }
 
 /** Each metric's figure from one row, by the column positions given. */
@@ -421,31 +451,22 @@ function toRows(
   config: CountyStatisticsConfig,
   figures: FiguresByFips,
 ): StatisticRow[] {
-  const units = new Map(config.metrics.map((m) => [m.metric, m.unit]));
-  const asOf = new Date(`${config.asOf}T00:00:00.000Z`);
-  if (Number.isNaN(asOf.getTime())) {
-    throw new Error(
-      `County statistics: ${source.url} asOf "${config.asOf}" is not a YYYY-MM-DD day`,
-    );
-  }
-  if (!source.category) {
-    throw new Error(
-      `County statistics: ${source.url} has no category, the source name a reader sees`,
-    );
-  }
   const rows: StatisticRow[] = [];
   for (const [fips, byMetric] of figures) {
-    for (const [metric, figure] of byMetric) {
+    for (const m of config.metrics) {
+      const figure = byMetric.get(m.metric);
+      if (!figure) continue;
       rows.push({
         fips,
-        metric,
+        metric: m.metric,
         vintage: config.vintage,
-        asOf,
+        asOf: config.asOf,
         value: figure.value,
         marginOfError: figure.margin,
-        unit: units.get(metric) as string,
+        unit: m.unit,
         sourceId: source.url,
-        sourceName: source.category,
+        // configOf has refused a source without one.
+        sourceName: source.category ?? source.url,
         sourceUrl: source.url,
       });
     }
