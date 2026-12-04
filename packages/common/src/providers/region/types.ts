@@ -53,8 +53,9 @@ export enum DataType {
   /// republished several times a year. See OpusPopuli/opuspopuli#1107.
   COUNTY_THRESHOLDS = "county_thresholds",
   /// The elections a region's voters face, with the deadlines its election
-  /// calendar states, into `election_dates` (#1496). Read from the calendar
-  /// by the rules in the source's `electionCalendar` block, never computed.
+  /// calendar states, into `election_dates` (#1496). An html_scrape source
+  /// whose linkDiscovery reaches each election's key-dates page and whose
+  /// staticManifest reads it; no deadline is ever computed.
   ELECTION_DATES = "election_dates",
   /// Civic-boundary geometries (counties, cities, congressional / state
   /// legislative districts, county supervisorial districts, school &

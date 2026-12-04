@@ -102,13 +102,6 @@ export class RegionService {
   }
 
   /**
-   * Fetch meeting-minutes / journal documents from `pdf_archive`
-   * sources under the `meetings` dataType. Optional — only available
-   * on providers that implement the method (declarative plugins
-   * with at least one `pdf_archive` source). Returns an empty array
-   * when the underlying provider doesn't support it. Issue #665.
-   */
-  /**
    * The election calendar (#1496). Empty when the provider has no
    * election_dates sources.
    */
@@ -119,6 +112,13 @@ export class RegionService {
     return this.provider.fetchElectionDates(pipelineJobId);
   }
 
+  /**
+   * Fetch meeting-minutes / journal documents from `pdf_archive`
+   * sources under the `meetings` dataType. Optional — only available
+   * on providers that implement the method (declarative plugins
+   * with at least one `pdf_archive` source). Returns an empty array
+   * when the underlying provider doesn't support it. Issue #665.
+   */
   async fetchMeetingMinutes(): Promise<MinutesWithActions[]> {
     if (!this.provider.fetchMeetingMinutes) {
       return [];

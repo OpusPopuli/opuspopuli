@@ -1587,7 +1587,7 @@
         },
         {
           "name": "Sync — ELECTION_DATES (Admin)",
-          "description": "Ingest the region's election calendar into election_dates (#1496): each upcoming statewide election with the deadlines its key-dates table states. Read through the scraping pipeline from the region config: linkDiscovery walks the Secretary of State's Upcoming Elections page to each election's Key Dates and Deadlines page, and a staticManifest reads it. A deadline the table doesn't state stays empty; none is ever computed, and a page whose table disagrees with its heading is refused.\n\nEnqueues a BullMQ job and returns a jobId immediately. Poll with 'Poll Job Status (by sync_job_id)'. Then check the County (public) folder's Next Election request.",
+          "description": "Ingest the region's election calendar into election_dates (#1496): each upcoming statewide election with the deadlines its key-dates table states. Read through the scraping pipeline from the region config: linkDiscovery walks the Secretary of State's Upcoming Elections page to each election's Key Dates and Deadlines page, and a staticManifest reads it. The registration deadline must be on the page (an election without one is refused); the vote-by-mail request deadline is read only where the region maps a row for it. No deadline is ever computed, and a page whose table disagrees with its heading is refused.\n\nEnqueues a BullMQ job and returns a jobId immediately. Poll with 'Poll Job Status (by sync_job_id)'. Then check the County (public) folder's Next Election request.",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],

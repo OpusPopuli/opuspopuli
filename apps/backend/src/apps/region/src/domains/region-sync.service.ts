@@ -452,6 +452,7 @@ interface DataFetcher {
   ): Promise<CampaignFinanceResult>;
   fetchMeetingMinutes?(): Promise<MinutesWithActions[]>;
   fetchElectionDates?(pipelineJobId?: string): Promise<ElectionDate[]>;
+  getRegionInfo?(): { fipsCode?: string };
   fetchBillsBulk?: BillsBulkProvider['fetchBillsBulk'];
   getName?(): string;
   getDataSources?(dataType?: DataType): DataSourceConfig[];
@@ -1551,16 +1552,22 @@ export class RegionSyncService implements OnModuleDestroy {
       );
       return none;
     }
-    const stateFips = this.pluginRegistry
-      .getActive()
-      ?.getRegionInfo?.()?.fipsCode;
-    if (!stateFips) {
-      throw new Error(
-        'Election calendar sync needs the active region fipsCode to file its elections',
+    // Filed under the region being synced, not the active one: a state's
+    // calendar is statewide, a county's is that county's own elections.
+    const scope = electionScopeOf(
+      plugin.getRegionInfo?.()?.fipsCode ??
+        this.pluginRegistry.getActive()?.getRegionInfo?.()?.fipsCode,
+    );
+    const elections = await plugin.fetchElectionDates(pipelineJobId);
+    if (elections.length === 0) {
+      // A calendar that lists nothing upcoming is possible; one whose pages
+      // stopped reading is the likelier cause, and the job would otherwise
+      // pass in silence.
+      this.logger.warn(
+        'Election calendar sync read no elections; check the source still reads (linkDiscovery and staticManifest)',
       );
     }
-    const elections = await plugin.fetchElectionDates(pipelineJobId);
-    const result = await this.electionCalendar.write(elections, stateFips);
+    const result = await this.electionCalendar.write(elections, scope);
     return { processed: result.created + result.updated, ...result };
   }
 
@@ -3854,4 +3861,23 @@ export class RegionSyncService implements OnModuleDestroy {
   private htmlToReadableText(html: string): string {
     return htmlToReadableText(html);
   }
+}
+
+/**
+ * Where a region's elections are filed (#1496): a state (two-digit FIPS) files
+ * statewide elections; a county (five digits) files its own, under its state.
+ */
+export function electionScopeOf(fipsCode: string | undefined): {
+  stateFips: string;
+  fips: string | null;
+} {
+  if (fipsCode && /^\d{2}$/.test(fipsCode)) {
+    return { stateFips: fipsCode, fips: null };
+  }
+  if (fipsCode && /^\d{5}$/.test(fipsCode)) {
+    return { stateFips: fipsCode.slice(0, 2), fips: fipsCode };
+  }
+  throw new Error(
+    `Election calendar sync needs a state or county fipsCode to file its elections, not "${fipsCode ?? ''}"`,
+  );
 }

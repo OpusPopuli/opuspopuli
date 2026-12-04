@@ -152,6 +152,31 @@ describe("RegionService", () => {
     });
   });
 
+  describe("fetchElectionDates (#1496)", () => {
+    it("delegates to the provider, with the run's job id", async () => {
+      const elections = [
+        {
+          name: "General Election",
+          kind: "general",
+          date: "2028-11-07",
+          registrationDeadline: "2028-10-23",
+        },
+      ];
+      const fetchElectionDates = jest.fn().mockResolvedValue(elections);
+      const withCalendar = new RegionService({
+        ...mockProvider,
+        fetchElectionDates,
+      });
+
+      expect(await withCalendar.fetchElectionDates("job-1")).toEqual(elections);
+      expect(fetchElectionDates).toHaveBeenCalledWith("job-1");
+    });
+
+    it("is empty when the provider has no calendar", async () => {
+      expect(await service.fetchElectionDates()).toEqual([]);
+    });
+  });
+
   describe("fetchRepresentatives", () => {
     it("should fetch representatives from provider", async () => {
       const reps = await service.fetchRepresentatives();

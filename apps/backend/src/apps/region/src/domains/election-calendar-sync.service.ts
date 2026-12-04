@@ -11,7 +11,8 @@ import type { ElectionDate } from '@opuspopuli/common';
  * manifest, and the domain mapper turns each into an `ElectionDate` with
  * calendar days, refusing a page whose table disagrees with its heading.
  * This only writes what came back, upserting on the table's own key
- * (state, day, kind, county), in one transaction.
+ * (state, day, kind, county), in one transaction: a state's calendar as
+ * statewide elections, a county's under that county.
  */
 @Injectable()
 export class ElectionCalendarSyncService {
@@ -21,8 +22,9 @@ export class ElectionCalendarSyncService {
 
   async write(
     elections: ElectionDate[],
-    stateFips: string,
+    scope: { stateFips: string; fips: string | null },
   ): Promise<{ created: number; updated: number; skipped: number }> {
+    const { stateFips, fips } = scope;
     const retrievedAt = new Date();
     let created = 0;
     let updated = 0;
@@ -39,7 +41,7 @@ export class ElectionCalendarSyncService {
             registration_deadline, vbm_request_deadline,
             source_url, retrieved_at, updated_at
           ) VALUES (
-            gen_random_uuid()::text, ${stateFips}, NULL, ${e.date}::date,
+            gen_random_uuid()::text, ${stateFips}, ${fips}, ${e.date}::date,
             ${e.kind}, ${e.name}, ${e.registrationDeadline}::date,
             ${e.vbmRequestDeadline ?? null}::date, ${e.sourceUrl},
             ${retrievedAt}, now()

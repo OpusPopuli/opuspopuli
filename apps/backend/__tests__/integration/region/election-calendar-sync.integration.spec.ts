@@ -14,6 +14,7 @@ import { RegionCacheService } from '../../../src/apps/region/src/domains/region-
 import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
 
 const ORIGIN = 'https://elections.example.gov';
+const STATE = { stateFips: '06', fips: null };
 
 const PRIMARY: ElectionDate = {
   name: 'Primary Election',
@@ -64,7 +65,7 @@ describe('election calendar write (#1496, real DB)', () => {
     });
 
   it('writes each election with its deadlines and the page they came from', async () => {
-    expect(await calendar.write([PRIMARY, GENERAL], '06')).toEqual({
+    expect(await calendar.write([PRIMARY, GENERAL], STATE)).toEqual({
       created: 2,
       updated: 0,
       skipped: 0,
@@ -94,10 +95,10 @@ describe('election calendar write (#1496, real DB)', () => {
   });
 
   it('updates in place on the next sync, so a corrected deadline replaces the old one', async () => {
-    await calendar.write([PRIMARY, GENERAL], '06');
+    await calendar.write([PRIMARY, GENERAL], STATE);
     const result = await calendar.write(
       [PRIMARY, { ...GENERAL, registrationDeadline: '2028-10-24' }],
-      '06',
+      STATE,
     );
     expect(result).toEqual({ created: 0, updated: 2, skipped: 0 });
     expect(await db.electionDate.count()).toBe(2);
@@ -108,27 +109,57 @@ describe('election calendar write (#1496, real DB)', () => {
   });
 
   it('keeps two states apart, and skips an election with no source page', async () => {
-    await calendar.write([GENERAL], '06');
+    await calendar.write([GENERAL], STATE);
     const result = await calendar.write(
       [GENERAL, { ...PRIMARY, sourceUrl: undefined }],
-      '41',
+      { stateFips: '41', fips: null },
     );
     expect(result).toEqual({ created: 1, updated: 0, skipped: 1 });
     expect(await db.electionDate.count()).toBe(2);
+  });
+
+  it("files a county's own election under the county, apart from the state's", async () => {
+    await db.jurisdiction.create({
+      data: {
+        name: 'Test County',
+        type: 'COUNTY',
+        level: 'COUNTY',
+        stateCode: 'CA',
+        fipsCode: '06097',
+      },
+    });
+    const special: ElectionDate = {
+      name: 'Special Election',
+      kind: 'special',
+      date: '2028-11-07',
+      registrationDeadline: '2028-10-23',
+      sourceUrl: `${ORIGIN}/county-special`,
+    };
+    await calendar.write([GENERAL], STATE);
+    await calendar.write([special], { stateFips: '06', fips: '06097' });
+
+    const filed = await db.electionDate.findMany({
+      orderBy: { kind: 'asc' },
+      select: { kind: true, fips: true },
+    });
+    expect(filed).toEqual([
+      { kind: 'general', fips: null },
+      { kind: 'special', fips: '06097' },
+    ]);
   });
 
   it('writes nothing when one row fails, in one transaction', async () => {
     await expect(
       calendar.write(
         [PRIMARY, { ...GENERAL, registrationDeadline: 'not a day' }],
-        '06',
+        STATE,
       ),
     ).rejects.toThrow();
     expect(await db.electionDate.count()).toBe(0);
   });
 
   it('feeds nextElection: the written primary is the next election', async () => {
-    await calendar.write([PRIMARY, GENERAL], '06');
+    await calendar.write([PRIMARY, GENERAL], STATE);
     const query = new RegionQueryService(
       db,
       new RegionCacheService({} as never),
