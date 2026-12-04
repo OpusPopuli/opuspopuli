@@ -109,6 +109,8 @@ import {
   UserJurisdictionModel,
 } from './models/jurisdiction.model';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
+import { CountyGovernmentsQueryService } from './county-governments-query.service';
+import { CountyGovernmentsModel } from './models/county-governments.model';
 import { CountyBoardModel } from './models/county-board.model';
 import { CountyMeasuresModel } from './models/county-measures.model';
 import {
@@ -134,6 +136,7 @@ export class RegionResolver {
     private readonly queueService: QueueService,
     private readonly countyThresholdQuery: CountyThresholdQueryService,
     private readonly searchService: RegionSearchService,
+    private readonly countyGovernmentsQuery: CountyGovernmentsQueryService,
   ) {}
 
   /**
@@ -1254,6 +1257,23 @@ export class RegionResolver {
       agendaUrl: m.agendaUrl ?? undefined,
       videoUrl: m.videoUrl ?? undefined,
     }));
+  }
+
+  /**
+   * The local governments that share a county (#1484): its cities and
+   * school districts. Any county, for anyone; a county code chosen from a
+   * list isn't personal, so this is an ordinary public read.
+   */
+  @Public()
+  @Query(() => CountyGovernmentsModel, {
+    description:
+      'The local governments that share a county: its cities and school districts. Special districts are not included. `loaded` is false when the county is not in the record.',
+  })
+  @Extensions({ complexity: 10 })
+  async countyGovernments(
+    @Args() { fips }: CountyFipsArgs,
+  ): Promise<CountyGovernmentsModel> {
+    return this.countyGovernmentsQuery.forCounty(fips);
   }
 
   /**

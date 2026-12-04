@@ -10,6 +10,7 @@ import { RegionDomainService } from './region.service';
 import { PipelineJobService } from './pipeline-job.service';
 import { QueueService } from '@opuspopuli/queue-provider';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
+import { CountyGovernmentsQueryService } from './county-governments-query.service';
 import { DataTypeGQL } from './models/region-info.model';
 import { SyncJobStatus, SyncTriggerSource } from './models/pipeline-job.model';
 
@@ -19,6 +20,7 @@ describe('RegionResolver', () => {
   let pipelineJobService: jest.Mocked<PipelineJobService>;
   let queueService: jest.Mocked<QueueService>;
   let countyThresholdQuery: jest.Mocked<CountyThresholdQueryService>;
+  let countyGovernmentsQuery: { forCounty: jest.Mock };
   let searchSuggest: jest.Mock;
 
   const mockRegionInfo = {
@@ -191,11 +193,18 @@ describe('RegionResolver', () => {
           provide: RegionSearchService,
           useValue: { suggest: jest.fn().mockResolvedValue([]) },
         },
+        // Its SQL runs against a real DB in
+        // __tests__/integration/region/county-governments.integration.spec.ts.
+        {
+          provide: CountyGovernmentsQueryService,
+          useValue: { forCounty: jest.fn() },
+        },
       ],
     }).compile();
 
     resolver = module.get<RegionResolver>(RegionResolver);
     countyThresholdQuery = module.get(CountyThresholdQueryService);
+    countyGovernmentsQuery = module.get(CountyGovernmentsQueryService);
     searchSuggest = (
       module.get(RegionSearchService) as unknown as { suggest: jest.Mock }
     ).suggest;
@@ -347,14 +356,30 @@ describe('RegionResolver', () => {
       expect(regionService.getCountyMeasures).toHaveBeenCalledWith('06097', 2);
     });
 
-    it.each(['upcomingMeetings', 'meetingsCount', 'countyMeasures'] as const)(
-      '%s is public',
-      (name) => {
-        expect(
-          Reflect.getMetadata(IS_PUBLIC_KEY, RegionResolver.prototype[name]),
-        ).toBe(true);
-      },
-    );
+    it("returns a county's governments as the query reads them (#1484)", async () => {
+      const answer = {
+        fips: '06097',
+        loaded: true,
+        cities: [],
+        schoolDistricts: [],
+      };
+      countyGovernmentsQuery.forCounty.mockResolvedValue(answer);
+      await expect(
+        resolver.countyGovernments({ fips: '06097' }),
+      ).resolves.toEqual(answer);
+      expect(countyGovernmentsQuery.forCounty).toHaveBeenCalledWith('06097');
+    });
+
+    it.each([
+      'upcomingMeetings',
+      'meetingsCount',
+      'countyMeasures',
+      'countyGovernments',
+    ] as const)('%s is public', (name) => {
+      expect(
+        Reflect.getMetadata(IS_PUBLIC_KEY, RegionResolver.prototype[name]),
+      ).toBe(true);
+    });
   });
 
   describe('regionInfo', () => {
