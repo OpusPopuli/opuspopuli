@@ -3,23 +3,32 @@
  * with three counties, laid out as a state's statistical agencies lay out
  * theirs.
  */
-import { DataType, type DataSourceConfig } from '@opuspopuli/common';
+import {
+  DataType,
+  type DataSourceConfig,
+  type StatisticMetricConfig,
+} from '@opuspopuli/common';
+import type { DbService } from '@opuspopuli/relationaldb-provider';
 import {
   assertComplete,
   assertReconciles,
+  CountyStatisticsSyncService,
   readDelimitedFigures,
   readSheetFigures,
 } from './county-statistics-sync.service';
 
+const GRID = [
+  ['County', 'Population', 'Median age'],
+  ['Alder', '1,000', '40'],
+  ['Birch', '2000', '35'],
+  // The same county again, as a share: read, it would be a second Birch.
+  ['Birch (percent)', '33', ''],
+  ['Cedar', '3000', '30'],
+  ['State Total', '6000', '33'],
+];
+let mockGrid: string[][] = GRID;
 jest.mock('@opuspopuli/scraping-pipeline', () => ({
-  parseXlsxGrid: () => [
-    ['County', 'Population', 'Median age'],
-    ['Alder', '1,000', '40'],
-    ['Birch', '2000', '35'],
-    ['Birch (percent)', '50%', ''],
-    ['Cedar', '3000', '30'],
-    ['State Total', '6000', '33'],
-  ],
+  parseXlsxGrid: () => mockGrid,
 }));
 
 const COUNTIES = new Set(['98001', '98003', '98005']);
@@ -107,6 +116,53 @@ describe('readDelimitedFigures', () => {
       ),
     ).toThrow('"(X)" is not a number');
   });
+
+  it('refuses a county read twice, rather than keep the last', () => {
+    expect(() =>
+      readDelimitedFigures(
+        csvSource,
+        `${CSV}\n050,98,005,Cedar County,3100,65000,1100`,
+        csvSource.statistics!.metrics,
+        STATE,
+      ),
+    ).toThrow('more than one row for 98005');
+  });
+
+  it("skips another state's total, which matches the same filter", () => {
+    const figures = readDelimitedFigures(
+      csvSource,
+      `${CSV}\n040,97,000,Elsewhere,9999,1,1`,
+      csvSource.statistics!.metrics,
+      STATE,
+    );
+    expect(figures.has('97000')).toBe(false);
+    expect(figures.get(STATE)?.get('population')?.value).toBe(6000);
+  });
+
+  it('reads every non-state row when there is no rowFilter', () => {
+    const unfiltered: DataSourceConfig = {
+      ...csvSource,
+      bulk: {
+        format: 'csv',
+        csv: {
+          fipsColumns: ['STATE', 'COUNTY'],
+          aggregateFilter: { SUMLEV: '040' },
+        },
+      },
+    };
+    const figures = readDelimitedFigures(
+      unfiltered,
+      CSV,
+      csvSource.statistics!.metrics,
+      STATE,
+    );
+    expect([...figures.keys()].sort()).toEqual([
+      '98',
+      '98001',
+      '98003',
+      '98005',
+    ]);
+  });
 });
 
 describe('readSheetFigures', () => {
@@ -126,6 +182,10 @@ describe('readSheetFigures', () => {
     ['birch', '98003'],
     ['cedar', '98005'],
   ]);
+
+  beforeEach(() => {
+    mockGrid = GRID;
+  });
 
   it('matches counties by name and reads each metric from its column', () => {
     const figures = readSheetFigures(
@@ -147,28 +207,102 @@ describe('readSheetFigures', () => {
     expect(figures.get('98')?.get('median_age')?.value).toBe(33);
     expect(figures.size).toBe(4);
   });
+
+  const population: StatisticMetricConfig[] = [
+    { metric: 'population', unit: 'people', valueColumn: 1 },
+  ];
+  // "Birch (percent)" normalizes to a name that maps to Birch here.
+  const sharesMapToBirch = new Map([
+    ...fipsByName,
+    ['birch (percent)', '98003'],
+  ]);
+
+  it('skips the rows skipRowPattern names', () => {
+    const figures = readSheetFigures(
+      sheetSource,
+      Buffer.from(''),
+      population,
+      sharesMapToBirch,
+      { stateCode: 'XS', stateFips: STATE },
+    );
+    expect(figures.get('98003')?.get('population')?.value).toBe(2000);
+  });
+
+  it('refuses a county read twice when nothing skips the second', () => {
+    const noSkip: DataSourceConfig = {
+      ...sheetSource,
+      bulk: { format: 'xlsx', xlsx: { excludeLabels: ['State Total'] } },
+    };
+    expect(() =>
+      readSheetFigures(noSkip, Buffer.from(''), population, sharesMapToBirch, {
+        stateCode: 'XS',
+        stateFips: STATE,
+      }),
+    ).toThrow('more than one row for 98003');
+  });
+
+  it('has no state row when no label names it', () => {
+    const noState: DataSourceConfig = {
+      ...sheetSource,
+      bulk: { format: 'xlsx', xlsx: { skipRowPattern: '\\(percent\\)$' } },
+    };
+    const figures = readSheetFigures(
+      noState,
+      Buffer.from(''),
+      population,
+      fipsByName,
+      { stateCode: 'XS', stateFips: STATE },
+    );
+    expect(figures.has(STATE)).toBe(false);
+    expect(figures.size).toBe(3);
+  });
 });
 
 describe('assertComplete', () => {
   const figures = () =>
     readDelimitedFigures(csvSource, CSV, csvSource.statistics!.metrics, STATE);
+  const required = { stateRowRequired: true };
 
   it('passes every county and the state', () => {
-    expect(() => assertComplete('u', figures(), COUNTIES, STATE)).not.toThrow();
+    expect(() =>
+      assertComplete('u', figures(), COUNTIES, STATE, required),
+    ).not.toThrow();
   });
 
   it('refuses a missing county, a missing state row, or a stranger', () => {
     expect(() =>
-      assertComplete('u', figures(), new Set([...COUNTIES, '98007']), STATE),
+      assertComplete(
+        'u',
+        figures(),
+        new Set([...COUNTIES, '98007']),
+        STATE,
+        required,
+      ),
     ).toThrow('no row for 1 county (98007)');
     const noState = figures();
     noState.delete(STATE);
-    expect(() => assertComplete('u', noState, COUNTIES, STATE)).toThrow(
-      'no state row',
-    );
     expect(() =>
-      assertComplete('u', figures(), new Set(['98001', '98003']), STATE),
+      assertComplete('u', noState, COUNTIES, STATE, required),
+    ).toThrow('no state row');
+    expect(() =>
+      assertComplete(
+        'u',
+        figures(),
+        new Set(['98001', '98003']),
+        STATE,
+        required,
+      ),
     ).toThrow("aren't this state's counties (98005)");
+  });
+
+  it('passes without a state row when nothing needs reconciling', () => {
+    const noState = figures();
+    noState.delete(STATE);
+    expect(() =>
+      assertComplete('u', noState, COUNTIES, STATE, {
+        stateRowRequired: false,
+      }),
+    ).not.toThrow();
   });
 });
 
@@ -186,5 +320,130 @@ describe('assertReconciles', () => {
     expect(() =>
       assertReconciles('u', 'median_household_income', figures(), STATE),
     ).toThrow('counties sum to 205000');
+  });
+});
+
+describe('CountyStatisticsSyncService.sync', () => {
+  const scope = { stateCode: 'XS', stateFips: STATE };
+  const named: DataSourceConfig = { ...csvSource, category: 'Example Stats' };
+  let db: {
+    jurisdiction: { findMany: jest.Mock; findFirst: jest.Mock };
+    $transaction: jest.Mock;
+  };
+  let queryRaw: jest.Mock;
+  const service = () =>
+    new CountyStatisticsSyncService(db as unknown as DbService);
+
+  beforeEach(() => {
+    queryRaw = jest.fn().mockResolvedValue([{ inserted: true }]);
+    db = {
+      jurisdiction: {
+        findMany: jest.fn().mockResolvedValue([
+          { name: 'Alder County', fipsCode: '98001' },
+          { name: 'Birch County', fipsCode: '98003' },
+          { name: 'Cedar County', fipsCode: '98005' },
+        ]),
+        findFirst: jest.fn().mockResolvedValue({ id: 'state' }),
+      },
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<void>) =>
+        fn({ $queryRaw: queryRaw }),
+      ),
+    };
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      text: async () => CSV,
+    }) as unknown as typeof fetch;
+  });
+
+  it('writes a row per place and metric, counting new and updated', async () => {
+    queryRaw.mockResolvedValueOnce([{ inserted: false }]);
+    const result = await service().sync([named], scope);
+    // 4 places x 2 metrics.
+    expect(queryRaw).toHaveBeenCalledTimes(8);
+    expect(result).toEqual({ created: 7, updated: 1, skipped: 0 });
+  });
+
+  it('refuses before reading when the state has no jurisdiction', async () => {
+    db.jurisdiction.findFirst.mockResolvedValue(null);
+    await expect(service().sync([named], scope)).rejects.toThrow(
+      'no STATE jurisdiction with code 98',
+    );
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses when no counties are loaded', async () => {
+    db.jurisdiction.findMany.mockResolvedValue([]);
+    await expect(service().sync([named], scope)).rejects.toThrow(
+      'no counties loaded for XS',
+    );
+  });
+
+  it('refuses a metric two sources both supply', async () => {
+    await expect(
+      service().sync(
+        [named, { ...named, url: 'https://b.example.gov/x' }],
+        scope,
+      ),
+    ).rejects.toThrow(
+      'population (2024 estimates) comes from more than one source',
+    );
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses a source naming one metric twice', async () => {
+    const twice: DataSourceConfig = {
+      ...named,
+      statistics: {
+        ...named.statistics!,
+        metrics: [
+          { metric: 'population', unit: 'people', column: 'POP' },
+          { metric: 'population', unit: 'people', column: 'POP' },
+        ],
+      },
+    };
+    await expect(service().sync([twice], scope)).rejects.toThrow(
+      'names population more than once',
+    );
+  });
+
+  it('refuses a source declaring both csv and xlsx', async () => {
+    const both: DataSourceConfig = {
+      ...named,
+      bulk: { ...named.bulk!, xlsx: {} },
+    };
+    await expect(service().sync([both], scope)).rejects.toThrow(
+      'declares both bulk.csv and bulk.xlsx',
+    );
+  });
+
+  it('refuses a source with no readable name', async () => {
+    await expect(service().sync([csvSource], scope)).rejects.toThrow(
+      'has no category',
+    );
+  });
+
+  it('writes nothing when a later source fails', async () => {
+    const second: DataSourceConfig = {
+      ...named,
+      url: 'https://b.example.gov/x',
+      statistics: {
+        vintage: '2024 estimates',
+        asOf: '2024-07-01',
+        metrics: [{ metric: 'households', unit: 'count', column: 'HH' }],
+      },
+    };
+    await expect(service().sync([named, second], scope)).rejects.toThrow(
+      'has no column "HH"',
+    );
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('fails on a non-success fetch', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      statusText: 'Not Found',
+    }) as unknown as typeof fetch;
+    await expect(service().sync([named], scope)).rejects.toThrow('HTTP 404');
   });
 });

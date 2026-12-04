@@ -453,7 +453,7 @@ interface DataFetcher {
   ): Promise<CampaignFinanceResult>;
   fetchMeetingMinutes?(): Promise<MinutesWithActions[]>;
   fetchElectionDates?(pipelineJobId?: string): Promise<ElectionDate[]>;
-  getRegionInfo?(): { fipsCode?: string };
+  getRegionInfo?(): { fipsCode?: string; stateCode?: string };
   fetchBillsBulk?: BillsBulkProvider['fetchBillsBulk'];
   getName?(): string;
   getDataSources?(dataType?: DataType): DataSourceConfig[];
@@ -1555,16 +1555,13 @@ export class RegionSyncService implements OnModuleDestroy {
       );
       return none;
     }
-    const info = this.pluginRegistry.getActive()?.getRegionInfo?.();
-    if (!info?.stateCode || !info.fipsCode) {
-      throw new Error(
-        'County statistics sync needs the active region stateCode and fipsCode to file its figures',
-      );
-    }
-    const result = await this.countyStatistics.sync(sources, {
-      stateCode: info.stateCode,
-      stateFips: info.fipsCode,
-    });
+    const result = await this.countyStatistics.sync(
+      sources,
+      statisticsScopeOf(
+        plugin.getRegionInfo?.() ??
+          this.pluginRegistry.getActive()?.getRegionInfo?.(),
+      ),
+    );
     return { processed: result.created + result.updated, ...result };
   }
 
@@ -3906,6 +3903,29 @@ export class RegionSyncService implements OnModuleDestroy {
  * Where a region's elections are filed (#1496): a state (two-digit FIPS) files
  * statewide elections; a county (five digits) files its own, under its state.
  */
+/**
+ * Where a state's county figures are filed: its counties by two-letter code,
+ * its own row under its two-digit FIPS. A county or federal plugin has no
+ * state row to file, so it can't sync county statistics.
+ */
+export function statisticsScopeOf(
+  info: { stateCode?: string; fipsCode?: string } | undefined,
+): { stateCode: string; stateFips: string } {
+  const stateCode = info?.stateCode;
+  const fips = info?.fipsCode;
+  if (
+    stateCode &&
+    /^[A-Z]{2}$/.test(stateCode) &&
+    fips &&
+    /^\d{2}$/.test(fips)
+  ) {
+    return { stateCode, stateFips: fips };
+  }
+  throw new Error(
+    `County statistics sync needs a state region's stateCode and two-digit fipsCode, not "${stateCode ?? ''}" / "${fips ?? ''}"`,
+  );
+}
+
 export function electionScopeOf(fipsCode: string | undefined): {
   stateFips: string;
   fips: string | null;

@@ -1,10 +1,21 @@
 import type { DbService } from '@opuspopuli/relationaldb-provider';
 
 /**
- * Reading a state's official county files (#1107, #1485): the delimited
- * parser, county-name matching and the reconciliation rule that county
- * thresholds and county statistics share.
+ * Reading a state's official county files (#1107, #1485): the fetch, the
+ * delimited parser and the county-name matching that county thresholds and
+ * county statistics share.
  */
+
+/** Fetch a source file, failing on any status but success. */
+export async function fetchOk(url: string): Promise<Response> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(
+      `Fetching ${url} failed: HTTP ${response.status} ${response.statusText}`,
+    );
+  }
+  return response;
+}
 
 /**
  * Consume one quoted field, starting just after its opening quote.

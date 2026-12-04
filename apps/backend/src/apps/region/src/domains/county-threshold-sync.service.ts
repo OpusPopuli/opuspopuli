@@ -9,6 +9,7 @@ import { parseXlsxGrid } from '@opuspopuli/scraping-pipeline';
 import { ShapesPublisherService } from './shapes/shapes-publisher.service';
 import {
   countyFipsByName,
+  fetchOk,
   normalizeCountyName,
   parseDelimited,
 } from './county-sheets';
@@ -197,12 +198,7 @@ export class CountyThresholdSyncService {
       throw new Error(`Source ${source.url} has no bulk.xlsx configuration`);
     }
 
-    const response = await fetch(source.url);
-    if (!response.ok) {
-      throw new Error(
-        `Fetching ${source.url} failed: HTTP ${response.status} ${response.statusText}`,
-      );
-    }
+    const response = await fetchOk(source.url);
     const grid = parseXlsxGrid(
       Buffer.from(await response.arrayBuffer()),
       cfg.sheet ?? 1,
@@ -247,12 +243,7 @@ export class CountyThresholdSyncService {
       );
     }
 
-    const response = await fetch(source.url);
-    if (!response.ok) {
-      throw new Error(
-        `Fetching ${source.url} failed: HTTP ${response.status} ${response.statusText}`,
-      );
-    }
+    const response = await fetchOk(source.url);
 
     const text = await response.text();
     const rows = parseDelimited(text, source.bulk?.delimiter ?? ',');
@@ -508,13 +499,6 @@ export class CountyThresholdSyncService {
   }
 }
 
-/**
- * Split delimited text into rows of fields, honouring quoted values.
- *
- * A bare `split(",")` corrupts any row with a quoted comma — and a population
- * figure attached to the wrong county is exactly the kind of error that looks
- * entirely plausible on a page.
- */
 /** Column positions `collectRows` needs to interpret a row. */
 interface RowPlan {
   width: number;

@@ -9,6 +9,7 @@ import {
 import { parseXlsxGrid } from '@opuspopuli/scraping-pipeline';
 import {
   countyFipsByName,
+  fetchOk,
   normalizeCountyName,
   parseDelimited,
 } from './county-sheets';
@@ -44,6 +45,9 @@ interface StatisticRow {
   sourceUrl: string;
 }
 
+/** Long enough for every county's every figure from every source. */
+const WRITE_TX_TIMEOUT_MS = 60_000;
+
 /**
  * County figures from a region's configured sources (#1485, plan §5.1): one
  * generic handler, so a new figure is a `statistics.metrics` entry in the
@@ -51,14 +55,16 @@ interface StatisticRow {
  *
  * Read the way county thresholds are (#1107): a `bulk.csv` file keyed by
  * FIPS, or a `bulk.xlsx` pivot keyed by county name, each with the state's
- * own row identified (`aggregateFilter`, `excludeLabels`). An additive
- * metric's counties must sum to that row, which is what proves the parse read
- * the right column; a median or a rate doesn't add up and isn't summed.
+ * own row identified where the source has one (`aggregateFilter`,
+ * `excludeLabels`). An additive metric's counties must sum to that row, which
+ * is what proves the parse read the right column; a median or a rate doesn't
+ * add up and isn't summed. A row repeated for the same place is an error, not
+ * a value that silently replaces the first.
  *
- * All or nothing: every county and the state, for every metric of every
- * source, in one transaction, or none. A county missing from a file renders
- * as an absent figure that looks like data, which is worse than an obvious
- * failure.
+ * All or nothing: every county (and the state, where the source has its
+ * row), for every metric of every source, in one transaction, or none. A
+ * county missing from a file renders as an absent figure that looks like
+ * data, which is worse than an obvious failure.
  */
 @Injectable()
 export class CountyStatisticsSyncService {
@@ -72,30 +78,53 @@ export class CountyStatisticsSyncService {
   ): Promise<{ created: number; updated: number; skipped: number }> {
     const fipsByName = await countyFipsByName(this.db, scope.stateCode);
     const counties = new Set(fipsByName.values());
+    await this.assertPlacesLoaded(scope, counties);
+
+    const rows: StatisticRow[] = [];
+    const seen = new Set<string>();
+    for (const source of sources) {
+      const config = configOf(source);
+      for (const m of config.metrics) {
+        const key = `${m.metric}|${config.vintage}`;
+        if (seen.has(key)) {
+          throw new Error(
+            `County statistics: ${m.metric} (${config.vintage}) comes from more than one source; ${source.url} is the second`,
+          );
+        }
+        seen.add(key);
+      }
+      const figures = await this.readFigures(source, fipsByName, scope);
+      const reconciled = config.metrics.filter((m) => m.additive !== false);
+      assertComplete(source.url, figures, counties, scope.stateFips, {
+        stateRowRequired: reconciled.length > 0,
+      });
+      for (const metric of reconciled) {
+        assertReconciles(source.url, metric.metric, figures, scope.stateFips);
+      }
+      rows.push(...toRows(source, config, figures));
+    }
+    return this.persist(rows);
+  }
+
+  /** The counties, and the state's own jurisdiction its row is filed under. */
+  private async assertPlacesLoaded(
+    scope: StatisticsScope,
+    counties: Set<string>,
+  ): Promise<void> {
     if (counties.size === 0) {
       throw new Error(
         `County statistics: no counties loaded for ${scope.stateCode}; load boundaries first`,
       );
     }
-
-    const rows: StatisticRow[] = [];
-    for (const source of sources) {
-      const config = source.statistics;
-      if (!config) {
-        throw new Error(
-          `${DataType.COUNTY_STATISTICS} source ${source.url} has no statistics block`,
-        );
-      }
-      const figures = await this.readFigures(source, fipsByName, scope);
-      assertComplete(source.url, figures, counties, scope.stateFips);
-      for (const metric of config.metrics) {
-        if (metric.additive !== false) {
-          assertReconciles(source.url, metric.metric, figures, scope.stateFips);
-        }
-      }
-      rows.push(...toRows(source, config, figures));
+    const state = await this.db.jurisdiction.findFirst({
+      where: { fipsCode: scope.stateFips, type: 'STATE' },
+      select: { id: true },
+    });
+    if (!state) {
+      throw new Error(
+        `County statistics: no STATE jurisdiction with code ${scope.stateFips}, so the state's row has nowhere to be filed`,
+      );
     }
-    return this.persist(rows);
   }
 
   /** The source's figures, by the layout its `bulk` block declares. */
@@ -105,11 +134,17 @@ export class CountyStatisticsSyncService {
     scope: StatisticsScope,
   ): Promise<FiguresByFips> {
     const metrics = source.statistics?.metrics ?? [];
-    if (source.bulk?.csv) {
+    const { csv, xlsx } = source.bulk ?? {};
+    if (csv && xlsx) {
+      throw new Error(
+        `${DataType.COUNTY_STATISTICS} source ${source.url} declares both bulk.csv and bulk.xlsx`,
+      );
+    }
+    if (csv) {
       const text = await (await fetchOk(source.url)).text();
       return readDelimitedFigures(source, text, metrics, scope.stateFips);
     }
-    if (source.bulk?.xlsx) {
+    if (xlsx) {
       const body = Buffer.from(await (await fetchOk(source.url)).arrayBuffer());
       return readSheetFigures(source, body, metrics, fipsByName, scope);
     }
@@ -118,34 +153,48 @@ export class CountyStatisticsSyncService {
     );
   }
 
-  /** Upsert every row, in one transaction. */
+  /**
+   * Upsert every row on (fips, metric, vintage), in one transaction: one
+   * statement a row, as the election calendar writes (`xmax = 0` is a new
+   * row).
+   */
   private async persist(
     rows: StatisticRow[],
   ): Promise<{ created: number; updated: number; skipped: number }> {
     const retrievedAt = new Date();
     let created = 0;
     let updated = 0;
-    await this.db.$transaction(async (tx) => {
-      for (const row of rows) {
-        const key = {
-          fips: row.fips,
-          metric: row.metric,
-          vintage: row.vintage,
-        };
-        const existing = await tx.countyStatistic.findUnique({
-          where: { fips_metric_vintage: key },
-          select: { fips: true },
-        });
-        const data = { ...row, retrievedAt };
-        await tx.countyStatistic.upsert({
-          where: { fips_metric_vintage: key },
-          create: data,
-          update: data,
-        });
-        if (existing) updated++;
-        else created++;
-      }
-    });
+    await this.db.$transaction(
+      async (tx) => {
+        for (const r of rows) {
+          const [row] = await tx.$queryRaw<{ inserted: boolean }[]>`
+            INSERT INTO county_statistics (
+              fips, metric, vintage, as_of, value, margin_of_error, unit,
+              source_id, source_name, source_url, retrieved_at, updated_at
+            ) VALUES (
+              ${r.fips}, ${r.metric}, ${r.vintage}, ${r.asOf}::date,
+              ${r.value}::numeric, ${r.marginOfError}::numeric, ${r.unit},
+              ${r.sourceId}, ${r.sourceName}, ${r.sourceUrl}, ${retrievedAt},
+              now()
+            )
+            ON CONFLICT (fips, metric, vintage) DO UPDATE SET
+              as_of = EXCLUDED.as_of,
+              value = EXCLUDED.value,
+              margin_of_error = EXCLUDED.margin_of_error,
+              unit = EXCLUDED.unit,
+              source_id = EXCLUDED.source_id,
+              source_name = EXCLUDED.source_name,
+              source_url = EXCLUDED.source_url,
+              retrieved_at = EXCLUDED.retrieved_at,
+              updated_at = now()
+            RETURNING (xmax = 0) AS inserted
+          `;
+          if (row?.inserted) created++;
+          else updated++;
+        }
+      },
+      { timeout: WRITE_TX_TIMEOUT_MS },
+    );
     this.logger.log(
       `County statistics: ${rows.length} row(s), ${created} new, ${updated} updated`,
     );
@@ -153,14 +202,22 @@ export class CountyStatisticsSyncService {
   }
 }
 
-async function fetchOk(url: string): Promise<Response> {
-  const response = await fetch(url);
-  if (!response.ok) {
+/** A source's statistics block, with each metric named once. */
+function configOf(source: DataSourceConfig): CountyStatisticsConfig {
+  const config = source.statistics;
+  if (!config) {
     throw new Error(
-      `Fetching ${url} failed: HTTP ${response.status} ${response.statusText}`,
+      `${DataType.COUNTY_STATISTICS} source ${source.url} has no statistics block`,
     );
   }
-  return response;
+  const names = config.metrics.map((m) => m.metric);
+  const repeated = names.filter((n, i) => names.indexOf(n) !== i);
+  if (repeated.length > 0) {
+    throw new Error(
+      `County statistics: ${source.url} names ${repeated[0]} more than once`,
+    );
+  }
+  return config;
 }
 
 /** A cell as a number, or an error naming where it came from. */
@@ -191,6 +248,34 @@ function figuresOf(
   return out;
 }
 
+/** Add one place's figures, refusing a place read twice. */
+function addOnce(
+  figures: FiguresByFips,
+  fips: string,
+  byMetric: Map<string, Figure>,
+  url: string,
+): void {
+  if (figures.has(fips)) {
+    throw new Error(
+      `County statistics: ${url} has more than one row for ${fips}; narrow rowFilter, aggregateFilter or skipRowPattern so each place is read once`,
+    );
+  }
+  figures.set(fips, byMetric);
+}
+
+/** Column indexes by header, failing on a renamed column. */
+function headerIndex(header: string[], url: string) {
+  return (column: string): number => {
+    const i = header.indexOf(column);
+    if (i < 0) {
+      throw new Error(
+        `County statistics: ${url} has no column "${column}"; a renamed column must fail here, not yield empty figures`,
+      );
+    }
+    return i;
+  };
+}
+
 /** A flat file keyed by FIPS columns, with the state's row by filter. */
 export function readDelimitedFigures(
   source: DataSourceConfig,
@@ -199,20 +284,15 @@ export function readDelimitedFigures(
   stateFips: string,
 ): FiguresByFips {
   const cfg = source.bulk?.csv;
+  if (!cfg) {
+    throw new Error(`County statistics: ${source.url} has no bulk.csv layout`);
+  }
   const rows = parseDelimited(text, source.bulk?.delimiter ?? ',');
-  if (!cfg || rows.length === 0) {
+  if (rows.length === 0) {
     throw new Error(`County statistics: ${source.url} returned no rows`);
   }
   const header = rows[0];
-  const indexOf = (column: string): number => {
-    const i = header.indexOf(column);
-    if (i < 0) {
-      throw new Error(
-        `County statistics: ${source.url} has no column "${column}"; a renamed column must fail here, not yield empty figures`,
-      );
-    }
-    return i;
-  };
+  const indexOf = headerIndex(header, source.url);
   const columns = metrics.map((m) => {
     if (!m.column) {
       throw new Error(
@@ -226,26 +306,24 @@ export function readDelimitedFigures(
     };
   });
   const fipsIndexes = cfg.fipsColumns.map(indexOf);
-  const filters = Object.entries(cfg.rowFilter ?? {}).map(
-    ([c, v]) => [indexOf(c), v] as const,
-  );
-  const aggregate = Object.entries(cfg.aggregateFilter ?? {}).map(
-    ([c, v]) => [indexOf(c), v] as const,
-  );
+  const toFilter = (f: Record<string, string> | undefined) =>
+    Object.entries(f ?? {}).map(([c, v]) => [indexOf(c), v] as const);
+  const filters = toFilter(cfg.rowFilter);
+  const aggregate = toFilter(cfg.aggregateFilter);
   const matches = (row: string[], f: readonly (readonly [number, string])[]) =>
     f.length > 0 && f.every(([i, v]) => row[i] === v);
 
   const figures: FiguresByFips = new Map();
   for (const row of rows.slice(1)) {
     if (row.length < header.length) continue;
+    const fips = fipsIndexes.map((i) => row[i]).join('');
     if (matches(row, aggregate)) {
-      figures.set(
-        stateFips,
-        figuresOf(row, columns, `${source.url} state row`),
-      );
+      if (!fips.startsWith(stateFips)) continue; // another state's total
+      const where = `${source.url} state row`;
+      addOnce(figures, stateFips, figuresOf(row, columns, where), source.url);
     } else if (filters.length === 0 || matches(row, filters)) {
-      const fips = fipsIndexes.map((i) => row[i]).join('');
-      figures.set(fips, figuresOf(row, columns, `${source.url} ${fips}`));
+      const where = `${source.url} ${fips}`;
+      addOnce(figures, fips, figuresOf(row, columns, where), source.url);
     }
   }
   return figures;
@@ -277,26 +355,23 @@ export function readSheetFigures(
   for (const row of grid) {
     const label = (row[labelColumn] ?? '').trim();
     if (!label || skip?.test(label)) continue;
-    if (stateLabels.has(label)) {
-      figures.set(
-        scope.stateFips,
-        figuresOf(row, columns, `${source.url} ${label}`),
-      );
-      continue;
-    }
-    const fips = fipsByName.get(normalizeCountyName(label));
+    const fips = stateLabels.has(label)
+      ? scope.stateFips
+      : fipsByName.get(normalizeCountyName(label));
     if (!fips) continue;
-    figures.set(fips, figuresOf(row, columns, `${source.url} ${label}`));
+    const where = `${source.url} ${label}`;
+    addOnce(figures, fips, figuresOf(row, columns, where), source.url);
   }
   return figures;
 }
 
-/** Every county and the state, and nothing else. */
+/** Every county, the state where required, and nothing else. */
 export function assertComplete(
   url: string,
   figures: FiguresByFips,
   counties: Set<string>,
   stateFips: string,
+  { stateRowRequired }: { stateRowRequired: boolean },
 ): void {
   const missing = [...counties].filter((f) => !figures.has(f));
   if (missing.length > 0) {
@@ -304,9 +379,9 @@ export function assertComplete(
       `County statistics: ${url} has no row for ${missing.length} count${missing.length === 1 ? 'y' : 'ies'} (${missing.slice(0, 5).join(', ')}); writing none`,
     );
   }
-  if (!figures.has(stateFips)) {
+  if (stateRowRequired && !figures.has(stateFips)) {
     throw new Error(
-      `County statistics: ${url} has no state row; set aggregateFilter or excludeLabels so it can be read and reconciled`,
+      `County statistics: ${url} has no state row to reconcile its additive figures against; set aggregateFilter or excludeLabels`,
     );
   }
   const strangers = [...figures.keys()].filter(
@@ -353,6 +428,11 @@ function toRows(
       `County statistics: ${source.url} asOf "${config.asOf}" is not a YYYY-MM-DD day`,
     );
   }
+  if (!source.category) {
+    throw new Error(
+      `County statistics: ${source.url} has no category, the source name a reader sees`,
+    );
+  }
   const rows: StatisticRow[] = [];
   for (const [fips, byMetric] of figures) {
     for (const [metric, figure] of byMetric) {
@@ -363,9 +443,9 @@ function toRows(
         asOf,
         value: figure.value,
         marginOfError: figure.margin,
-        unit: units.get(metric) ?? 'count',
+        unit: units.get(metric) as string,
         sourceId: source.url,
-        sourceName: source.category ?? source.url,
+        sourceName: source.category,
         sourceUrl: source.url,
       });
     }

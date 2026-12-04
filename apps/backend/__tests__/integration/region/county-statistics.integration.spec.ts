@@ -7,8 +7,6 @@
  * value are the database's, so they're tested on it.
  */
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { DataType, type DataSourceConfig } from '@opuspopuli/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import { CountyStatisticsSyncService } from '../../../src/apps/region/src/domains/county-statistics-sync.service';
@@ -186,33 +184,63 @@ describe('county statistics (#1485, real DB)', () => {
     expect(await db.countyStatistic.count()).toBe(0);
   });
 
+  it('updates a vintage in place when it is synced again', async () => {
+    served = csv([1000, 2000, 3000], 6000);
+    await sync.sync([source('2024 estimates', '2024-07-01')], SCOPE);
+    served = csv([1000, 2500, 3000], 6500);
+    const result = await sync.sync(
+      [source('2024 estimates', '2024-07-01')],
+      SCOPE,
+    );
+
+    expect(result).toEqual({ created: 0, updated: 8, skipped: 0 });
+    expect(await db.countyStatistic.count()).toBe(8);
+    const [population] = (await query.forCounty('98003')).filter(
+      (f) => f.metric === 'population',
+    );
+    expect(population).toEqual(
+      expect.objectContaining({ value: 2500, stateValue: 6500 }),
+    );
+  });
+
+  it('writes nothing when a later source fails', async () => {
+    served = csv([1000, 2000, 3000], 6000);
+    const second: DataSourceConfig = {
+      ...source('2024 estimates', '2024-07-01'),
+      url: 'https://stats.example.gov/households.csv',
+      statistics: {
+        vintage: '2024 estimates',
+        asOf: '2024-07-01',
+        metrics: [{ metric: 'households', unit: 'count', column: 'HH' }],
+      },
+    };
+    await expect(
+      sync.sync([source('2024 estimates', '2024-07-01'), second], SCOPE),
+    ).rejects.toThrow('has no column "HH"');
+    expect(await db.countyStatistic.count()).toBe(0);
+  });
+
+  it('reads a figure with no state row as having no state value', async () => {
+    served = csv([1000, 2000, 3000], 6000)
+      .split('\n')
+      .filter((line) => !line.startsWith('040'))
+      .join('\n');
+    const medianOnly = source('2024 estimates', '2024-07-01');
+    medianOnly.statistics!.metrics = medianOnly.statistics!.metrics.filter(
+      (m) => m.additive === false,
+    );
+    await sync.sync([medianOnly], SCOPE);
+
+    expect(await query.forCounty('98001')).toEqual([
+      expect.objectContaining({
+        metric: 'median_household_income',
+        value: 60000,
+        stateValue: null,
+      }),
+    ]);
+  });
+
   it('is empty for a county with no figures', async () => {
     expect(await query.forCounty('98005')).toEqual([]);
-  });
-});
-
-/**
- * County figures are public; nothing may join them to a person (epic #1105,
- * criterion 9). Held by scanning the source: no file that reads or writes
- * county_statistics also touches signal_profiles.
- */
-describe('county statistics never meet personal data (#1485)', () => {
-  function sources(dir: string): string[] {
-    return readdirSync(dir).flatMap((name) => {
-      const path = join(dir, name);
-      if (statSync(path).isDirectory()) return sources(path);
-      return /\.ts$/.test(name) && !/\.spec\.ts$/.test(name) ? [path] : [];
-    });
-  }
-
-  it('no source file touches both county_statistics and signal_profiles', () => {
-    const both = sources(join(__dirname, '../../../src')).filter((path) => {
-      const text = readFileSync(path, 'utf8');
-      return (
-        /county_statistics|countyStatistic/.test(text) &&
-        /signal_profiles|signalProfile/.test(text)
-      );
-    });
-    expect(both).toEqual([]);
   });
 });

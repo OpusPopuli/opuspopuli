@@ -381,7 +381,6 @@ export interface TextFieldMapping {
 // DECLARATIVE REGION CONFIGURATION
 // ============================================
 
-/** A law as a reader sees it cited, with its official text. */
 /**
  * The county figures one source supplies (#1485). Adding a figure is an entry
  * here, not a column, a service branch and a GraphQL field.
@@ -412,6 +411,7 @@ export interface StatisticMetricConfig {
   additive?: boolean;
 }
 
+/** A law as a reader sees it cited, with its official text. */
 export interface LegalBasisConfig {
   /** As a reader sees it cited, in the region's own words. */
   citation: string;

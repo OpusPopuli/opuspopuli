@@ -11,6 +11,7 @@ import {
   billPruneLimit,
   electionScopeOf,
   isSessionCovered,
+  statisticsScopeOf,
   normalizeCommitteeName,
   type EnrichmentOutcome,
 } from './region-sync.service';
@@ -314,7 +315,42 @@ describe('RegionSyncService', () => {
       mockRegistry.getActive.mockReturnValue({ getRegionInfo: () => ({}) });
       await expect(
         syncCountyStatistics({ getDataSources: () => [source] }),
-      ).rejects.toThrow('needs the active region stateCode and fipsCode');
+      ).rejects.toThrow(
+        "needs a state region's stateCode and two-digit fipsCode",
+      );
+    });
+
+    it("files under the synced plugin's own state before the active one", async () => {
+      const statistics = {
+        sync: jest
+          .fn()
+          .mockResolvedValue({ created: 0, updated: 0, skipped: 0 }),
+      };
+      Object.assign(service, { countyStatistics: statistics });
+      mockRegistry.getActive.mockReturnValue({
+        getRegionInfo: () => ({ stateCode: 'XS', fipsCode: '98' }),
+      });
+      await syncCountyStatistics({
+        getDataSources: () => [source],
+        getRegionInfo: () => ({ stateCode: 'XT', fipsCode: '97' }),
+      });
+      expect(statistics.sync).toHaveBeenCalledWith([source], {
+        stateCode: 'XT',
+        stateFips: '97',
+      });
+    });
+
+    it('accepts only a state: a two-letter code and a two-digit FIPS', () => {
+      expect(statisticsScopeOf({ stateCode: 'XS', fipsCode: '98' })).toEqual({
+        stateCode: 'XS',
+        stateFips: '98',
+      });
+      // A county plugin has no state row to file.
+      expect(() =>
+        statisticsScopeOf({ stateCode: 'XS', fipsCode: '98001' }),
+      ).toThrow();
+      expect(() => statisticsScopeOf({ fipsCode: '98' })).toThrow();
+      expect(() => statisticsScopeOf(undefined)).toThrow();
     });
   });
 
