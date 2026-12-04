@@ -73,6 +73,7 @@ import {
 import {
   type CountyBoardRecord,
   type CountyMeasuresRecord,
+  type NextElectionRecord,
   type LegislativeActionFeedPage,
   RegionQueryService,
 } from './region-query.service';
@@ -875,6 +876,10 @@ export class RegionDomainService {
 
   getMeetingsCount(fipsCode: string, since: Date): Promise<number | null> {
     return this.queryService.getMeetingsCount(fipsCode, since);
+  }
+
+  getNextElection(fipsCode: string): Promise<NextElectionRecord | null> {
+    return this.queryService.getNextElection(fipsCode);
   }
 
   getCountyMeasures(

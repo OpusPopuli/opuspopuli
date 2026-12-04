@@ -965,6 +965,52 @@ type CountyMeasuresModel {
 }
 
 """
+The next election a county's voters face, with the deadlines its source states.
+"""
+type NextElectionModel {
+  """County FIPS code."""
+  fips: String!
+
+  """Election day, YYYY-MM-DD."""
+  date: String!
+
+  """Its kind, e.g. 'primary', 'general' or 'special'."""
+  kind: String!
+
+  """Its name, as the source gives it."""
+  name: String!
+
+  """Whether it's the county's own special election."""
+  countySpecial: Boolean!
+
+  """
+  The last day to register to vote in it, YYYY-MM-DD, as the source states it. Null when the source states none.
+  """
+  registrationDeadline: String
+
+  """
+  The last day to request a vote-by-mail ballot, YYYY-MM-DD, as the source states it. Null when the source states none.
+  """
+  vbmRequestDeadline: String
+
+  """Where the dates were read."""
+  sourceUrl: String!
+
+  """When the dates were read."""
+  retrievedAt: DateTime!
+
+  """
+  Whether the county's measures are in the record (as on countyMeasures). False means not loaded, not that the ballot has none.
+  """
+  measuresLoaded: Boolean!
+
+  """
+  The county's measures on this ballot, in ballot order. Empty when not loaded.
+  """
+  measures: [PropositionModel!]!
+}
+
+"""
 The adjacent county with the lowest signature requirement. Null only if a county touches no other, which no California county does.
 """
 type CheapestNeighborModel {
@@ -1130,6 +1176,14 @@ type Query {
     """County FIPS code, e.g. "06097"."""
     fips: String!
   ): CountyGovernmentsModel!
+
+  """
+  The next election a county's voters face, with its deadlines and the county's measures on that ballot. Null when the election calendar holds none.
+  """
+  nextElection(
+    """County FIPS code, e.g. "06097"."""
+    fips: String!
+  ): NextElectionModel
 
   """
   A county's measures on its recent ballots, most recent first. `loaded` is false when the county's measures aren't in the record.

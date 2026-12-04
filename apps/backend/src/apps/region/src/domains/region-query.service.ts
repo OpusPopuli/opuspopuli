@@ -153,6 +153,45 @@ export function ballotOrder(a: string, b: string): number {
   return a.length - b.length || a.localeCompare(b, 'en');
 }
 
+/** The next election a county faces (#1497); days as `YYYY-MM-DD`. */
+export interface NextElectionRecord {
+  fips: string;
+  date: string;
+  kind: string;
+  name: string;
+  countySpecial: boolean;
+  registrationDeadline: string | null;
+  vbmRequestDeadline: string | null;
+  sourceUrl: string;
+  retrievedAt: Date;
+  measuresLoaded: boolean;
+  measures: PropositionModel[];
+}
+
+/** Where a day ends last: an election day hasn't passed until it has here. */
+const LATEST_TIME_ZONE = 'Etc/GMT+12';
+
+/** Whether the runtime knows this IANA time zone. */
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The calendar day an instant falls on in a time zone, as `YYYY-MM-DD`. */
+export function calendarDay(instant: Date, timeZone: string): string {
+  // en-CA formats a date as YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(instant);
+}
+
 /** The UTC calendar day of a date, as `YYYY-MM-DD`. */
 function electionDay(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -1916,6 +1955,100 @@ export class RegionQueryService {
       include: { sourceVersion: { select: SOURCE_VERSION_REF_SELECT } },
     });
     return groupIntoBallots(rows.map((r) => mapPropositionRecord(r)));
+  }
+
+  // ─── Next election (#1497) ──────────────────────────────────────────────────
+
+  /**
+   * The soonest election on or after today, in the state's own time, that a
+   * county's voters face: statewide, or the county's own special election if
+   * sooner (statewide first on the same day). Null when the calendar holds
+   * none, so the page shows nothing rather than a guess.
+   *
+   * Not cached: "today" moves, and the record holds instants.
+   */
+  async getNextElection(
+    fipsCode: string,
+    now: Date = new Date(),
+  ): Promise<NextElectionRecord | null> {
+    const stateFips = fipsCode.slice(0, 2);
+    const today = calendarDay(now, await this.timeZoneOfState(stateFips));
+    const election = await this.db.electionDate.findFirst({
+      where: {
+        stateFips,
+        OR: [{ fips: null }, { fips: fipsCode }],
+        date: { gte: new Date(`${today}T00:00:00.000Z`) },
+      },
+      orderBy: [{ date: 'asc' }, { fips: { sort: 'asc', nulls: 'first' } }],
+    });
+    if (!election) return null;
+
+    const day = electionDay(election.date);
+    const ballot = await this.measuresOnDay(fipsCode, day);
+    return {
+      fips: fipsCode,
+      date: day,
+      kind: election.kind,
+      name: election.name,
+      countySpecial: election.fips !== null,
+      registrationDeadline: election.registrationDeadline
+        ? electionDay(election.registrationDeadline)
+        : null,
+      vbmRequestDeadline: election.vbmRequestDeadline
+        ? electionDay(election.vbmRequestDeadline)
+        : null,
+      sourceUrl: election.sourceUrl,
+      retrievedAt: election.retrievedAt,
+      measuresLoaded: ballot.loaded,
+      measures: ballot.measures,
+    };
+  }
+
+  /**
+   * The state's time zone, from its region plugin's config. With none, the
+   * zone where a day ends last (UTC-12), so an election stays "next" until
+   * its day has ended everywhere rather than vanishing a day early.
+   */
+  private async timeZoneOfState(stateFips: string): Promise<string> {
+    const plugin = await this.db.regionPlugin.findUnique({
+      where: { fipsCode: stateFips },
+      select: { config: true },
+    });
+    const zone = (plugin?.config as { timezone?: unknown } | null)?.timezone;
+    return typeof zone === 'string' && isTimeZone(zone)
+      ? zone
+      : LATEST_TIME_ZONE;
+  }
+
+  /**
+   * A county's measures on one election day, with whether its measures are
+   * in the record at all, by the same rule as getCountyMeasures().
+   */
+  private async measuresOnDay(
+    fipsCode: string,
+    day: string,
+  ): Promise<{ loaded: boolean; measures: PropositionModel[] }> {
+    const scope = await this.measuresScopeFor(fipsCode);
+    if (!scope) return { loaded: false, measures: [] };
+    const rows = await this.db.proposition.findMany({
+      where: {
+        regionPluginName: scope.pluginName,
+        deletedAt: null,
+        electionDate: dayRange(day),
+      },
+      include: { sourceVersion: { select: SOURCE_VERSION_REF_SELECT } },
+    });
+    const loaded =
+      rows.length > 0 ||
+      (await this.measuresRunCompleted(scope)) ||
+      (await this.db.proposition.count({
+        where: { regionPluginName: scope.pluginName, deletedAt: null },
+      })) > 0;
+    if (!loaded) return { loaded: false, measures: [] };
+    const measures = rows
+      .map((r) => mapPropositionRecord(r))
+      .sort((x, y) => ballotOrder(x.externalId, y.externalId));
+    return { loaded: true, measures };
   }
 
   // ─── Bills query ──────────────────────────────────────────────────────────────

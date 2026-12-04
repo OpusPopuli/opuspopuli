@@ -3546,6 +3546,7 @@ model Jurisdiction {
   createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   countyThreshold CountyThreshold?
+  electionDates   ElectionDate[]
   adjacencyFrom   CountyAdjacency[]   @relation("CountyAdjacencyFrom")
   adjacencyTo     CountyAdjacency[]   @relation("CountyAdjacencyTo")
   shapeFrame      ShapeFrame?         @relation("ShapeFrameCounty")
@@ -3574,4 +3575,32 @@ model UserJurisdiction {
   @@index([userId])
   @@index([userAddressId])
   @@map("user_jurisdictions")
+}
+
+/// The elections a region's voters face, from the source that publishes
+/// them (a state's election calendar), with the deadlines it states (#1497,
+/// #1496). Dates are calendar days in the state's own time, not instants.
+/// Unique per (state_fips, date, kind, fips) NULLS NOT DISTINCT, declared in
+/// the 20261204120000_election_dates migration (Prisma can't express it).
+model ElectionDate {
+  id                   String        @id @default(uuid())
+  /// The state the election is in, by its two-digit FIPS code.
+  stateFips            String        @map("state_fips") @db.VarChar(2)
+  /// A county special election's county; null for an election statewide.
+  fips                 String?       @db.VarChar(20)
+  jurisdiction         Jurisdiction? @relation(fields: [fips], references: [fipsCode], onUpdate: Cascade, onDelete: Restrict)
+  date                 DateTime      @db.Date
+  /// e.g. 'primary', 'general', 'special', as the source handler classifies it.
+  kind                 String        @db.VarChar(50)
+  /// The election's name as the source gives it.
+  name                 String
+  registrationDeadline DateTime?     @map("registration_deadline") @db.Date
+  vbmRequestDeadline   DateTime?     @map("vbm_request_deadline") @db.Date
+  sourceUrl            String        @map("source_url")
+  retrievedAt          DateTime      @map("retrieved_at") @db.Timestamptz
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([stateFips, date])
+  @@map("election_dates")
 }

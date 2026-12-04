@@ -44,7 +44,8 @@
           "    supabase_url: 'http://localhost:8000',",
           "    supabase_anon_key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.KR1jqUlyHtwAxCJf6B0QVoRpobrdPEv8ALnNJUlGxPE',",
           "    test_email: 'admin@opuspopuli.local',",
-          "    test_password: 'Admin1234!'",
+          "    test_password: 'Admin1234!',",
+          "    county_fips: '06097'",
           "};",
           "Object.keys(localDefaults).forEach(function (k) {",
           "    if (!(pm.environment.get(k) || pm.collectionVariables.get(k))) {",
@@ -645,6 +646,346 @@
               "graphql": {
                 "query": "mutation InvalidateManifest($regionId: String!, $sourceUrl: String!) {\n  invalidateManifest(regionId: $regionId, sourceUrl: $sourceUrl)\n}",
                 "variables": "{\n  \"regionId\": \"california-sonoma\",\n  \"sourceUrl\": \"https://sonomacounty.gov/administrative-support-and-fiscal-services/board-of-supervisors\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "County (public)",
+      "description": "The public county reads behind the county view (epic #1474): any county, signed out, by FIPS code. Set `county_fips` in your environment (default 06097, Sonoma). A county code chosen from a list isn't personal, so these are ordinary public reads.\n\nA field `loaded: false` means the county's data isn't in the record yet, which is a different answer from having none.",
+      "item": [
+        {
+          "name": "County Thresholds (all counties)",
+          "description": "Signatures a county initiative needs, for every county, fewest first (#1107, #1113).",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers without errors', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "    pm.expect(body.data).to.have.property('countyThresholds');",
+                  "});",
+                  "pm.test('lists counties', () => {",
+                  "    pm.expect(pm.response.json().data.countyThresholds).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query CountyThresholds {\n  countyThresholds {\n    fips\n    name\n    signaturesRequired\n    gubernatorialYear\n    population\n    legalBasis {\n      citation\n      url\n    }\n    sourceUrl\n    retrievedAt\n  }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
+        },
+        {
+          "name": "County Board",
+          "description": "A county's governing board: members, seat count, and whether district lines are loaded (#1481).",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers without errors', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "    pm.expect(body.data).to.have.property('countyBoard');",
+                  "});",
+                  "pm.test('says whether the county is in the record', () => {",
+                  "    pm.expect(pm.response.json().data.countyBoard.loaded).to.be.a('boolean');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query CountyBoard($fips: String!) {\n  countyBoard(fips: $fips) {\n    fips\n    loaded\n    seatCount\n    districtLinesLoaded\n    members {\n      id\n      name\n      district\n    }\n  }\n}",
+                "variables": "{\n  \"fips\": \"{{county_fips}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
+        },
+        {
+          "name": "Upcoming Meetings",
+          "description": "A county's next meetings, soonest first. Empty when its meetings aren't in the record (#1482).",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers without errors', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "    pm.expect(body.data).to.have.property('upcomingMeetings');",
+                  "});",
+                  "pm.test('lists meetings', () => {",
+                  "    pm.expect(pm.response.json().data.upcomingMeetings).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query UpcomingMeetings($fips: String!, $take: Int) {\n  upcomingMeetings(fips: $fips, take: $take) {\n    id\n    title\n    body\n    scheduledAt\n    agendaUrl\n  }\n}",
+                "variables": "{\n  \"fips\": \"{{county_fips}}\",\n  \"take\": 3\n}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
+        },
+        {
+          "name": "Meetings Count (last 12 months)",
+          "description": "How many meetings a county has held or scheduled in the last 12 months. Null when its meetings aren't in the record, which isn't zero (#1482).",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A year back from now, for $since.",
+                  "const since = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);",
+                  "pm.collectionVariables.set('county_since', since.toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers without errors', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "    pm.expect(body.data).to.have.property('meetingsCount');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query MeetingsCount($fips: String!, $since: DateTime!) {\n  meetingsCount(fips: $fips, since: $since)\n}",
+                "variables": "{\n  \"fips\": \"{{county_fips}}\",\n  \"since\": \"{{county_since}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
+        },
+        {
+          "name": "County Measures",
+          "description": "A county's measures on its two most recent ballots, newest first, in ballot order (#1483).",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers without errors', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "    pm.expect(body.data).to.have.property('countyMeasures');",
+                  "});",
+                  "pm.test('says whether the county is in the record', () => {",
+                  "    pm.expect(pm.response.json().data.countyMeasures.loaded).to.be.a('boolean');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query CountyMeasures($fips: String!, $elections: Int) {\n  countyMeasures(fips: $fips, elections: $elections) {\n    fips\n    loaded\n    elections {\n      electionDate\n      measures {\n        id\n        externalId\n        title\n        status\n      }\n    }\n  }\n}",
+                "variables": "{\n  \"fips\": \"{{county_fips}}\",\n  \"elections\": 2\n}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
+        },
+        {
+          "name": "County Governments",
+          "description": "The cities and school districts that share a county (#1484). Special districts aren't included.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers without errors', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "    pm.expect(body.data).to.have.property('countyGovernments');",
+                  "});",
+                  "pm.test('says whether the county is in the record', () => {",
+                  "    pm.expect(pm.response.json().data.countyGovernments.loaded).to.be.a('boolean');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query CountyGovernments($fips: String!) {\n  countyGovernments(fips: $fips) {\n    fips\n    loaded\n    cities {\n      id\n      name\n    }\n    schoolDistricts {\n      id\n      name\n      type\n    }\n  }\n}",
+                "variables": "{\n  \"fips\": \"{{county_fips}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api",
+              "host": ["{{gateway_url}}"],
+              "path": ["api"]
+            }
+          }
+        },
+        {
+          "name": "Next Election",
+          "description": "The next election a county's voters face, with its deadlines and the county's measures on that ballot. Null until the election calendar is loaded (#1497, #1496).",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers without errors', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "    pm.expect(body.data).to.have.property('nextElection');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query NextElection($fips: String!) {\n  nextElection(fips: $fips) {\n    fips\n    date\n    kind\n    name\n    countySpecial\n    registrationDeadline\n    vbmRequestDeadline\n    sourceUrl\n    measuresLoaded\n    measures {\n      id\n      title\n    }\n  }\n}",
+                "variables": "{\n  \"fips\": \"{{county_fips}}\"\n}"
               }
             },
             "url": {
@@ -1525,6 +1866,7 @@
     { "key": "region_worker_url", "value": "http://localhost:3005" },
     { "key": "llm_rerank_worker_url", "value": "http://localhost:3007" },
     { "key": "prompt_service_url", "value": "http://localhost:3210" },
-    { "key": "supabase_url", "value": "http://localhost:8000" }
+    { "key": "supabase_url", "value": "http://localhost:8000" },
+    { "key": "county_fips", "value": "06097" }
   ]
 }
