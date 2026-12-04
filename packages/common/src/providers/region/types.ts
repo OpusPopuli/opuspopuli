@@ -57,6 +57,11 @@ export enum DataType {
   /// whose linkDiscovery reaches each election's key-dates page and whose
   /// staticManifest reads it; no deadline is ever computed.
   ELECTION_DATES = "election_dates",
+  /// County figures, one row per (county, metric, vintage), into
+  /// `county_statistics` (#1485). A source's `statistics` block maps its
+  /// columns to metrics; the file layout is `bulk.csv` or `bulk.xlsx`, read
+  /// and reconciled against the state's own row as `county_thresholds` is.
+  COUNTY_STATISTICS = "county_statistics",
   /// Civic-boundary geometries (counties, cities, congressional / state
   /// legislative districts, county supervisorial districts, school &
   /// special districts) loaded into `jurisdictions` from the active

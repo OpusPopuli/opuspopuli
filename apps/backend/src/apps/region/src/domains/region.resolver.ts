@@ -110,6 +110,8 @@ import {
 } from './models/jurisdiction.model';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
 import { CountyGovernmentsQueryService } from './county-governments-query.service';
+import { CountyStatisticsQueryService } from './county-statistics-query.service';
+import { CountyStatisticModel } from './models/county-statistic.model';
 import { CountyGovernmentsModel } from './models/county-governments.model';
 import { CountyBoardModel } from './models/county-board.model';
 import { CountyMeasuresModel } from './models/county-measures.model';
@@ -138,6 +140,7 @@ export class RegionResolver {
     private readonly countyThresholdQuery: CountyThresholdQueryService,
     private readonly searchService: RegionSearchService,
     private readonly countyGovernmentsQuery: CountyGovernmentsQueryService,
+    private readonly countyStatisticsQuery: CountyStatisticsQueryService,
   ) {}
 
   /**
@@ -1275,6 +1278,23 @@ export class RegionResolver {
     @Args() { fips }: CountyFipsArgs,
   ): Promise<CountyGovernmentsModel> {
     return this.countyGovernmentsQuery.forCounty(fips);
+  }
+
+  /**
+   * A county's figures (#1485): each metric's latest vintage, with its
+   * source and the state's value. Empty for a county with none loaded. A
+   * county code chosen from a list isn't personal: an ordinary public read.
+   */
+  @Public()
+  @Query(() => [CountyStatisticModel], {
+    description:
+      "A county's figures: each one's latest vintage, its source, and the state's value of the same figure. Empty when none is loaded.",
+  })
+  @Extensions({ complexity: 10 })
+  async countyStatistics(
+    @Args() { fips }: CountyFipsArgs,
+  ): Promise<CountyStatisticModel[]> {
+    return this.countyStatisticsQuery.forCounty(fips);
   }
 
   /**

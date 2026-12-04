@@ -197,6 +197,7 @@ enum DataType {
   BILLS
   COUNTY_THRESHOLDS
   ELECTION_DATES
+  COUNTY_STATISTICS
   BOUNDARIES
 }
 
@@ -892,6 +893,35 @@ type MinutesPassageModel {
 }
 
 """
+One of a county's figures: its latest vintage, its source, and the state's value of the same figure.
+"""
+type CountyStatisticModel {
+  """A stable key, e.g. median_household_income."""
+  metric: String!
+  value: Float!
+
+  """The margin of error, where the source states one (ACS)."""
+  marginOfError: Float
+
+  """usd, percent, people, years or count."""
+  unit: String!
+
+  """What the figure describes, as its source labels it."""
+  vintage: String!
+
+  """When that vintage ends or was published, YYYY-MM-DD."""
+  asOf: String!
+
+  """
+  The state's value of the same figure and vintage. Null when the source gave none.
+  """
+  stateValue: Float
+  sourceName: String!
+  sourceUrl: String!
+  retrievedAt: DateTime!
+}
+
+"""
 The local governments that share a county: its cities and school districts. Special districts are not included.
 """
 type CountyGovernmentsModel {
@@ -1177,6 +1207,14 @@ type Query {
     """County FIPS code, e.g. "06097"."""
     fips: String!
   ): CountyGovernmentsModel!
+
+  """
+  A county's figures: each one's latest vintage, its source, and the state's value of the same figure. Empty when none is loaded.
+  """
+  countyStatistics(
+    """County FIPS code, e.g. "06097"."""
+    fips: String!
+  ): [CountyStatisticModel!]!
 
   """
   The next election a county's voters face, with its deadlines and the county's measures on that ballot. Null when the election calendar holds none.

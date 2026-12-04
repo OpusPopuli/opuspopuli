@@ -7,6 +7,14 @@ import {
 } from '@opuspopuli/common';
 import { parseXlsxGrid } from '@opuspopuli/scraping-pipeline';
 import { ShapesPublisherService } from './shapes/shapes-publisher.service';
+import {
+  countyFipsByName,
+  normalizeCountyName,
+  parseDelimited,
+} from './county-sheets';
+
+// Re-exported for the specs that test them through this service.
+export { normalizeCountyName, parseDelimited } from './county-sheets';
 
 /** One label with its interpreted numeric value, e.g. `Nevada` → 50,737. */
 export interface SheetFact {
@@ -233,8 +241,10 @@ export class CountyThresholdSyncService {
    */
   async readDelimited(source: DataSourceConfig): Promise<SheetFact[]> {
     const cfg = source.bulk?.csv;
-    if (!cfg) {
-      throw new Error(`Source ${source.url} has no bulk.csv configuration`);
+    if (!cfg?.valueColumn) {
+      throw new Error(
+        `Source ${source.url} has no bulk.csv configuration with a valueColumn`,
+      );
     }
 
     const response = await fetch(source.url);
@@ -367,21 +377,8 @@ export class CountyThresholdSyncService {
   }
 
   /** County display name → FIPS, for the rows already loaded as jurisdictions. */
-  private async countyFipsByName(
-    stateCode: string,
-  ): Promise<Map<string, string>> {
-    const counties = await this.db.jurisdiction.findMany({
-      where: { type: 'COUNTY', stateCode },
-      select: { name: true, fipsCode: true },
-    });
-
-    const byName = new Map<string, string>();
-    for (const c of counties) {
-      if (!c.fipsCode) continue;
-      // Jurisdictions are named "Nevada County"; the spreadsheets say "Nevada".
-      byName.set(normalizeCountyName(c.name), c.fipsCode);
-    }
-    return byName;
+  private countyFipsByName(stateCode: string): Promise<Map<string, string>> {
+    return countyFipsByName(this.db, stateCode);
   }
 
   /** Write every county, or none. */
@@ -568,94 +565,4 @@ function collectRows(
   }
 
   return { facts, aggregate };
-}
-
-/**
- * Consume one quoted field, starting just after its opening quote.
- *
- * Split out so `parseDelimited` stays a flat scan: the doubled-quote escape is
- * the only genuinely fiddly part of CSV, and it reads better alone.
- */
-function readQuotedField(
-  text: string,
-  start: number,
-): { value: string; next: number } {
-  let value = '';
-  let i = start;
-
-  while (i < text.length) {
-    const ch = text[i];
-    if (ch !== '"') {
-      value += ch;
-      i++;
-      continue;
-    }
-    // A doubled quote inside a quoted field is a literal quote.
-    if (text[i + 1] === '"') {
-      value += '"';
-      i += 2;
-      continue;
-    }
-    return { value, next: i + 1 };
-  }
-  return { value, next: i };
-}
-
-/**
- * Split delimited text into rows of fields, honouring quoted values.
- *
- * A bare `split(",")` corrupts any row with a quoted comma — and a population
- * figure attached to the wrong county is exactly the kind of error that looks
- * entirely plausible on a page.
- */
-export function parseDelimited(text: string, delimiter = ','): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-
-  const endField = (): void => {
-    row.push(field);
-    field = '';
-  };
-  const endRow = (): void => {
-    endField();
-    rows.push(row);
-    row = [];
-  };
-
-  let i = 0;
-  while (i < text.length) {
-    const ch = text[i];
-
-    if (ch === '"') {
-      const quoted = readQuotedField(text, i + 1);
-      field += quoted.value;
-      i = quoted.next;
-      continue;
-    }
-
-    if (ch === delimiter) endField();
-    else if (ch === '\n') endRow();
-    else if (ch !== '\r') field += ch;
-    i++;
-  }
-
-  if (field !== '' || row.length > 0) endRow();
-  return rows;
-}
-
-/**
- * "Nevada County" and "Nevada" are the same place.
- *
- * The jurisdictions table carries the full display name; the state's
- * spreadsheets carry the bare one. Normalizing both sides means a future
- * "City and County of San Francisco" mismatch surfaces as a named error from
- * persist() rather than a county silently missing from the map.
- */
-export function normalizeCountyName(name: string): string {
-  return name
-    .trim()
-    .replace(/\s+/g, ' ')
-    .replace(/\s+County$/i, '')
-    .toLowerCase();
 }

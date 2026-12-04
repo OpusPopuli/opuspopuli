@@ -55,6 +55,7 @@ import {
 import { CivicsSyncService } from './civics-sync.service';
 import { CountyThresholdSyncService } from './county-threshold-sync.service';
 import { ElectionCalendarSyncService } from './election-calendar-sync.service';
+import { CountyStatisticsSyncService } from './county-statistics-sync.service';
 import {
   RegionPluginService,
   type RegionPluginRow,
@@ -784,6 +785,9 @@ export class RegionSyncService implements OnModuleDestroy {
     /** The election calendar (#1496). After the bills, for the hand-built specs. */
     @Optional()
     private readonly electionCalendar?: ElectionCalendarSyncService,
+    /** County figures (#1485). Last, for the hand-built specs. */
+    @Optional()
+    private readonly countyStatistics?: CountyStatisticsSyncService,
   ) {
     this.hostRateLimiter =
       hostRateLimiter ?? new MemoryHostRateLimiter(DEFAULT_HOST_RATE);
@@ -1257,6 +1261,7 @@ export class RegionSyncService implements OnModuleDestroy {
       [DataType.BILLS]: () =>
         this.syncBills(maxBills, provider, forceStatusRecheck, pipelineJobId),
       [DataType.COUNTY_THRESHOLDS]: () => this.syncCountyThresholds(provider),
+      [DataType.COUNTY_STATISTICS]: () => this.syncCountyStatistics(provider),
       [DataType.ELECTION_DATES]: () =>
         this.syncElectionDates(provider, pipelineJobId),
     };
@@ -1526,6 +1531,40 @@ export class RegionSyncService implements OnModuleDestroy {
     }
 
     const result = await this.countyThresholds.sync(sources, stateCode);
+    return { processed: result.created + result.updated, ...result };
+  }
+
+  // ─── County statistics sync ──────────────────────────────────────────────────
+
+  /**
+   * County figures from the region's `county_statistics` sources (#1485).
+   * Config-driven like county thresholds: the region declares each file and
+   * the metrics it holds, so a new figure needs no code here.
+   */
+  private async syncCountyStatistics(plugin: DataFetcher): Promise<{
+    processed: number;
+    created: number;
+    updated: number;
+    skipped: number;
+  }> {
+    const none = { processed: 0, created: 0, updated: 0, skipped: 0 };
+    const sources = plugin.getDataSources?.(DataType.COUNTY_STATISTICS) ?? [];
+    if (!this.countyStatistics || sources.length === 0) {
+      this.logger.log(
+        'No county_statistics sources configured for this region; skipping',
+      );
+      return none;
+    }
+    const info = this.pluginRegistry.getActive()?.getRegionInfo?.();
+    if (!info?.stateCode || !info.fipsCode) {
+      throw new Error(
+        'County statistics sync needs the active region stateCode and fipsCode to file its figures',
+      );
+    }
+    const result = await this.countyStatistics.sync(sources, {
+      stateCode: info.stateCode,
+      stateFips: info.fipsCode,
+    });
     return { processed: result.created + result.updated, ...result };
   }
 

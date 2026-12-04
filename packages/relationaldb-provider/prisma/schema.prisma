@@ -3543,14 +3543,15 @@ model Jurisdiction {
   children          Jurisdiction[]     @relation("JurisdictionHierarchy")
   userJurisdictions UserJurisdiction[]
 
-  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
-  countyThreshold CountyThreshold?
-  electionDates   ElectionDate[]
-  adjacencyFrom   CountyAdjacency[]   @relation("CountyAdjacencyFrom")
-  adjacencyTo     CountyAdjacency[]   @relation("CountyAdjacencyTo")
-  shapeFrame      ShapeFrame?         @relation("ShapeFrameCounty")
-  shapes          JurisdictionShape[]
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  countyThreshold  CountyThreshold?
+  electionDates    ElectionDate[]
+  countyStatistics CountyStatistic[]
+  adjacencyFrom    CountyAdjacency[]   @relation("CountyAdjacencyFrom")
+  adjacencyTo      CountyAdjacency[]   @relation("CountyAdjacencyTo")
+  shapeFrame       ShapeFrame?         @relation("ShapeFrameCounty")
+  shapes           JurisdictionShape[]
 
   @@index([type])
   @@index([level])
@@ -3603,4 +3604,33 @@ model ElectionDate {
 
   @@index([stateFips, date])
   @@map("election_dates")
+}
+
+/// One county figure (#1485, plan §5.1): a county's, or its state's own row
+/// under the state's two-digit code. A new vintage is a new row, so a figure's
+/// history survives a refresh; the page shows the latest by `asOf`. Written
+/// all-or-nothing per sync by the generic county_statistics handler.
+model CountyStatistic {
+  fips          String       @db.VarChar(20)
+  jurisdiction  Jurisdiction @relation(fields: [fips], references: [fipsCode], onUpdate: Cascade, onDelete: Restrict)
+  /// A stable key: "median_household_income", "renter_share".
+  metric        String       @db.VarChar(100)
+  /// What the figure describes, as the source labels it.
+  vintage       String       @db.VarChar(100)
+  /// When that vintage ends or was published: orders "latest".
+  asOf          DateTime     @map("as_of") @db.Date
+  value         Decimal      @db.Decimal
+  marginOfError Decimal?     @map("margin_of_error") @db.Decimal
+  /// "usd", "percent", "people", "years", "count".
+  unit          String       @db.VarChar(20)
+  sourceId      String       @map("source_id")
+  sourceName    String       @map("source_name")
+  sourceUrl     String       @map("source_url")
+  retrievedAt   DateTime     @map("retrieved_at") @db.Timestamptz
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@id([fips, metric, vintage])
+  @@index([fips, metric, asOf(sort: Desc)])
+  @@map("county_statistics")
 }

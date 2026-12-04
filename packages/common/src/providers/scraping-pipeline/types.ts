@@ -382,6 +382,36 @@ export interface TextFieldMapping {
 // ============================================
 
 /** A law as a reader sees it cited, with its official text. */
+/**
+ * The county figures one source supplies (#1485). Adding a figure is an entry
+ * here, not a column, a service branch and a GraphQL field.
+ */
+export interface CountyStatisticsConfig {
+  /** What the figures describe, as the source labels it: "2020–2024 ACS 5-year". */
+  vintage: string;
+  /** ISO `YYYY-MM-DD`: when that vintage ends or was published. Orders "latest". */
+  asOf: string;
+  metrics: StatisticMetricConfig[];
+}
+
+/** One figure, and where each row holds it. */
+export interface StatisticMetricConfig {
+  /** A stable key: "median_household_income", "renter_share". */
+  metric: string;
+  unit: "usd" | "percent" | "people" | "years" | "count";
+  /** Header of the column holding it, for a `bulk.csv` source. */
+  column?: string;
+  /** 0-based index of the column holding it, for a `bulk.xlsx` source. */
+  valueColumn?: number;
+  /** Header of its margin-of-error column (ACS), for a `bulk.csv` source. */
+  marginColumn?: string;
+  /**
+   * Counties sum to the state, so the state's row must equal their sum
+   * (default true). False for a median or a rate, which don't add up.
+   */
+  additive?: boolean;
+}
+
 export interface LegalBasisConfig {
   /** As a reader sees it cited, in the region's own words. */
   citation: string;
@@ -408,6 +438,11 @@ export interface DataSourceConfig {
    * law lives in the platform's code.
    */
   legalBasis?: LegalBasisConfig;
+  /**
+   * Optional: which county figures a `county_statistics` source supplies
+   * (#1485). The file layout stays in `bulk.csv` or `bulk.xlsx`.
+   */
+  statistics?: CountyStatisticsConfig;
   /** Optional: hints to help the AI find the right content */
   hints?: string[];
   /** Optional: override rate limit for this specific source */
@@ -855,8 +890,10 @@ export interface CsvSourceLayout {
    *
    * Explicit rather than inferred from the column names, so adding a second
    * delimited source later cannot silently be mistaken for this one.
+   * Required for a `county_thresholds` source; a `county_statistics` source
+   * names its values per metric instead (`statistics.metrics`).
    */
-  field: "population";
+  field?: "population";
   /**
    * Columns concatenated, in order, to form the FIPS code.
    *
@@ -867,8 +904,11 @@ export interface CsvSourceLayout {
   fipsColumns: string[];
   /** Column holding the display name. Used in errors, never as the key. */
   nameColumn?: string;
-  /** Column holding the value. */
-  valueColumn: string;
+  /**
+   * Column holding the value. Required for a `county_thresholds` source; a
+   * `county_statistics` source names one column per metric.
+   */
+  valueColumn?: string;
   /**
    * A row is data only if every one of these columns equals its value.
    *

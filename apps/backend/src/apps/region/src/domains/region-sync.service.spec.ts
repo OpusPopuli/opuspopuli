@@ -258,6 +258,66 @@ describe('RegionSyncService', () => {
     expect(service).toBeDefined();
   });
 
+  describe('county statistics (#1485)', () => {
+    const syncCountyStatistics = (provider: unknown) =>
+      (
+        service as unknown as {
+          syncCountyStatistics: (p: unknown) => Promise<unknown>;
+        }
+      ).syncCountyStatistics(provider);
+    const source = {
+      url: 'https://stats.example.gov/counties.csv',
+      dataType: 'county_statistics',
+    };
+
+    it("syncs the region's sources under the active state's codes", async () => {
+      const statistics = {
+        sync: jest
+          .fn()
+          .mockResolvedValue({ created: 8, updated: 0, skipped: 0 }),
+      };
+      Object.assign(service, { countyStatistics: statistics });
+      mockRegistry.getActive.mockReturnValue({
+        getRegionInfo: () => ({ stateCode: 'XS', fipsCode: '98' }),
+      });
+
+      const result = await syncCountyStatistics({
+        getDataSources: () => [source],
+      });
+
+      expect(statistics.sync).toHaveBeenCalledWith([source], {
+        stateCode: 'XS',
+        stateFips: '98',
+      });
+      expect(result).toEqual({
+        processed: 8,
+        created: 8,
+        updated: 0,
+        skipped: 0,
+      });
+    });
+
+    it('skips a region with no county_statistics sources', async () => {
+      const statistics = { sync: jest.fn() };
+      Object.assign(service, { countyStatistics: statistics });
+      expect(await syncCountyStatistics({ getDataSources: () => [] })).toEqual({
+        processed: 0,
+        created: 0,
+        updated: 0,
+        skipped: 0,
+      });
+      expect(statistics.sync).not.toHaveBeenCalled();
+    });
+
+    it('refuses without the active state', async () => {
+      Object.assign(service, { countyStatistics: { sync: jest.fn() } });
+      mockRegistry.getActive.mockReturnValue({ getRegionInfo: () => ({}) });
+      await expect(
+        syncCountyStatistics({ getDataSources: () => [source] }),
+      ).rejects.toThrow('needs the active region stateCode and fipsCode');
+    });
+  });
+
   describe('election calendar (#1496)', () => {
     type Calendar = { write: jest.Mock };
     const syncElectionDates = (provider: unknown, pipelineJobId?: string) =>

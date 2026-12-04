@@ -82,6 +82,8 @@ export const CIVIC_TABLES = [
   'county_adjacency',
   // the elections a region's voters face, from its election calendar (#1497)
   'election_dates',
+  // county figures, one row per county, metric and vintage (#1485)
+  'county_statistics',
   // map shapes, built from jurisdictions by the region sync (#1475)
   'shape_frames',
   'jurisdiction_shapes',
