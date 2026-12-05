@@ -5,6 +5,7 @@ import {
   type CountyStatisticsConfig,
   type DataSourceConfig,
   type StatisticMetricConfig,
+  type XlsxGroupsConfig,
 } from '@opuspopuli/common';
 import { parseXlsxGrid } from '@opuspopuli/scraping-pipeline';
 import {
@@ -311,7 +312,14 @@ function configOf(source: DataSourceConfig): CountyStatisticsConfig {
       `County statistics: ${source.url} asOf "${config.asOf}" is not a real YYYY-MM-DD day`,
     );
   }
-  for (const m of config.metrics) assertColumnsShape(source.url, m);
+  for (const m of config.metrics) {
+    assertColumnsShape(source.url, m);
+    if ((m.read ?? 'total') !== 'total' && !source.bulk?.xlsx?.groups) {
+      throw new Error(
+        `County statistics: ${source.url} metric ${m.metric} reads "${m.read}", which only a grouped sheet (xlsx.groups) has`,
+      );
+    }
+  }
   const names = config.metrics.map((m) => m.metric);
   const repeated = names.filter((n, i) => names.indexOf(n) !== i);
   if (repeated.length > 0) {
@@ -648,6 +656,9 @@ export function readSheetFigures(
 ): FiguresByFips {
   const cfg = source.bulk?.xlsx ?? {};
   const grid = parseXlsxGrid(body, cfg.sheet ?? 1);
+  if (cfg.groups) {
+    return readGroupedSheet(source, grid, metrics, fipsByName, scope);
+  }
   const labelColumn = cfg.labelColumn ?? 0;
   const skip = cfg.skipRowPattern ? new RegExp(cfg.skipRowPattern) : null;
   const stateLabels = new Set(cfg.excludeLabels ?? []);
@@ -676,6 +687,162 @@ export function readSheetFigures(
 
 /** A spreadsheet has no no-value tokens: every cell must be a number. */
 const NONE: ReadonlySet<string> = new Set();
+
+/** One county's group in a grouped sheet: its own row, then its members. */
+interface SheetGroup {
+  name: string;
+  fips: string;
+  row: string[];
+  members: { label: string; row: string[] }[];
+}
+
+/**
+ * A grouped sheet (`xlsx.groups`, #1487): each county's row, then the rows
+ * that make it up. A county's name starts a group only when it isn't the
+ * current group's own (a city named for its county: Alameda in Alameda),
+ * hasn't had a group yet, and the current group is empty or already adds up.
+ * San Joaquin, a city in Fresno County, arrives while Fresno is still short,
+ * so it stays Fresno's. A misread anywhere fails the sum check below.
+ */
+function groupsOf(
+  grid: string[][],
+  labelColumn: number,
+  valueColumn: number,
+  fipsByName: Map<string, string>,
+  stateLabels: Set<string>,
+): { state: string[] | null; groups: SheetGroup[] } {
+  const value = (row: string[]) =>
+    Number((row[valueColumn] ?? '').replaceAll(',', ''));
+  const adds = (g: SheetGroup) =>
+    g.members.length === 0 ||
+    g.members.reduce((sum, m) => sum + value(m.row), 0) === value(g.row);
+  let state: string[] | null = null;
+  const groups: SheetGroup[] = [];
+  const started = new Set<string>();
+  for (const row of grid) {
+    const label = (row[labelColumn] ?? '').trim();
+    // Titles, notes and blank lines carry no figure.
+    if (!label || (row[valueColumn] ?? '').trim() === '') continue;
+    if (stateLabels.has(label)) {
+      state = row;
+      continue;
+    }
+    const current = groups.at(-1);
+    const fips = fipsByName.get(normalizeCountyName(label));
+    const startsGroup =
+      fips !== undefined &&
+      !started.has(fips) &&
+      (!current || (label !== current.name && adds(current)));
+    if (startsGroup) {
+      started.add(fips);
+      groups.push({ name: label, fips, row, members: [] });
+    } else if (current) {
+      current.members.push({ label, row });
+    }
+  }
+  return { state, groups };
+}
+
+/** A grouped sheet's figures: each county's total, member and share. */
+function readGroupedSheet(
+  source: DataSourceConfig,
+  grid: string[][],
+  metrics: StatisticMetricConfig[],
+  fipsByName: Map<string, string>,
+  scope: StatisticsScope,
+): FiguresByFips {
+  const cfg = source.bulk?.xlsx ?? {};
+  const groupsCfg = cfg.groups as XlsxGroupsConfig;
+  const valueColumn = metrics[0]?.valueColumn;
+  if (
+    valueColumn === undefined ||
+    metrics.some((m) => m.valueColumn !== valueColumn)
+  ) {
+    throw new Error(
+      `County statistics: ${source.url} grouped sheet metrics must all read one valueColumn`,
+    );
+  }
+  const { state, groups } = groupsOf(
+    grid,
+    cfg.labelColumn ?? 0,
+    valueColumn,
+    fipsByName,
+    new Set(cfg.excludeLabels ?? []),
+  );
+  const figures: FiguresByFips = new Map();
+  for (const g of groups) {
+    const where = `${source.url} ${g.name}`;
+    const total = numberAt(g.row[valueColumn], where);
+    const member = memberOf(g, total, groupsCfg, valueColumn, where);
+    const byMetric = new Map<string, Figure>();
+    for (const m of metrics) {
+      byMetric.set(m.metric, {
+        value: groupedValue(m.read, total, member),
+        margin: null,
+      });
+    }
+    addOnce(figures, g.fips, byMetric, source.url);
+  }
+  if (state) {
+    // The state's own row has only a total: its members are the counties.
+    const total = numberAt(state[valueColumn], `${source.url} state row`);
+    const byMetric = new Map<string, Figure>();
+    for (const m of metrics.filter((x) => (x.read ?? 'total') === 'total')) {
+      byMetric.set(m.metric, { value: total, margin: null });
+    }
+    addOnce(figures, scope.stateFips, byMetric, source.url);
+  }
+  return figures;
+}
+
+/**
+ * A group's member figure: its member row, after its rows are shown to sum
+ * to the county's. A county with nothing under it is all member
+ * (`whenNoMembers: total`) unless the config names it consolidated, when it
+ * is none. Cities with no member row is a layout the sync won't guess at.
+ */
+function memberOf(
+  g: SheetGroup,
+  total: number,
+  cfg: XlsxGroupsConfig,
+  valueColumn: number,
+  where: string,
+): number {
+  if (g.members.length === 0) {
+    if ((cfg.consolidated ?? []).includes(g.name)) return 0;
+    if (cfg.whenNoMembers === 'total') return total;
+    throw new Error(
+      `${where}: no rows under the county, and no whenNoMembers or consolidated entry says what that means`,
+    );
+  }
+  const values = g.members.map((m) =>
+    numberAt(m.row[valueColumn], `${where} ${m.label}`),
+  );
+  const sum = values.reduce((a, b) => a + b, 0);
+  if (sum !== total) {
+    throw new Error(
+      `${where}: its rows sum to ${sum}, not its total ${total}, so the groups were misread`,
+    );
+  }
+  const i = g.members.findIndex((m) => m.label === cfg.memberLabel);
+  if (i < 0) {
+    throw new Error(`${where}: has rows but no "${cfg.memberLabel}" row`);
+  }
+  return values[i];
+}
+
+/** A grouped metric's value from its county's total and member. */
+function groupedValue(
+  read: StatisticMetricConfig['read'],
+  total: number,
+  member: number,
+): number {
+  if (read === 'member') return member;
+  if (read === 'memberShare') {
+    return total === 0 ? 0 : roundTo((member / total) * 100, 1);
+  }
+  return total;
+}
 
 /** Every county, the state where required, and nothing else. */
 export function assertComplete(
