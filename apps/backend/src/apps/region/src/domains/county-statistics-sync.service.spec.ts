@@ -329,6 +329,14 @@ describe('assertReconciles', () => {
     ).not.toThrow();
   });
 
+  it('names the counties an additive metric has no figure for', () => {
+    const f = figures();
+    f.get('98003')!.delete('population');
+    expect(() => assertReconciles('u', 'population', f, STATE)).toThrow(
+      'publishes no figure for 98003',
+    );
+  });
+
   it('refuses one that does not', () => {
     expect(() =>
       assertReconciles('u', 'median_household_income', figures(), STATE),
@@ -498,5 +506,332 @@ describe('CountyStatisticsSyncService.sync', () => {
       statusText: 'Not Found',
     } as Response);
     await expect(service().sync([named], scope)).rejects.toThrow('HTTP 404');
+  });
+});
+
+/**
+ * The Census Data API's shape (#1486): a JSON grid, header first, counties in
+ * one call and the state in another, with the ACS's no-value codes. Synthetic
+ * state "98".
+ */
+describe('a Census-shaped API source', () => {
+  const COUNTIES_JSON = JSON.stringify([
+    [
+      'NAME',
+      'RENT',
+      'RENT_M',
+      'B30',
+      'B30_M',
+      'B35',
+      'B35_M',
+      'state',
+      'county',
+    ],
+    ['Alder County', '1500', '40', '10.0', '3.0', '20.0', '4.0', '98', '001'],
+    [
+      'Birch County',
+      '-666666666',
+      '-222222222',
+      '12.5',
+      '1.0',
+      '30.0',
+      '-555555555',
+      '98',
+      '003',
+    ],
+    ['Cedar County', '1700', '55', '11.0', '2.0', '25.0', '2.0', '98', '005'],
+  ]);
+  const STATE_JSON = JSON.stringify([
+    ['NAME', 'RENT', 'RENT_M', 'B30', 'B30_M', 'B35', 'B35_M', 'state'],
+    ['Example State', '1600', '10', '11.0', '0.5', '26.0', '0.5', '98'],
+  ]);
+  const KEY = 'k'.repeat(40);
+  const census: DataSourceConfig = {
+    url: 'https://api.example.gov/data/acs?get=RENT&for=county:*&in=state:98',
+    dataType: DataType.COUNTY_STATISTICS,
+    contentGoal: 'County figures',
+    category: 'Example Community Survey',
+    sourceType: 'api',
+    api: { apiKeyEnvVar: 'EXAMPLE_CENSUS_KEY', apiKeyHeader: 'key' },
+    bulk: {
+      format: 'json',
+      csv: {
+        fipsColumns: ['state', 'county'],
+        stateRowUrl: 'https://api.example.gov/data/acs?get=RENT&for=state:98',
+        nullTokens: ['-666666666', '-222222222', '-555555555'],
+      },
+    },
+    statistics: {
+      vintage: '2020–2024 ACS 5-year',
+      asOf: '2024-12-31',
+      metrics: [
+        {
+          metric: 'median_gross_rent',
+          unit: 'usd',
+          column: 'RENT',
+          marginColumn: 'RENT_M',
+          additive: false,
+        },
+        {
+          metric: 'rent_burden_30',
+          unit: 'percent',
+          columns: ['B30', 'B35'],
+          marginColumns: ['B30_M', 'B35_M'],
+          additive: false,
+        },
+      ],
+    },
+  };
+  const scope = { stateCode: 'XS', stateFips: '98' };
+  let queryRaw: jest.Mock;
+  let fetchSpy: jest.SpyInstance;
+  const fetched = () => fetchSpy.mock.calls.map(([u]) => String(u));
+
+  const serve = (byUrl: (url: string) => string) =>
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(
+        async (u) =>
+          ({ ok: true, text: async () => byUrl(String(u)) }) as Response,
+      );
+
+  const syncIt = () => {
+    queryRaw = jest.fn().mockResolvedValue([{ inserted: true }]);
+    const db = {
+      jurisdiction: {
+        findMany: jest.fn().mockResolvedValue([
+          { name: 'Alder County', fipsCode: '98001' },
+          { name: 'Birch County', fipsCode: '98003' },
+          { name: 'Cedar County', fipsCode: '98005' },
+        ]),
+        findFirst: jest.fn().mockResolvedValue({ id: 'state' }),
+      },
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<void>) =>
+        fn({ $queryRaw: queryRaw }),
+      ),
+    };
+    return new CountyStatisticsSyncService(db as unknown as DbService).sync(
+      [census],
+      scope,
+    );
+  };
+  const written = () =>
+    queryRaw.mock.calls.map((call) => {
+      const [fips, metric, , , value, margin] = call.slice(1);
+      return { fips, metric, value, margin };
+    });
+
+  beforeEach(() => {
+    process.env.EXAMPLE_CENSUS_KEY = KEY;
+    fetchSpy = serve((u) =>
+      u.includes('for=state') ? STATE_JSON : COUNTIES_JSON,
+    );
+  });
+
+  afterEach(() => {
+    delete process.env.EXAMPLE_CENSUS_KEY;
+    jest.restoreAllMocks();
+  });
+
+  it('reads the counties and the separately published state row', async () => {
+    const result = await syncIt();
+    expect(written()).toEqual(
+      expect.arrayContaining([
+        { fips: '98001', metric: 'median_gross_rent', value: 1500, margin: 40 },
+        { fips: '98', metric: 'median_gross_rent', value: 1600, margin: 10 },
+      ]),
+    );
+    // Birch's rent is not estimated: absent, counted, not a failure.
+    expect(written()).not.toContainEqual(
+      expect.objectContaining({ fips: '98003', metric: 'median_gross_rent' }),
+    );
+    expect(result).toEqual({ created: 7, updated: 0, skipped: 1 });
+  });
+
+  it("keeps a sum at its inputs' precision, not floating-point noise", async () => {
+    jest.restoreAllMocks();
+    serve((u) =>
+      u.includes('for=state')
+        ? STATE_JSON
+        : COUNTIES_JSON.replace(
+            '"10.0", "3.0", "20.0", "4.0"',
+            '"1.3", "5.9", "7.9", "8.4"',
+          ).replace('"10.0","3.0","20.0","4.0"', '"1.3","5.9","7.9","8.4"'),
+    );
+    await syncIt();
+    expect(written()).toContainEqual({
+      fips: '98001',
+      metric: 'rent_burden_30',
+      value: 9.2,
+      margin: 10.3,
+    });
+  });
+
+  it('sums columns, combining margins as the root of the sum of squares', async () => {
+    await syncIt();
+    expect(written()).toContainEqual({
+      fips: '98001',
+      metric: 'rent_burden_30',
+      value: 30,
+      margin: 5,
+    });
+    // A no-value margin among the parts: the figure stands, without a margin.
+    expect(written()).toContainEqual({
+      fips: '98003',
+      metric: 'rent_burden_30',
+      value: 42.5,
+      margin: null,
+    });
+  });
+
+  it('sends the key on each request, and names neither in an error', async () => {
+    await syncIt();
+    expect(fetched()).toHaveLength(2);
+    for (const [url, init] of fetchSpy.mock.calls) {
+      expect(new URL(String(url)).searchParams.get('key')).toBe(KEY);
+      // A bad key's 302 must fail, not be followed to a 200 HTML page.
+      expect(init).toEqual({ redirect: 'manual' });
+    }
+    jest.restoreAllMocks();
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 302,
+      statusText: 'Found',
+    } as Response);
+    const failure = syncIt();
+    await expect(failure).rejects.toThrow('HTTP 302');
+    await expect(failure).rejects.not.toThrow(KEY);
+  });
+
+  it('refuses to send its key to a state row on another host', async () => {
+    const elsewhere: DataSourceConfig = {
+      ...census,
+      bulk: {
+        ...census.bulk!,
+        csv: {
+          ...census.bulk!.csv!,
+          stateRowUrl: 'https://elsewhere.example.com/data?for=state:98',
+        },
+      },
+    };
+    queryRaw = jest.fn();
+    const db = {
+      jurisdiction: {
+        findMany: jest.fn().mockResolvedValue([
+          { name: 'Alder County', fipsCode: '98001' },
+          { name: 'Birch County', fipsCode: '98003' },
+          { name: 'Cedar County', fipsCode: '98005' },
+        ]),
+        findFirst: jest.fn(),
+      },
+      $transaction: jest.fn(),
+    };
+    await expect(
+      new CountyStatisticsSyncService(db as unknown as DbService).sync(
+        [elsewhere],
+        scope,
+      ),
+    ).rejects.toThrow('is not on https://api.example.gov');
+    // Only the source's own host was called.
+    expect(
+      fetched().every((u) => u.startsWith('https://api.example.gov/')),
+    ).toBe(true);
+  });
+
+  it('refuses to send its key over plain http', async () => {
+    const plain = { ...census, url: census.url.replace('https://', 'http://') };
+    queryRaw = jest.fn();
+    const db = {
+      jurisdiction: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ name: 'Alder County', fipsCode: '98001' }]),
+        findFirst: jest.fn(),
+      },
+      $transaction: jest.fn(),
+    };
+    await expect(
+      new CountyStatisticsSyncService(db as unknown as DbService).sync(
+        [plain],
+        scope,
+      ),
+    ).rejects.toThrow('a keyed source must be https');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('refuses a metric mixing one column with a sum, or mismatched margins', async () => {
+    const mixed = (metric: Record<string, unknown>) =>
+      new CountyStatisticsSyncService({} as unknown as DbService).sync(
+        [
+          {
+            ...census,
+            statistics: {
+              ...census.statistics!,
+              metrics: [
+                {
+                  metric: 'rent_burden_30',
+                  unit: 'percent',
+                  additive: false,
+                  ...metric,
+                } as StatisticMetricConfig,
+              ],
+            },
+          },
+        ],
+        scope,
+      );
+    const msg = 'must name column (and marginColumn) or columns';
+    await expect(
+      mixed({ columns: ['B30', 'B35'], marginColumns: ['B30_M'] }),
+    ).rejects.toThrow(msg);
+    await expect(
+      mixed({ columns: ['B30', 'B35'], marginColumn: 'B30_M' }),
+    ).rejects.toThrow(msg);
+    await expect(
+      mixed({ column: 'B30', marginColumns: ['B30_M', 'B35_M'] }),
+    ).rejects.toThrow(msg);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('refuses to call without its key', async () => {
+    delete process.env.EXAMPLE_CENSUS_KEY;
+    await expect(syncIt()).rejects.toThrow('needs EXAMPLE_CENSUS_KEY');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("refuses a state answer that isn't the one state being synced", async () => {
+    const other = STATE_JSON.replace('"98"]', '"97"]');
+    jest.restoreAllMocks();
+    serve((u) => (u.includes('for=state') ? other : COUNTIES_JSON));
+    await expect(syncIt()).rejects.toThrow('answers for "97"');
+
+    const two = JSON.stringify([
+      ...JSON.parse(STATE_JSON),
+      JSON.parse(STATE_JSON)[1],
+    ]);
+    jest.restoreAllMocks();
+    serve((u) => (u.includes('for=state') ? two : COUNTIES_JSON));
+    await expect(syncIt()).rejects.toThrow("the state's one row, not 2");
+  });
+
+  it('refuses an answer that is not a JSON grid', async () => {
+    jest.restoreAllMocks();
+    serve(() => '<html>invalid key</html>');
+    await expect(syncIt()).rejects.toThrow('did not answer with JSON');
+    jest.restoreAllMocks();
+    serve(() => '{"rows": []}');
+    await expect(syncIt()).rejects.toThrow('not an array of rows');
+  });
+
+  it('still fails on a cell that is no number and no listed no-value code', async () => {
+    jest.restoreAllMocks();
+    serve((u) =>
+      u.includes('for=state')
+        ? STATE_JSON
+        : COUNTIES_JSON.replace('"-666666666"', '"-999999999"'),
+    );
+    await expect(syncIt()).rejects.toThrow(
+      '"-999999999" is negative, which no figure can be',
+    );
   });
 });

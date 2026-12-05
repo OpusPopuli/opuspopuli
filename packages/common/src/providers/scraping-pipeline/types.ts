@@ -397,13 +397,30 @@ export interface CountyStatisticsConfig {
 export interface StatisticMetricConfig {
   /** A stable key: "median_household_income", "renter_share". */
   metric: string;
+  /**
+   * None of these goes below zero, and the sync refuses a negative cell as a
+   * publisher's code. A signed unit (net migration) would need that guard
+   * relaxed for it.
+   */
   unit: "usd" | "percent" | "people" | "years" | "count";
   /** Header of the column holding it, for a `bulk.csv` source. */
   column?: string;
+  /**
+   * Headers of columns whose sum is the figure, in place of `column`: the
+   * share of renters paying 30% or more of income is the 30–34.9% share plus
+   * the 35%-or-more share. Every cell must hold a value, or the figure is
+   * absent.
+   */
+  columns?: string[];
   /** 0-based index of the column holding it, for a `bulk.xlsx` source. */
   valueColumn?: number;
   /** Header of its margin-of-error column (ACS), for a `bulk.csv` source. */
   marginColumn?: string;
+  /**
+   * The margin columns of `columns`, combined as the square root of the sum
+   * of their squares (the ACS handbook's formula for a sum).
+   */
+  marginColumns?: string[];
   /**
    * Counties sum to the state, so the state's row must equal their sum
    * (default true). False for a median or a rate, which don't add up.
@@ -803,8 +820,13 @@ export interface BulkDownloadConfig {
    * candidate, and a `Percent` row after every county; the figure that matters
    * is the sum across every candidate column. `BulkDownloadHandler` rejects
    * `xlsx` rather than pretending to handle it.
+   *
+   * `json` is a JSON array of rows, the first its header, as the Census Data
+   * API answers (#1486). It is read through the `csv` layout, by a domain
+   * handler, exactly as a delimited file would be; the generic bulk path
+   * does not read it.
    */
-  format: "tsv" | "csv" | "zip_tsv" | "zip_csv" | "xlsx";
+  format: "tsv" | "csv" | "zip_tsv" | "zip_csv" | "xlsx" | "json";
   /** For ZIP archives: path/glob of target file(s) within the ZIP */
   filePattern?: string;
   /** Column delimiter override (default: tab for tsv, comma for csv) */
@@ -926,6 +948,20 @@ export interface CsvSourceLayout {
    * so does the state row.
    */
   aggregateFilter?: Record<string, string>;
+  /**
+   * Where the state's own row is published, when it isn't in the same file:
+   * the Census Data API answers a state's counties and the state itself in
+   * two calls (#1486). Fetched the same way and read with the same layout,
+   * it must hold exactly one row, whose FIPS columns name the state.
+   */
+  stateRowUrl?: string;
+  /**
+   * Cells meaning the publisher has no figure, e.g. the ACS's `-666666666`
+   * ("too few sample observations"). An estimate reading one is absent for
+   * that place; a margin reading one is stored as no margin. Matched
+   * exactly: any other non-number still fails the sync.
+   */
+  nullTokens?: string[];
   /** Publication date of the figures, ISO `YYYY-MM-DD`. */
   asOf?: string;
 }
@@ -983,7 +1019,10 @@ export interface ApiSourceConfig {
   method?: "GET" | "POST";
   /** Environment variable name containing the API key */
   apiKeyEnvVar?: string;
-  /** Header name for the API key (e.g., "api_key", "Authorization") */
+  /**
+   * Query parameter carrying the API key: FEC's `api_key`, the Census's
+   * `key`. Sent in the URL despite the name, as both APIs require.
+   */
   apiKeyHeader?: string;
   /** Pagination strategy */
   pagination?: ApiPaginationConfig;

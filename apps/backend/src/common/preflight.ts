@@ -42,6 +42,8 @@ export const VAULT_BACKED_SECRETS = [
   'REDIS_CACHE_URL',
   'SUPABASE_ANON_KEY',
   'FEC_API_KEY',
+  // Census Data API (#1486): ACS county figures. The API refuses keyless calls.
+  'CENSUS_API_KEY',
 ] as const;
 
 /**

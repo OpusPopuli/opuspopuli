@@ -73,6 +73,10 @@ export class CountyStatisticsSyncService {
 
   constructor(private readonly db: DbService) {}
 
+  /**
+   * Write every source's figures, or none. `skipped` counts the figures a
+   * source says it has none of (`nullTokens`): left out, not failed.
+   */
   async sync(
     sources: DataSourceConfig[],
     scope: StatisticsScope,
@@ -88,6 +92,7 @@ export class CountyStatisticsSyncService {
     }
 
     const rows: StatisticRow[] = [];
+    let absent = 0;
     for (const [i, source] of sources.entries()) {
       const config = configs[i];
       const figures = await this.readFigures(source, fipsByName, scope);
@@ -98,12 +103,37 @@ export class CountyStatisticsSyncService {
       for (const metric of reconciled) {
         assertReconciles(source.url, metric.metric, figures, scope.stateFips);
       }
-      rows.push(...toRows(source, config, figures));
+      const sourceRows = toRows(source, config, figures);
+      absent += this.noteAbsent(source, config, figures);
+      rows.push(...sourceRows);
     }
     if (rows.some((r) => r.fips === scope.stateFips)) {
       await this.assertStateLoaded(scope);
     }
-    return this.persist(rows);
+    return { ...(await this.persist(rows)), skipped: absent };
+  }
+
+  /**
+   * Figures the publisher says it has none of (`nullTokens`), named in the
+   * log: a county's median rent the ACS couldn't estimate is a fact about the
+   * source, not a failed read, but an operator should see which.
+   */
+  private noteAbsent(
+    source: DataSourceConfig,
+    config: CountyStatisticsConfig,
+    figures: FiguresByFips,
+  ): number {
+    const absent = [...figures].flatMap(([fips, byMetric]) =>
+      config.metrics
+        .filter((m) => !byMetric.has(m.metric))
+        .map((m) => `${fips} ${m.metric}`),
+    );
+    if (absent.length > 0) {
+      this.logger.warn(
+        `County statistics: ${source.url} publishes no figure for ${absent.length} (${absent.slice(0, 10).join(', ')})`,
+      );
+    }
+    return absent.length;
   }
 
   /** The state's own jurisdiction, which its row is filed under. */
@@ -133,8 +163,25 @@ export class CountyStatisticsSyncService {
       );
     }
     if (csv) {
-      const text = await (await fetchOk(source.url)).text();
-      return readDelimitedFigures(source, text, metrics, scope.stateFips);
+      const rows = rowsOf(
+        source,
+        await fetchText(source, source.url),
+        source.url,
+      );
+      const figures = readTableFigures(source, rows, metrics, scope.stateFips);
+      if (csv.stateRowUrl) {
+        const url = csv.stateRowUrl;
+        const stateRows = rowsOf(source, await fetchText(source, url), url);
+        const state = readStateRow(
+          source,
+          stateRows,
+          metrics,
+          scope.stateFips,
+          url,
+        );
+        addOnce(figures, scope.stateFips, state, source.url);
+      }
+      return figures;
     }
     if (xlsx) {
       const body = Buffer.from(await (await fetchOk(source.url)).arrayBuffer());
@@ -194,6 +241,40 @@ export class CountyStatisticsSyncService {
   }
 }
 
+/**
+ * A source's text, with its API key added to the request where it has one.
+ * The key goes in the URL fetched and nowhere else: errors and logs name the
+ * configured URL, which never holds it.
+ */
+async function fetchText(
+  source: DataSourceConfig,
+  url: string,
+): Promise<string> {
+  const api = source.api;
+  if (!api?.apiKeyEnvVar) return (await fetchOk(url)).text();
+  if (!url.startsWith('https://')) {
+    throw new Error(
+      `County statistics: ${url} would send ${api.apiKeyEnvVar} unencrypted; a keyed source must be https`,
+    );
+  }
+  // The key belongs to the source's API: a stateRowUrl on another host,
+  // mistyped or not, must not receive it.
+  if (new URL(url).origin !== new URL(source.url).origin) {
+    throw new Error(
+      `County statistics: ${url} is not on ${new URL(source.url).origin}, so it does not get ${api.apiKeyEnvVar}`,
+    );
+  }
+  const key = process.env[api.apiKeyEnvVar];
+  if (!key || !api.apiKeyHeader) {
+    throw new Error(
+      `County statistics: ${source.url} needs ${api.apiKeyEnvVar}${api.apiKeyHeader ? '' : ' and api.apiKeyHeader'}; the API refuses requests without a key`,
+    );
+  }
+  const keyed = new URL(url);
+  keyed.searchParams.set(api.apiKeyHeader, key);
+  return (await fetchOk(keyed.toString(), { shownAs: url })).text();
+}
+
 /** Each source's statistics block, checked, with no metric supplied twice. */
 function configsOf(sources: DataSourceConfig[]): CountyStatisticsConfig[] {
   const seen = new Set<string>();
@@ -230,6 +311,7 @@ function configOf(source: DataSourceConfig): CountyStatisticsConfig {
       `County statistics: ${source.url} asOf "${config.asOf}" is not a real YYYY-MM-DD day`,
     );
   }
+  for (const m of config.metrics) assertColumnsShape(source.url, m);
   const names = config.metrics.map((m) => m.metric);
   const repeated = names.filter((n, i) => names.indexOf(n) !== i);
   if (repeated.length > 0) {
@@ -238,6 +320,26 @@ function configOf(source: DataSourceConfig): CountyStatisticsConfig {
     );
   }
   return config;
+}
+
+/**
+ * A metric reads one column (with its margin) or sums several (with one
+ * margin each, or none): a margin built from the wrong number of terms would
+ * be stored without complaint.
+ */
+function assertColumnsShape(url: string, m: StatisticMetricConfig): void {
+  const sums = m.columns !== undefined;
+  const ok = sums
+    ? !m.column &&
+      !m.marginColumn &&
+      (m.marginColumns === undefined ||
+        m.marginColumns.length === m.columns?.length)
+    : m.marginColumns === undefined;
+  if (!ok) {
+    throw new Error(
+      `County statistics: ${url} metric ${m.metric} must name column (and marginColumn) or columns (and one marginColumn each), not a mix`,
+    );
+  }
 }
 
 /** `YYYY-MM-DD` naming a day that exists: not Feb 30, which Date rolls on. */
@@ -250,30 +352,103 @@ function isCalendarDay(day: string): boolean {
 /** A plain decimal, thousands commas allowed: not hex, not an exponent. */
 const PLAIN_NUMBER = /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
 
-/** A cell as a number, or an error naming where it came from. */
+/**
+ * A cell as a number, or an error naming where it came from.
+ *
+ * Never negative: no unit a figure can have (usd, percent, people, years,
+ * count) goes below zero, and neither does a margin. A negative cell is a
+ * publisher's code, such as the ACS's `-999999999`, which parses as a number
+ * and would be stored as one. Listed in `nullTokens`, it reads as no figure;
+ * unlisted, it fails here.
+ */
 function numberAt(cell: string | undefined, where: string): number {
   const text = (cell ?? '').trim();
   if (!PLAIN_NUMBER.test(text)) {
     throw new Error(`${where}: "${cell ?? ''}" is not a number`);
   }
-  return Number(text.replace(/,/g, ''));
+  const value = Number(text.replace(/,/g, ''));
+  if (value < 0) {
+    throw new Error(
+      `${where}: "${text}" is negative, which no figure can be; if it is the publisher's code for no figure, list it in nullTokens`,
+    );
+  }
+  return value;
 }
 
-/** Each metric's figure from one row, by the column positions given. */
+/** Where one metric is read: its value column(s), summed, and margin(s). */
+interface MetricColumns {
+  metric: string;
+  values: number[];
+  margins: number[];
+}
+
+/**
+ * One metric's figure, or null where the publisher says it has none (a
+ * `nullTokens` cell). Summed columns combine their margins as the square
+ * root of the sum of squares; a no-value margin is stored as no margin.
+ */
+function figureAt(
+  row: string[],
+  c: MetricColumns,
+  nullTokens: ReadonlySet<string>,
+  where: string,
+): Figure | null {
+  const cells = c.values.map((i) => row[i]);
+  if (cells.some((cell) => nullTokens.has((cell ?? '').trim()))) return null;
+  const value = roundTo(
+    cells.reduce(
+      (sum, cell) => sum + numberAt(cell, `${where} ${c.metric}`),
+      0,
+    ),
+    decimalsOf(cells),
+  );
+  const marginCells = c.margins.map((i) => row[i]);
+  if (
+    marginCells.length === 0 ||
+    marginCells.some((cell) => nullTokens.has((cell ?? '').trim()))
+  ) {
+    return { value, margin: null };
+  }
+  const margins = marginCells.map((cell) =>
+    numberAt(cell, `${where} ${c.metric} margin`),
+  );
+  const margin =
+    margins.length === 1
+      ? margins[0]
+      : roundTo(
+          Math.sqrt(margins.reduce((sum, m) => sum + m * m, 0)),
+          decimalsOf(marginCells),
+        );
+  return { value, margin };
+}
+
+/** The most decimal places among the cells: the precision a sum keeps. */
+function decimalsOf(cells: (string | undefined)[]): number {
+  return Math.max(
+    0,
+    ...cells.map((cell) => (cell ?? '').trim().split('.')[1]?.length ?? 0),
+  );
+}
+
+/**
+ * A sum at its inputs' precision: 1.3 + 7.9 is 9.2, not the
+ * 9.200000000000001 binary floating point makes of it.
+ */
+function roundTo(value: number, decimals: number): number {
+  return Number(value.toFixed(decimals));
+}
+
+/** Each metric's figure from one row; one the publisher lacks is left out. */
 function figuresOf(
   row: string[],
-  columns: { metric: string; value: number; margin: number }[],
+  columns: MetricColumns[],
+  nullTokens: ReadonlySet<string>,
   where: string,
 ): Map<string, Figure> {
   const out = new Map<string, Figure>();
   for (const c of columns) {
-    out.set(c.metric, {
-      value: numberAt(row[c.value], `${where} ${c.metric}`),
-      margin:
-        c.margin >= 0
-          ? numberAt(row[c.margin], `${where} ${c.metric} margin`)
-          : null,
-    });
+    const figure = figureAt(row, c, nullTokens, where);
+    if (figure) out.set(c.metric, figure);
   }
   return out;
 }
@@ -306,6 +481,66 @@ function headerIndex(header: string[], url: string) {
   };
 }
 
+/** Each metric's columns in a table with a header row. */
+function metricColumns(
+  metrics: StatisticMetricConfig[],
+  indexOf: (column: string) => number,
+  url: string,
+): MetricColumns[] {
+  return metrics.map((m) => {
+    const values = m.columns ?? (m.column ? [m.column] : []);
+    if (values.length === 0) {
+      throw new Error(
+        `County statistics: ${url} metric ${m.metric} names no column`,
+      );
+    }
+    const margins = m.marginColumns ?? (m.marginColumn ? [m.marginColumn] : []);
+    return {
+      metric: m.metric,
+      values: values.map(indexOf),
+      margins: margins.map(indexOf),
+    };
+  });
+}
+
+/**
+ * A JSON grid, header row first, as the Census Data API answers: the same
+ * table a delimited file holds. A JSON `null` cell reads as empty, which
+ * fails as a number unless the layout says otherwise.
+ */
+export function parseJsonRows(text: string, url: string): string[][] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`County statistics: ${url} did not answer with JSON`);
+  }
+  if (!Array.isArray(parsed) || !parsed.every((row) => Array.isArray(row))) {
+    throw new Error(
+      `County statistics: ${url} answered JSON that is not an array of rows`,
+    );
+  }
+  return (parsed as unknown[][]).map((row) =>
+    row.map((cell) => (cell === null ? '' : String(cell))),
+  );
+}
+
+/** The table a source answers with, by its declared format. */
+export function rowsOf(
+  source: DataSourceConfig,
+  text: string,
+  url: string,
+): string[][] {
+  const rows =
+    source.bulk?.format === 'json'
+      ? parseJsonRows(text, url)
+      : parseDelimited(text, source.bulk?.delimiter ?? ',');
+  if (rows.length === 0) {
+    throw new Error(`County statistics: ${url} returned no rows`);
+  }
+  return rows;
+}
+
 /** A flat file keyed by FIPS columns, with the state's row by filter. */
 export function readDelimitedFigures(
   source: DataSourceConfig,
@@ -313,28 +548,29 @@ export function readDelimitedFigures(
   metrics: StatisticMetricConfig[],
   stateFips: string,
 ): FiguresByFips {
+  return readTableFigures(
+    source,
+    rowsOf(source, text, source.url),
+    metrics,
+    stateFips,
+  );
+}
+
+/** A table keyed by FIPS columns, with the state's row by filter. */
+export function readTableFigures(
+  source: DataSourceConfig,
+  rows: string[][],
+  metrics: StatisticMetricConfig[],
+  stateFips: string,
+): FiguresByFips {
   const cfg = source.bulk?.csv;
   if (!cfg) {
     throw new Error(`County statistics: ${source.url} has no bulk.csv layout`);
   }
-  const rows = parseDelimited(text, source.bulk?.delimiter ?? ',');
-  if (rows.length === 0) {
-    throw new Error(`County statistics: ${source.url} returned no rows`);
-  }
   const header = rows[0];
   const indexOf = headerIndex(header, source.url);
-  const columns = metrics.map((m) => {
-    if (!m.column) {
-      throw new Error(
-        `County statistics: ${source.url} metric ${m.metric} names no column`,
-      );
-    }
-    return {
-      metric: m.metric,
-      value: indexOf(m.column),
-      margin: m.marginColumn ? indexOf(m.marginColumn) : -1,
-    };
-  });
+  const columns = metricColumns(metrics, indexOf, source.url);
+  const nullTokens = new Set(cfg.nullTokens ?? []);
   const fipsIndexes = cfg.fipsColumns.map(indexOf);
   const toFilter = (f: Record<string, string> | undefined) =>
     Object.entries(f ?? {}).map(([c, v]) => [indexOf(c), v] as const);
@@ -350,13 +586,56 @@ export function readDelimitedFigures(
     if (matches(row, aggregate)) {
       if (!fips.startsWith(stateFips)) continue; // another state's total
       const where = `${source.url} state row`;
-      addOnce(figures, stateFips, figuresOf(row, columns, where), source.url);
+      const byMetric = figuresOf(row, columns, nullTokens, where);
+      addOnce(figures, stateFips, byMetric, source.url);
     } else if (filters.length === 0 || matches(row, filters)) {
       const where = `${source.url} ${fips}`;
-      addOnce(figures, fips, figuresOf(row, columns, where), source.url);
+      const byMetric = figuresOf(row, columns, nullTokens, where);
+      addOnce(figures, fips, byMetric, source.url);
     }
   }
   return figures;
+}
+
+/**
+ * The state's own row, published apart from its counties (`stateRowUrl`):
+ * one row, read with the same layout, whose FIPS columns (those it has; a
+ * state's answer has no county column) name the state being synced.
+ */
+export function readStateRow(
+  source: DataSourceConfig,
+  rows: string[][],
+  metrics: StatisticMetricConfig[],
+  stateFips: string,
+  url: string,
+): Map<string, Figure> {
+  const cfg = source.bulk?.csv;
+  if (!cfg) {
+    throw new Error(`County statistics: ${source.url} has no bulk.csv layout`);
+  }
+  const data = rows.slice(1);
+  if (data.length !== 1) {
+    throw new Error(
+      `County statistics: ${url} should answer with the state's one row, not ${data.length}`,
+    );
+  }
+  const header = rows[0];
+  const fips = cfg.fipsColumns
+    .filter((c) => header.includes(c))
+    .map((c) => data[0][header.indexOf(c)])
+    .join('');
+  if (fips !== stateFips) {
+    throw new Error(
+      `County statistics: ${url} answers for "${fips}", not the state being synced (${stateFips})`,
+    );
+  }
+  const columns = metricColumns(metrics, headerIndex(header, url), url);
+  return figuresOf(
+    data[0],
+    columns,
+    new Set(cfg.nullTokens ?? []),
+    `${url} state row`,
+  );
 }
 
 /** A pivot sheet keyed by county name, with the state's row by its label. */
@@ -378,7 +657,7 @@ export function readSheetFigures(
         `County statistics: ${source.url} metric ${m.metric} names no valueColumn`,
       );
     }
-    return { metric: m.metric, value: m.valueColumn, margin: -1 };
+    return { metric: m.metric, values: [m.valueColumn], margins: [] };
   });
 
   const figures: FiguresByFips = new Map();
@@ -390,10 +669,13 @@ export function readSheetFigures(
       : fipsByName.get(normalizeCountyName(label));
     if (!fips) continue;
     const where = `${source.url} ${label}`;
-    addOnce(figures, fips, figuresOf(row, columns, where), source.url);
+    addOnce(figures, fips, figuresOf(row, columns, NONE, where), source.url);
   }
   return figures;
 }
+
+/** A spreadsheet has no no-value tokens: every cell must be a number. */
+const NONE: ReadonlySet<string> = new Set();
 
 /** Every county, the state where required, and nothing else. */
 export function assertComplete(
@@ -433,10 +715,20 @@ export function assertReconciles(
 ): void {
   let sum = 0;
   let state = 0;
+  const unpublished: string[] = [];
   for (const [fips, byMetric] of figures) {
-    const value = byMetric.get(metric)?.value ?? 0;
-    if (fips === stateFips) state = value;
-    else sum += value;
+    const figure = byMetric.get(metric);
+    if (!figure) unpublished.push(fips);
+    else if (fips === stateFips) state = figure.value;
+    else sum += figure.value;
+  }
+  if (unpublished.length > 0) {
+    // A no-value code on a total: counties can't be summed against the
+    // state when some say nothing, and calling it a misread column would
+    // send someone after the wrong problem.
+    throw new Error(
+      `County statistics: ${url} ${metric} is additive, but the source publishes no figure for ${unpublished.join(', ')}, so it can't be reconciled`,
+    );
   }
   if (Math.abs(sum - state) > 1e-6 * Math.max(1, Math.abs(state))) {
     throw new Error(
