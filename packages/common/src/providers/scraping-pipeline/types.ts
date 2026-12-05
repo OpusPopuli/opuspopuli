@@ -414,6 +414,13 @@ export interface StatisticMetricConfig {
   columns?: string[];
   /** 0-based index of the column holding it, for a `bulk.xlsx` source. */
   valueColumn?: number;
+  /**
+   * In a grouped sheet (`xlsx.groups`), which row of a county's group the
+   * figure is read from (#1487): `total`, the county's own row (default);
+   * `member`, the row `groups.memberLabel` names; `memberShare`, that row as a
+   * percent of the county's.
+   */
+  read?: "total" | "member" | "memberShare";
   /** Header of its margin-of-error column (ACS), for a `bulk.csv` source. */
   marginColumn?: string;
   /**
@@ -1007,8 +1014,34 @@ export interface XlsxSheetConfig {
   valueColumn?: number;
   /** Election year the figures describe, when the file does not say. */
   electionYear?: number;
+  /**
+   * The sheet lists each county's row, then the rows that make it up: the
+   * Department of Finance's E-1 gives a county, its cities, then the county's
+   * `Unincorporated` balance (#1487). Each group's rows must sum to its
+   * county's, which is what proves the grouping was read right, and the
+   * county rows sum to the state's (`excludeLabels`).
+   */
+  groups?: XlsxGroupsConfig;
   /** Publication date of the figures, ISO `YYYY-MM-DD`. */
   asOf?: string;
+}
+
+/** How a grouped sheet's rows belong to their county (`XlsxSheetConfig.groups`). */
+export interface XlsxGroupsConfig {
+  /** The row within a group a `member` metric reads, e.g. `Unincorporated`. */
+  memberLabel: string;
+  /**
+   * A county listed with nothing under it has no cities, so its member is
+   * all of it (`total`). Otherwise the sync refuses to guess.
+   */
+  whenNoMembers?: "total";
+  /**
+   * Counties that are a single consolidated city, so their member is none of
+   * them: San Francisco is a city and county, listed with nothing under it,
+   * exactly as a county with no cities is. The sheet can't tell the two
+   * apart, so the config says which is which.
+   */
+  consolidated?: string[];
 }
 
 /**

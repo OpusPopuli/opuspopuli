@@ -835,3 +835,225 @@ describe('a Census-shaped API source', () => {
     );
   });
 });
+
+/**
+ * A grouped sheet, as the Department of Finance's E-1 lays one out (#1487):
+ * each county's row, its cities, then its unincorporated balance. Synthetic
+ * state "98": Alder has a city named Alder; Birch has a city named Cedar
+ * (another county's name) after its first, as San Joaquin sits in Fresno's
+ * list; Cedar has no cities; Elm is a consolidated city-county.
+ */
+describe('a grouped sheet (xlsx.groups)', () => {
+  const GROUPED = [
+    ['Population Estimates', '', ''],
+    ['State/County/City', 'Pop 2025', 'Pop 2026'],
+    ['Example State', '', '1000'],
+    ['Alder', '', '400'],
+    ['Alder', '', '100'],
+    ['Oakton', '', '200'],
+    ['Unincorporated', '', '100'],
+    ['Birch', '', '300'],
+    ['Pinewood', '', '150'],
+    ['Cedar', '', '50'],
+    ['Unincorporated', '', '100'],
+    ['Cedar', '', '200'],
+    ['Elm', '', '100'],
+    ['', '', ''],
+    ['Department of Finance', '', ''],
+  ];
+  const fipsByName = new Map([
+    ['alder', '98001'],
+    ['birch', '98003'],
+    ['cedar', '98005'],
+    ['elm', '98007'],
+  ]);
+  const scope = { stateCode: 'XS', stateFips: STATE };
+  const metrics: StatisticMetricConfig[] = [
+    { metric: 'population', unit: 'people', valueColumn: 2 },
+    {
+      metric: 'unincorporated_population',
+      unit: 'people',
+      valueColumn: 2,
+      read: 'member',
+      additive: false,
+    },
+    {
+      metric: 'unincorporated_share',
+      unit: 'percent',
+      valueColumn: 2,
+      read: 'memberShare',
+      additive: false,
+    },
+  ];
+  const source = (groups: Record<string, unknown> = {}): DataSourceConfig => ({
+    ...csvSource,
+    bulk: {
+      format: 'xlsx',
+      xlsx: {
+        sheet: 2,
+        excludeLabels: ['Example State'],
+        groups: {
+          memberLabel: 'Unincorporated',
+          whenNoMembers: 'total',
+          consolidated: ['Elm'],
+          ...groups,
+        },
+      },
+    },
+  });
+  const read = (grid: string[][] = GROUPED, groups = {}) => {
+    mockGrid = grid;
+    return readSheetFigures(
+      source(groups),
+      Buffer.from(''),
+      metrics,
+      fipsByName,
+      scope,
+    );
+  };
+  const values = (f: ReturnType<typeof read>, fips: string) =>
+    Object.fromEntries([...(f.get(fips) ?? [])].map(([m, v]) => [m, v.value]));
+
+  afterEach(() => {
+    mockGrid = GRID;
+  });
+
+  it("reads each county's total, its unincorporated balance and share", () => {
+    const f = read();
+    expect(values(f, '98001')).toEqual({
+      population: 400,
+      unincorporated_population: 100,
+      unincorporated_share: 25,
+    });
+    // The state's own row has only its total.
+    expect(values(f, STATE)).toEqual({ population: 1000 });
+  });
+
+  it("keeps a city named for another county in its own county's group", () => {
+    // Birch is still short when "Cedar" the city arrives.
+    expect(values(read(), '98003')).toEqual({
+      population: 300,
+      unincorporated_population: 100,
+      unincorporated_share: 33.3,
+    });
+  });
+
+  it("fails, not guesses, when a county's first city has another county's name", () => {
+    // An empty group can't be told from a county with no cities, so "Cedar"
+    // starts a group; what it then gathers can't add up, and the sync stops.
+    const swapped: Record<number, string[]> = {
+      8: ['Cedar', '', '50'],
+      9: ['Pinewood', '', '150'],
+    };
+    const first = GROUPED.map((r, i) => swapped[i] ?? r);
+    expect(() => read(first)).toThrow('so the groups were misread');
+  });
+
+  it('reads a county with no cities as all unincorporated, a consolidated one as none', () => {
+    const f = read();
+    expect(values(f, '98005').unincorporated_share).toBe(100);
+    expect(values(f, '98007')).toEqual({
+      population: 100,
+      unincorporated_population: 0,
+      unincorporated_share: 0,
+    });
+  });
+
+  it("refuses a group whose rows don't sum to its county", () => {
+    const short = GROUPED.map((r) =>
+      r[0] === 'Oakton' ? ['Oakton', '', '199'] : r,
+    );
+    // Alder never adds up, so it keeps gathering rows: the sum named is
+    // larger than one short, but it is Alder that fails, and nothing is read.
+    expect(() => read(short)).toThrow(
+      /Alder: its rows sum to \d+, not its total 400/,
+    );
+  });
+
+  it('refuses cities with no balance row, and an empty county it is not told about', () => {
+    const noBalance = GROUPED.filter(
+      (r, i) => !(r[0] === 'Unincorporated' && i === 6),
+    ).map((r) => (r[0] === 'Oakton' ? ['Oakton', '', '300'] : r));
+    expect(() => read(noBalance)).toThrow(
+      'has rows but no "Unincorporated" row',
+    );
+    expect(() =>
+      read(GROUPED, { whenNoMembers: undefined, consolidated: ['Elm'] }),
+    ).toThrow('Cedar: no rows under the county');
+  });
+
+  it('refuses a sheet of counties alone: the wrong sheet, not a grouped one', () => {
+    const countiesOnly = [
+      ['Example State', '', '1000'],
+      ['Alder', '', '400'],
+      ['Birch', '', '300'],
+      ['Cedar', '', '200'],
+      ['Elm', '', '100'],
+    ];
+    expect(() => read(countiesOnly)).toThrow(
+      "lists no county with rows under it, so it isn't the grouped sheet",
+    );
+  });
+
+  it('refuses a consolidated name that matches no empty county', () => {
+    // Alder has rows under it; "Elmm" is no county at all.
+    expect(() => read(GROUPED, { consolidated: ['Alder'] })).toThrow(
+      'names "Alder" consolidated',
+    );
+    expect(() => read(GROUPED, { consolidated: ['Elmm'] })).toThrow(
+      'names "Elmm" consolidated',
+    );
+    // Matched as county names are: "Elm County" is Elm.
+    expect(
+      values(read(GROUPED, { consolidated: ['Elm County'] }), '98007'),
+    ).toEqual({
+      population: 100,
+      unincorporated_population: 0,
+      unincorporated_share: 0,
+    });
+  });
+
+  it('refuses grouped metrics reading different columns', () => {
+    mockGrid = GROUPED;
+    expect(() =>
+      readSheetFigures(
+        source(),
+        Buffer.from(''),
+        [metrics[0], { ...metrics[1], valueColumn: 1 }],
+        fipsByName,
+        scope,
+      ),
+    ).toThrow('must all read one valueColumn');
+  });
+
+  it('refuses a member metric left additive, which has no state figure', async () => {
+    const additive: DataSourceConfig = {
+      ...source(),
+      category: 'Example',
+      statistics: {
+        ...csvSource.statistics!,
+        metrics: [{ ...metrics[1], additive: undefined }],
+      },
+    };
+    await expect(
+      new CountyStatisticsSyncService({} as unknown as DbService).sync(
+        [additive],
+        scope,
+      ),
+    ).rejects.toThrow('set additive: false');
+  });
+
+  it('refuses a member metric on a sheet that is not grouped', async () => {
+    const flat: DataSourceConfig = {
+      ...csvSource,
+      category: 'Example',
+      statistics: { ...csvSource.statistics!, metrics: [metrics[1]] },
+    };
+    await expect(
+      new CountyStatisticsSyncService({} as unknown as DbService).sync(
+        [flat],
+        scope,
+      ),
+    ).rejects.toThrow('only a grouped sheet (xlsx.groups) has');
+  });
+});
