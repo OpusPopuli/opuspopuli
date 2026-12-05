@@ -257,6 +257,13 @@ async function fetchText(
       `County statistics: ${url} would send ${api.apiKeyEnvVar} unencrypted; a keyed source must be https`,
     );
   }
+  // The key belongs to the source's API: a stateRowUrl on another host,
+  // mistyped or not, must not receive it.
+  if (new URL(url).origin !== new URL(source.url).origin) {
+    throw new Error(
+      `County statistics: ${url} is not on ${new URL(source.url).origin}, so it does not get ${api.apiKeyEnvVar}`,
+    );
+  }
   const key = process.env[api.apiKeyEnvVar];
   if (!key || !api.apiKeyHeader) {
     throw new Error(

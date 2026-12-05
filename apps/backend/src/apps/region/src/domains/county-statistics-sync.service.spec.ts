@@ -703,6 +703,41 @@ describe('a Census-shaped API source', () => {
     await expect(failure).rejects.not.toThrow(KEY);
   });
 
+  it('refuses to send its key to a state row on another host', async () => {
+    const elsewhere: DataSourceConfig = {
+      ...census,
+      bulk: {
+        ...census.bulk!,
+        csv: {
+          ...census.bulk!.csv!,
+          stateRowUrl: 'https://elsewhere.example.com/data?for=state:98',
+        },
+      },
+    };
+    queryRaw = jest.fn();
+    const db = {
+      jurisdiction: {
+        findMany: jest.fn().mockResolvedValue([
+          { name: 'Alder County', fipsCode: '98001' },
+          { name: 'Birch County', fipsCode: '98003' },
+          { name: 'Cedar County', fipsCode: '98005' },
+        ]),
+        findFirst: jest.fn(),
+      },
+      $transaction: jest.fn(),
+    };
+    await expect(
+      new CountyStatisticsSyncService(db as unknown as DbService).sync(
+        [elsewhere],
+        scope,
+      ),
+    ).rejects.toThrow('is not on https://api.example.gov');
+    // Only the source's own host was called.
+    expect(
+      fetched().every((u) => u.startsWith('https://api.example.gov/')),
+    ).toBe(true);
+  });
+
   it('refuses to send its key over plain http', async () => {
     const plain = { ...census, url: census.url.replace('https://', 'http://') };
     queryRaw = jest.fn();
