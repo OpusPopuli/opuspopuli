@@ -305,7 +305,7 @@ describe('assertComplete', () => {
         STATE,
         required,
       ),
-    ).toThrow("aren't this state's counties (98005)");
+    ).toThrow(/aren't this state's counties.*\(98005\)/);
   });
 
   it('passes without a state row when nothing needs reconciling', () => {
@@ -1055,5 +1055,147 @@ describe('a grouped sheet (xlsx.groups)', () => {
         scope,
       ),
     ).rejects.toThrow('only a grouped sheet (xlsx.groups) has');
+  });
+});
+
+/**
+ * A file that names its counties rather than coding them (#1488), as the
+ * State Controller's open data does, and a county the source doesn't report.
+ * Synthetic state "98"; Elm files as a city, so this source omits it.
+ */
+describe('a file keyed by county name, with a county it does not cover', () => {
+  const SPENDING = [
+    'entity_name,fiscal_year,total_expenditures,estimated_population,expenditures_per_capita',
+    'Alder,2024,4000000,1000,4000',
+    'Birch,2024,9000000,2000,4500',
+    'Cedar,2024,15000000,3000,5000',
+    'Alder,2023,3900000,990,3939',
+  ].join('\n');
+  const scope = { stateCode: 'XS', stateFips: STATE };
+  const controller: DataSourceConfig = {
+    url: 'https://data.example.gov/resource/spending.csv',
+    dataType: DataType.COUNTY_STATISTICS,
+    contentGoal: 'County spending',
+    category: 'Example State Controller',
+    sourceType: 'bulk_download',
+    bulk: {
+      format: 'csv',
+      csv: { countyColumn: 'entity_name', rowFilter: { fiscal_year: '2024' } },
+    },
+    statistics: {
+      vintage: 'FY 2023–24',
+      asOf: '2024-06-30',
+      metrics: [
+        {
+          metric: 'total_spending',
+          unit: 'usd',
+          column: 'total_expenditures',
+          additive: false,
+        },
+        {
+          metric: 'spending_per_resident',
+          unit: 'usd',
+          column: 'expenditures_per_capita',
+          additive: false,
+        },
+      ],
+      notCovered: [
+        { county: 'Elm', reason: 'files with the Controller as a city' },
+      ],
+    },
+  };
+  let queryRaw: jest.Mock;
+  const syncIt = (source: DataSourceConfig, text = SPENDING) => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      text: async () => text,
+    } as Response);
+    queryRaw = jest.fn().mockResolvedValue([{ inserted: true }]);
+    const db = {
+      jurisdiction: {
+        findMany: jest.fn().mockResolvedValue([
+          { name: 'Alder County', fipsCode: '98001' },
+          { name: 'Birch County', fipsCode: '98003' },
+          { name: 'Cedar County', fipsCode: '98005' },
+          { name: 'Elm County', fipsCode: '98007' },
+        ]),
+        findFirst: jest.fn().mockResolvedValue({ id: 'state' }),
+      },
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<void>) =>
+        fn({ $queryRaw: queryRaw }),
+      ),
+    };
+    return new CountyStatisticsSyncService(db as unknown as DbService).sync(
+      [source],
+      scope,
+    );
+  };
+  const written = () =>
+    queryRaw.mock.calls.map((call) => {
+      const [fips, metric, , , value] = call.slice(1);
+      return `${fips} ${metric} ${value}`;
+    });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('matches counties by name, keeps the filtered year, and leaves the uncovered county out', async () => {
+    const result = await syncIt(controller);
+    expect(result).toEqual({ created: 6, updated: 0, skipped: 0 });
+    expect(written()).toEqual(
+      expect.arrayContaining([
+        '98001 total_spending 4000000',
+        '98001 spending_per_resident 4000',
+        '98005 spending_per_resident 5000',
+      ]),
+    );
+    expect(written().some((w) => w.startsWith('98007'))).toBe(false);
+  });
+
+  it('still requires every covered county', async () => {
+    const noCedar = SPENDING.split('\n')
+      .filter((l) => !l.startsWith('Cedar'))
+      .join('\n');
+    await expect(syncIt(controller, noCedar)).rejects.toThrow(
+      'no row for 1 county (98005)',
+    );
+  });
+
+  it('refuses the uncovered county turning up: the config is stale', async () => {
+    await expect(
+      syncIt(controller, `${SPENDING}\nElm,2024,500000,100,5000`),
+    ).rejects.toThrow(/update notCovered/);
+  });
+
+  it('refuses a name that is no county, and an uncovered one that is no county', async () => {
+    await expect(
+      syncIt(controller, `${SPENDING}\nAlderr,2024,1,1,1`),
+    ).rejects.toThrow('names "Alderr", which is no county of this state');
+    jest.restoreAllMocks();
+    const typo: DataSourceConfig = {
+      ...controller,
+      statistics: {
+        ...controller.statistics!,
+        notCovered: [{ county: 'Elmm', reason: 'x' }],
+      },
+    };
+    await expect(syncIt(typo)).rejects.toThrow(
+      'doesn\'t cover "Elmm", which is no county of this state',
+    );
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses a layout naming places both ways, or neither', async () => {
+    const both: DataSourceConfig = {
+      ...controller,
+      bulk: {
+        format: 'csv',
+        csv: { countyColumn: 'entity_name', fipsColumns: ['STATE'] },
+      },
+    };
+    await expect(syncIt(both)).rejects.toThrow(
+      'exactly one of fipsColumns and countyColumn',
+    );
   });
 });
