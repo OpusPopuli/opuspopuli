@@ -329,6 +329,14 @@ describe('assertReconciles', () => {
     ).not.toThrow();
   });
 
+  it('names the counties an additive metric has no figure for', () => {
+    const f = figures();
+    f.get('98003')!.delete('population');
+    expect(() => assertReconciles('u', 'population', f, STATE)).toThrow(
+      'publishes no figure for 98003',
+    );
+  });
+
   it('refuses one that does not', () => {
     expect(() =>
       assertReconciles('u', 'median_household_income', figures(), STATE),
@@ -679,8 +687,10 @@ describe('a Census-shaped API source', () => {
   it('sends the key on each request, and names neither in an error', async () => {
     await syncIt();
     expect(fetched()).toHaveLength(2);
-    for (const url of fetched()) {
-      expect(new URL(url).searchParams.get('key')).toBe(KEY);
+    for (const [url, init] of fetchSpy.mock.calls) {
+      expect(new URL(String(url)).searchParams.get('key')).toBe(KEY);
+      // A bad key's 302 must fail, not be followed to a 200 HTML page.
+      expect(init).toEqual({ redirect: 'manual' });
     }
     jest.restoreAllMocks();
     jest.spyOn(global, 'fetch').mockResolvedValue({
@@ -691,6 +701,61 @@ describe('a Census-shaped API source', () => {
     const failure = syncIt();
     await expect(failure).rejects.toThrow('HTTP 302');
     await expect(failure).rejects.not.toThrow(KEY);
+  });
+
+  it('refuses to send its key over plain http', async () => {
+    const plain = { ...census, url: census.url.replace('https://', 'http://') };
+    queryRaw = jest.fn();
+    const db = {
+      jurisdiction: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ name: 'Alder County', fipsCode: '98001' }]),
+        findFirst: jest.fn(),
+      },
+      $transaction: jest.fn(),
+    };
+    await expect(
+      new CountyStatisticsSyncService(db as unknown as DbService).sync(
+        [plain],
+        scope,
+      ),
+    ).rejects.toThrow('a keyed source must be https');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('refuses a metric mixing one column with a sum, or mismatched margins', async () => {
+    const mixed = (metric: Record<string, unknown>) =>
+      new CountyStatisticsSyncService({} as unknown as DbService).sync(
+        [
+          {
+            ...census,
+            statistics: {
+              ...census.statistics!,
+              metrics: [
+                {
+                  metric: 'rent_burden_30',
+                  unit: 'percent',
+                  additive: false,
+                  ...metric,
+                } as StatisticMetricConfig,
+              ],
+            },
+          },
+        ],
+        scope,
+      );
+    const msg = 'must name column (and marginColumn) or columns';
+    await expect(
+      mixed({ columns: ['B30', 'B35'], marginColumns: ['B30_M'] }),
+    ).rejects.toThrow(msg);
+    await expect(
+      mixed({ columns: ['B30', 'B35'], marginColumn: 'B30_M' }),
+    ).rejects.toThrow(msg);
+    await expect(
+      mixed({ column: 'B30', marginColumns: ['B30_M', 'B35_M'] }),
+    ).rejects.toThrow(msg);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('refuses to call without its key', async () => {

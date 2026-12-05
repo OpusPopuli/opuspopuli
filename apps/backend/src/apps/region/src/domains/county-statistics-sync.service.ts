@@ -73,6 +73,10 @@ export class CountyStatisticsSyncService {
 
   constructor(private readonly db: DbService) {}
 
+  /**
+   * Write every source's figures, or none. `skipped` counts the figures a
+   * source says it has none of (`nullTokens`): left out, not failed.
+   */
   async sync(
     sources: DataSourceConfig[],
     scope: StatisticsScope,
@@ -248,6 +252,11 @@ async function fetchText(
 ): Promise<string> {
   const api = source.api;
   if (!api?.apiKeyEnvVar) return (await fetchOk(url)).text();
+  if (!url.startsWith('https://')) {
+    throw new Error(
+      `County statistics: ${url} would send ${api.apiKeyEnvVar} unencrypted; a keyed source must be https`,
+    );
+  }
   const key = process.env[api.apiKeyEnvVar];
   if (!key || !api.apiKeyHeader) {
     throw new Error(
@@ -295,6 +304,7 @@ function configOf(source: DataSourceConfig): CountyStatisticsConfig {
       `County statistics: ${source.url} asOf "${config.asOf}" is not a real YYYY-MM-DD day`,
     );
   }
+  for (const m of config.metrics) assertColumnsShape(source.url, m);
   const names = config.metrics.map((m) => m.metric);
   const repeated = names.filter((n, i) => names.indexOf(n) !== i);
   if (repeated.length > 0) {
@@ -303,6 +313,26 @@ function configOf(source: DataSourceConfig): CountyStatisticsConfig {
     );
   }
   return config;
+}
+
+/**
+ * A metric reads one column (with its margin) or sums several (with one
+ * margin each, or none): a margin built from the wrong number of terms would
+ * be stored without complaint.
+ */
+function assertColumnsShape(url: string, m: StatisticMetricConfig): void {
+  const sums = m.columns !== undefined;
+  const ok = sums
+    ? !m.column &&
+      !m.marginColumn &&
+      (m.marginColumns === undefined ||
+        m.marginColumns.length === m.columns?.length)
+    : m.marginColumns === undefined;
+  if (!ok) {
+    throw new Error(
+      `County statistics: ${url} metric ${m.metric} must name column (and marginColumn) or columns (and one marginColumn each), not a mix`,
+    );
+  }
 }
 
 /** `YYYY-MM-DD` naming a day that exists: not Feb 30, which Date rolls on. */
@@ -573,8 +603,11 @@ export function readStateRow(
   url: string,
 ): Map<string, Figure> {
   const cfg = source.bulk?.csv;
+  if (!cfg) {
+    throw new Error(`County statistics: ${source.url} has no bulk.csv layout`);
+  }
   const data = rows.slice(1);
-  if (!cfg || data.length !== 1) {
+  if (data.length !== 1) {
     throw new Error(
       `County statistics: ${url} should answer with the state's one row, not ${data.length}`,
     );
@@ -675,10 +708,20 @@ export function assertReconciles(
 ): void {
   let sum = 0;
   let state = 0;
+  const unpublished: string[] = [];
   for (const [fips, byMetric] of figures) {
-    const value = byMetric.get(metric)?.value ?? 0;
-    if (fips === stateFips) state = value;
-    else sum += value;
+    const figure = byMetric.get(metric);
+    if (!figure) unpublished.push(fips);
+    else if (fips === stateFips) state = figure.value;
+    else sum += figure.value;
+  }
+  if (unpublished.length > 0) {
+    // A no-value code on a total: counties can't be summed against the
+    // state when some say nothing, and calling it a misread column would
+    // send someone after the wrong problem.
+    throw new Error(
+      `County statistics: ${url} ${metric} is additive, but the source publishes no figure for ${unpublished.join(', ')}, so it can't be reconciled`,
+    );
   }
   if (Math.abs(sum - state) > 1e-6 * Math.max(1, Math.abs(state))) {
     throw new Error(

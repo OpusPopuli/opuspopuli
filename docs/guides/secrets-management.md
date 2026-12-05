@@ -120,9 +120,14 @@ SELECT public.vault_create_secret(
 
 SELECT public.vault_create_secret(
   'FEC_API_KEY',
-  'CENSUS_API_KEY',
   'your_data_gov_api_key',
   'data.gov / FEC API key for federal campaign-finance ingestion'
+);
+
+SELECT public.vault_create_secret(
+  'CENSUS_API_KEY',
+  'your_census_api_key',
+  'Census Data API key for ACS county figures'
 );
 ```
 

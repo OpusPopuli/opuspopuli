@@ -397,6 +397,11 @@ export interface CountyStatisticsConfig {
 export interface StatisticMetricConfig {
   /** A stable key: "median_household_income", "renter_share". */
   metric: string;
+  /**
+   * None of these goes below zero, and the sync refuses a negative cell as a
+   * publisher's code. A signed unit (net migration) would need that guard
+   * relaxed for it.
+   */
   unit: "usd" | "percent" | "people" | "years" | "count";
   /** Header of the column holding it, for a `bulk.csv` source. */
   column?: string;

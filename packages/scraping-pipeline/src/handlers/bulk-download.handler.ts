@@ -233,6 +233,15 @@ export class BulkDownloadHandler {
           `xlsx sources are read by their domain handler via parseXlsxGrid.`,
       );
     }
+    // A Census-style JSON grid (#1486) is read through a domain handler's
+    // bulk.csv layout too; the delimited parser here would split its JSON
+    // text on commas and map garbage.
+    if (bulk.format === "json") {
+      throw new Error(
+        `Bulk source ${source.url} declares format "json", which the generic bulk path does not consume. ` +
+          `json sources are read by their domain handler through bulk.csv.`,
+      );
+    }
 
     // columnMappings is optional on the type so xlsx sources can omit it, which
     // means a delimited source can now reach here without one and parse every
