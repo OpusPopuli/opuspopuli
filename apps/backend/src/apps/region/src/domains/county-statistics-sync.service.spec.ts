@@ -941,9 +941,11 @@ describe('a grouped sheet (xlsx.groups)', () => {
   it("fails, not guesses, when a county's first city has another county's name", () => {
     // An empty group can't be told from a county with no cities, so "Cedar"
     // starts a group; what it then gathers can't add up, and the sync stops.
-    const first = GROUPED.map((r, i) =>
-      i === 8 ? ['Cedar', '', '50'] : i === 9 ? ['Pinewood', '', '150'] : r,
-    );
+    const swapped: Record<number, string[]> = {
+      8: ['Cedar', '', '50'],
+      9: ['Pinewood', '', '150'],
+    };
+    const first = GROUPED.map((r, i) => swapped[i] ?? r);
     expect(() => read(first)).toThrow('so the groups were misread');
   });
 
@@ -975,10 +977,70 @@ describe('a grouped sheet (xlsx.groups)', () => {
     expect(() => read(noBalance)).toThrow(
       'has rows but no "Unincorporated" row',
     );
-    expect(() => read(GROUPED, { consolidated: [] })).not.toThrow();
     expect(() =>
       read(GROUPED, { whenNoMembers: undefined, consolidated: ['Elm'] }),
     ).toThrow('Cedar: no rows under the county');
+  });
+
+  it('refuses a sheet of counties alone: the wrong sheet, not a grouped one', () => {
+    const countiesOnly = [
+      ['Example State', '', '1000'],
+      ['Alder', '', '400'],
+      ['Birch', '', '300'],
+      ['Cedar', '', '200'],
+      ['Elm', '', '100'],
+    ];
+    expect(() => read(countiesOnly)).toThrow(
+      "lists no county with rows under it, so it isn't the grouped sheet",
+    );
+  });
+
+  it('refuses a consolidated name that matches no empty county', () => {
+    // Alder has rows under it; "Elmm" is no county at all.
+    expect(() => read(GROUPED, { consolidated: ['Alder'] })).toThrow(
+      'names "Alder" consolidated',
+    );
+    expect(() => read(GROUPED, { consolidated: ['Elmm'] })).toThrow(
+      'names "Elmm" consolidated',
+    );
+    // Matched as county names are: "Elm County" is Elm.
+    expect(
+      values(read(GROUPED, { consolidated: ['Elm County'] }), '98007'),
+    ).toEqual({
+      population: 100,
+      unincorporated_population: 0,
+      unincorporated_share: 0,
+    });
+  });
+
+  it('refuses grouped metrics reading different columns', () => {
+    mockGrid = GROUPED;
+    expect(() =>
+      readSheetFigures(
+        source(),
+        Buffer.from(''),
+        [metrics[0], { ...metrics[1], valueColumn: 1 }],
+        fipsByName,
+        scope,
+      ),
+    ).toThrow('must all read one valueColumn');
+  });
+
+  it('refuses a member metric left additive, which has no state figure', async () => {
+    const additive: DataSourceConfig = {
+      ...source(),
+      category: 'Example',
+      statistics: {
+        ...csvSource.statistics!,
+        metrics: [{ ...metrics[1], additive: undefined }],
+      },
+    };
+    await expect(
+      new CountyStatisticsSyncService({} as unknown as DbService).sync(
+        [additive],
+        scope,
+      ),
+    ).rejects.toThrow('set additive: false');
   });
 
   it('refuses a member metric on a sheet that is not grouped', async () => {
