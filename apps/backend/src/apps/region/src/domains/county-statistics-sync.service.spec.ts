@@ -1186,16 +1186,54 @@ describe('a file keyed by county name, with a county it does not cover', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('refuses a layout naming places both ways, or neither', async () => {
-    const both: DataSourceConfig = {
+  it('refuses, before fetching, a layout naming places both ways or neither', async () => {
+    const layout = (csv: Record<string, unknown>): DataSourceConfig => ({
+      ...controller,
+      bulk: { format: 'csv', csv: csv as never },
+    });
+    for (const csv of [
+      { countyColumn: 'entity_name', fipsColumns: ['STATE'] },
+      { rowFilter: { fiscal_year: '2024' } },
+    ]) {
+      jest.restoreAllMocks();
+      await expect(syncIt(layout(csv))).rejects.toThrow(
+        'exactly one of fipsColumns and countyColumn',
+      );
+    }
+    jest.restoreAllMocks();
+    await expect(
+      syncIt(
+        layout({
+          countyColumn: 'entity_name',
+          stateRowUrl: 'https://data.example.gov/state.csv',
+        }),
+      ),
+    ).rejects.toThrow("which a file keyed by countyColumn doesn't have");
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses one county named two ways', async () => {
+    await expect(
+      syncIt(controller, `${SPENDING}\nAlder County,2024,4000000,1000,4000`),
+    ).rejects.toThrow('more than one row for 98001');
+  });
+
+  it("reads a name-keyed file's state row by aggregateFilter", async () => {
+    const withState: DataSourceConfig = {
       ...controller,
       bulk: {
         format: 'csv',
-        csv: { countyColumn: 'entity_name', fipsColumns: ['STATE'] },
+        csv: {
+          countyColumn: 'entity_name',
+          rowFilter: { fiscal_year: '2024' },
+          aggregateFilter: { entity_name: 'Example State' },
+        },
       },
     };
-    await expect(syncIt(both)).rejects.toThrow(
-      'exactly one of fipsColumns and countyColumn',
+    await syncIt(
+      withState,
+      `${SPENDING}\nExample State,2024,30000000,6100,4918`,
     );
+    expect(written()).toContain('98 spending_per_resident 4918');
   });
 });
