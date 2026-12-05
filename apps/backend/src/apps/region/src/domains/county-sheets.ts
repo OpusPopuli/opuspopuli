@@ -6,12 +6,21 @@ import type { DbService } from '@opuspopuli/relationaldb-provider';
  * county statistics share.
  */
 
-/** Fetch a source file, failing on any status but success. */
-export async function fetchOk(url: string): Promise<Response> {
-  const response = await fetch(url);
+/**
+ * Fetch a source file, failing on any status but success. A keyed request
+ * passes the URL errors should name instead (never the one with the key),
+ * and refuses redirects: the Census answers a bad key with a 302 to an HTML
+ * page, which followed would read as a 200.
+ */
+export async function fetchOk(
+  url: string,
+  keyed?: { shownAs: string },
+): Promise<Response> {
+  const shownAs = keyed?.shownAs ?? url;
+  const response = await fetch(url, keyed ? { redirect: 'manual' } : undefined);
   if (!response.ok) {
     throw new Error(
-      `Fetching ${url} failed: HTTP ${response.status} ${response.statusText}`,
+      `Fetching ${shownAs} failed: HTTP ${response.status} ${response.statusText}`,
     );
   }
   return response;

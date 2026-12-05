@@ -97,6 +97,7 @@ The current list lives in `apps/backend/src/common/bootstrap.ts` as `VAULT_BACKE
 | `REDIS_URL` | ✅ defaults to `redis://redis:6379` | Override via `SEED_REDIS_URL` env at deploy time for managed Redis with auth. Written only when absent, outside dev stacks |
 | `SUPABASE_ANON_KEY` | Dev stacks only (the demo JWT) | Elsewhere written only from `SEED_SUPABASE_ANON_KEY`, and only when absent. A node seeded before #1441 may hold the demo JWT in Vault, which then overrides the real env value at boot: check and correct it by hand |
 | `FEC_API_KEY` | ❌ operator | data.gov API key for federal campaign-finance data |
+| `CENSUS_API_KEY` | ❌ operator | Census Data API key for ACS county figures (#1486). Free from api.census.gov/data/key_signup.html; the API refuses keyless requests. Activate it from the newest email only: each new request invalidates the last key |
 | `SENSITIVE_PROFILE_ENCRYPTION_KEY` | ✅ dev stacks get the published dev key; elsewhere a random key, or `SEED_SENSITIVE_PROFILE_ENCRYPTION_KEY` | Consumed by `EncryptionService` via per-consumer DI. Outside dev stacks it is written only when absent and the published key is refused. A node seeded before #1441 holds the published key: rotate it and re-encrypt |
 
 **Dev defaults are opt-in (#1441).** `db-migrate` writes the published dev values (and creates `admin@opuspopuli.local` / `Admin1234!`) only where `SEED_DEV_DEFAULTS=true`, which the UAT, integration and e2e compose files set. Every other stack, whatever its `NODE_ENV`, never overwrites a secret already in Vault, never writes a published default, and creates the first admin only from `SEED_ADMIN_PASSWORD`. It also leaves out of Vault any secret the container's env already holds, because Vault overrides env at boot. The encryption key is generated only when neither holds one, and that generation is logged loudly: back the key up.
@@ -119,6 +120,7 @@ SELECT public.vault_create_secret(
 
 SELECT public.vault_create_secret(
   'FEC_API_KEY',
+  'CENSUS_API_KEY',
   'your_data_gov_api_key',
   'data.gov / FEC API key for federal campaign-finance ingestion'
 );

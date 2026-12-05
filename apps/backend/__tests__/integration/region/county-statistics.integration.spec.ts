@@ -250,6 +250,73 @@ describe('county statistics (#1485, real DB)', () => {
     ]);
   });
 
+  it('reads a Census-shaped API answer: a JSON grid, the state by a second call, a no-value code (#1486)', async () => {
+    const api: DataSourceConfig = {
+      url: 'https://api.example.gov/data/acs?get=NAME,RENT,RENT_M&for=county:*&in=state:98',
+      dataType: DataType.COUNTY_STATISTICS,
+      contentGoal: 'County figures',
+      category: 'Example Community Survey',
+      sourceType: 'api',
+      api: { apiKeyEnvVar: 'EXAMPLE_CENSUS_KEY', apiKeyHeader: 'key' },
+      bulk: {
+        format: 'json',
+        csv: {
+          fipsColumns: ['state', 'county'],
+          stateRowUrl:
+            'https://api.example.gov/data/acs?get=NAME,RENT,RENT_M&for=state:98',
+          nullTokens: ['-666666666', '-222222222'],
+        },
+      },
+      statistics: {
+        vintage: '2020–2024 ACS 5-year',
+        asOf: '2024-12-31',
+        metrics: [
+          {
+            metric: 'median_gross_rent',
+            unit: 'usd',
+            column: 'RENT',
+            marginColumn: 'RENT_M',
+            additive: false,
+          },
+        ],
+      },
+    };
+    const counties = JSON.stringify([
+      ['NAME', 'RENT', 'RENT_M', 'state', 'county'],
+      ['Alder County', '1500', '40', '98', '001'],
+      ['Birch County', '-666666666', '-222222222', '98', '003'],
+      ['Cedar County', '1700', '55', '98', '005'],
+    ]);
+    const state = JSON.stringify([
+      ['NAME', 'RENT', 'RENT_M', 'state'],
+      ['Example State', '1600', '10', '98'],
+    ]);
+    process.env.EXAMPLE_CENSUS_KEY = 'k'.repeat(40);
+    jest.restoreAllMocks();
+    jest.spyOn(global, 'fetch').mockImplementation(
+      async (u) =>
+        new Response(String(u).includes('for=state') ? state : counties, {
+          status: 200,
+        }),
+    );
+    try {
+      const result = await sync.sync([api], SCOPE);
+      expect(result).toEqual({ created: 3, updated: 0, skipped: 1 });
+      expect(await query.forCounty('98001')).toEqual([
+        expect.objectContaining({
+          metric: 'median_gross_rent',
+          value: 1500,
+          marginOfError: 40,
+          stateValue: 1600,
+        }),
+      ]);
+      // The Census published no estimate for Birch: no row, not a zero.
+      expect(await query.forCounty('98003')).toEqual([]);
+    } finally {
+      delete process.env.EXAMPLE_CENSUS_KEY;
+    }
+  });
+
   it('is empty for a county with no figures', async () => {
     expect(await query.forCounty('98005')).toEqual([]);
   });

@@ -384,7 +384,7 @@ services:
       OLLAMA_REQUEST_TIMEOUT_MS: "600000"
       # AI Prompt Service for proprietary prompt templates
       PROMPT_SERVICE_URL: http://opuspopuli-prompts:3210
-      # FEC_API_KEY (data.gov key) is sourced from Supabase Vault at bootstrap.
+      # FEC_API_KEY (data.gov) and CENSUS_API_KEY are sourced from Supabase Vault at bootstrap.
       # See docs/guides/secrets-management.md for seeding instructions.
       PROMPT_SERVICE_API_KEY: dev-key-1
       # Disable automatic sync scheduler — trigger manually via GraphQL Playground

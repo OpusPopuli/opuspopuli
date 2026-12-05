@@ -343,7 +343,7 @@ export class RegionPluginService implements OnModuleInit, OnModuleDestroy {
   private async resolveApiKeysFromVault(): Promise<void> {
     if (!this.secretsProvider) return;
 
-    const apiKeyNames = ['FEC_API_KEY'];
+    const apiKeyNames = ['FEC_API_KEY', 'CENSUS_API_KEY'];
 
     for (const keyName of apiKeyNames) {
       if (process.env[keyName]) continue;
