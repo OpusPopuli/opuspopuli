@@ -1097,8 +1097,8 @@ importers:
         specifier: workspace:*
         version: link:../config-provider
       '@opuspopuli/regions':
-        specifier: 1.0.115
-        version: 1.0.115
+        specifier: 1.0.116
+        version: 1.0.116
     devDependencies:
       '@nestjs/common':
         specifier: ^11.1.19
@@ -4223,8 +4223,8 @@ packages:
     peerDependencies:
       '@opentelemetry/api': ^1.1.0
 
-  '@opuspopuli/regions@1.0.115':
-    resolution: {integrity: sha512-l+OMlgyE4NJlHwT7XBq4Wykq0BlKn0wdX2jE7UElve/eMKKyoatAY3t40Fc/VIoQKXLiDkxzgoxtY4kjfsDiPg==, tarball: https://npm.pkg.github.com/download/@opuspopuli/regions/1.0.115/459cfc5f21bae0f8cd0c44f98ee819a5c31d2e31}
+  '@opuspopuli/regions@1.0.116':
+    resolution: {integrity: sha512-un1CHKIwIoSAGgYB13QtcmpgIggncPtSz7qumifkcbfR4J5ZcIW2karBv9JB9ZKZWuaJIYFOF8hLQZzfIrtOHw==, tarball: https://npm.pkg.github.com/download/@opuspopuli/regions/1.0.116/7788bfcaf74affdfad97e01cb83cf3c751009c81}
     hasBin: true
 
   '@paralleldrive/cuid2@2.3.1':
@@ -14740,7 +14740,7 @@ snapshots:
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/core': 2.10.0(@opentelemetry/api@1.9.1)
 
-  '@opuspopuli/regions@1.0.115':
+  '@opuspopuli/regions@1.0.116':
     dependencies:
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
