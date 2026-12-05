@@ -7,7 +7,7 @@ import {
   type StatisticMetricConfig,
   type XlsxGroupsConfig,
 } from '@opuspopuli/common';
-import { parseXlsxGrid } from '@opuspopuli/scraping-pipeline';
+import { parsePdfGrid, parseXlsxGrid } from '@opuspopuli/scraping-pipeline';
 import {
   countyFipsByName,
   fetchOk,
@@ -202,6 +202,10 @@ export class CountyStatisticsSyncService {
     }
     if (xlsx) {
       const body = Buffer.from(await (await fetchOk(source.url)).arrayBuffer());
+      if (source.bulk?.format === 'pdf') {
+        const grid = await parsePdfGrid(body);
+        return readGridFigures(source, grid, metrics, fipsByName, scope);
+      }
       return readSheetFigures(source, body, metrics, fipsByName, scope);
     }
     throw new Error(
@@ -446,6 +450,8 @@ function numberAt(cell: string | undefined, where: string): number {
 /** Where one metric is read: its value column(s), summed, and margin(s). */
 interface MetricColumns {
   metric: string;
+  /** A percent metric's cells may carry their "%" sign. */
+  percent?: boolean;
   values: number[];
   margins: number[];
 }
@@ -461,7 +467,9 @@ function figureAt(
   nullTokens: ReadonlySet<string>,
   where: string,
 ): Figure | null {
-  const cells = c.values.map((i) => row[i]);
+  const cells = c.values.map((i) =>
+    c.percent ? (row[i] ?? '').trim().replace(/%$/, '') : row[i],
+  );
   if (cells.some((cell) => nullTokens.has((cell ?? '').trim()))) return null;
   const value = roundTo(
     cells.reduce(
@@ -566,6 +574,7 @@ function metricColumns(
     return {
       metric: m.metric,
       values: values.map(indexOf),
+      percent: m.unit === 'percent',
       margins: margins.map(indexOf),
     };
   });
@@ -763,7 +772,27 @@ export function readSheetFigures(
   scope: StatisticsScope,
 ): FiguresByFips {
   const cfg = source.bulk?.xlsx ?? {};
-  const grid = parseXlsxGrid(body, cfg.sheet ?? 1);
+  return readGridFigures(
+    source,
+    parseXlsxGrid(body, cfg.sheet ?? 1),
+    metrics,
+    fipsByName,
+    scope,
+  );
+}
+
+/**
+ * A grid's figures, by the sheet layout: an xlsx sheet's cells, or a PDF
+ * table's (`format: pdf`, #1489), read the same way.
+ */
+export function readGridFigures(
+  source: DataSourceConfig,
+  grid: string[][],
+  metrics: StatisticMetricConfig[],
+  fipsByName: Map<string, string>,
+  scope: StatisticsScope,
+): FiguresByFips {
+  const cfg = source.bulk?.xlsx ?? {};
   if (cfg.groups) {
     return readGroupedSheet(
       source,
@@ -783,25 +812,53 @@ export function readSheetFigures(
         `County statistics: ${source.url} metric ${m.metric} names no valueColumn`,
       );
     }
-    return { metric: m.metric, values: [m.valueColumn], margins: [] };
+    return {
+      metric: m.metric,
+      values: [m.valueColumn],
+      margins: [],
+      percent: m.unit === 'percent',
+    };
   });
 
+  const labelOf = labelReader(labelColumn, cfg.labelCleanup);
   const figures: FiguresByFips = new Map();
   for (const row of grid) {
-    const label = (row[labelColumn] ?? '').trim();
+    const label = labelOf(row);
     if (!label || skip?.test(label)) continue;
-    const fips = stateLabels.has(label)
+    const isState = stateLabels.has(label);
+    const fips = isState
       ? scope.stateFips
       : fipsByName.get(normalizeCountyName(label));
     if (!fips) continue;
     const where = `${source.url} ${label}`;
-    addOnce(figures, fips, figuresOf(row, columns, NONE, where), source.url);
+    // A county's every cell is a figure. The state's total row may leave a
+    // column blank (a Statement of Vote prints the state's percentages on a
+    // row of their own), and a blank there is no state figure, not a misread.
+    const blanks = isState ? STATE_ROW_BLANK : NONE;
+    addOnce(figures, fips, figuresOf(row, columns, blanks, where), source.url);
   }
   return figures;
 }
 
+/**
+ * A row's label, trimmed, with `labelCleanup` removed first: a Statement of
+ * Vote marks some counties with footnote stars ("Alameda *").
+ */
+function labelReader(
+  labelColumn: number,
+  cleanup: string | undefined,
+): (row: string[]) => string {
+  const pattern = cleanup ? new RegExp(cleanup) : null;
+  return (row) => {
+    const raw = (row[labelColumn] ?? '').trim();
+    return (pattern ? raw.replace(pattern, '') : raw).trim();
+  };
+}
+
 /** A spreadsheet has no no-value tokens: every cell must be a number. */
 const NONE: ReadonlySet<string> = new Set();
+/** On the state's own row, a blank cell is no figure. */
+const STATE_ROW_BLANK: ReadonlySet<string> = new Set(['']);
 
 /** One county's group in a grouped sheet: its own row, then its members. */
 interface SheetGroup {
@@ -825,6 +882,7 @@ function groupsOf(
   valueColumn: number,
   fipsByName: Map<string, string>,
   stateLabels: Set<string>,
+  labelCleanup: string | undefined,
 ): { state: string[] | null; groups: SheetGroup[] } {
   const value = (row: string[]) =>
     Number((row[valueColumn] ?? '').replaceAll(',', ''));
@@ -834,8 +892,9 @@ function groupsOf(
   let state: string[] | null = null;
   const groups: SheetGroup[] = [];
   const started = new Set<string>();
+  const labelOf = labelReader(labelColumn, labelCleanup);
   for (const row of grid) {
-    const label = (row[labelColumn] ?? '').trim();
+    const label = labelOf(row);
     // Titles, notes and blank lines carry no figure.
     if (!label || (row[valueColumn] ?? '').trim() === '') continue;
     if (stateLabels.has(label)) {
@@ -883,6 +942,7 @@ function readGroupedSheet(
     valueColumn,
     fipsByName,
     new Set(cfg.excludeLabels ?? []),
+    cfg.labelCleanup,
   );
   const consolidated = consolidatedFips(
     source.url,

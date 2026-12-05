@@ -242,6 +242,13 @@ export class BulkDownloadHandler {
           `json sources are read by their domain handler through bulk.csv.`,
       );
     }
+    // A PDF table (#1489) is read by its domain handler through parsePdfGrid.
+    if (bulk.format === "pdf") {
+      throw new Error(
+        `Bulk source ${source.url} declares format "pdf", which the generic bulk path does not consume. ` +
+          `pdf sources are read by their domain handler via parsePdfGrid.`,
+      );
+    }
 
     // columnMappings is optional on the type so xlsx sources can omit it, which
     // means a delimited source can now reach here without one and parse every
