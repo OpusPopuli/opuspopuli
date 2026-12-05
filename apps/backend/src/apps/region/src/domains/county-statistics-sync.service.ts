@@ -92,13 +92,18 @@ export class CountyStatisticsSyncService {
       );
     }
 
+    // Which counties each source must have: resolved before any fetch.
+    const covered = sources.map((source, i) =>
+      coveredCounties(source.url, configs[i], counties, fipsByName),
+    );
+
     const rows: StatisticRow[] = [];
     let absent = 0;
     for (const [i, source] of sources.entries()) {
       const config = configs[i];
       const figures = await this.readFigures(source, fipsByName, scope);
       const reconciled = config.metrics.filter((m) => m.additive !== false);
-      assertComplete(source.url, figures, counties, scope.stateFips, {
+      assertComplete(source.url, figures, covered[i], scope.stateFips, {
         stateRowRequired: reconciled.length > 0,
       });
       for (const metric of reconciled) {
@@ -174,7 +179,13 @@ export class CountyStatisticsSyncService {
         await fetchText(source, source.url),
         source.url,
       );
-      const figures = readTableFigures(source, rows, metrics, scope.stateFips);
+      const figures = readTableFigures(
+        source,
+        rows,
+        metrics,
+        scope.stateFips,
+        fipsByName,
+      );
       if (csv.stateRowUrl) {
         const url = csv.stateRowUrl;
         const stateRows = rowsOf(source, await fetchText(source, url), url);
@@ -317,6 +328,7 @@ function configOf(source: DataSourceConfig): CountyStatisticsConfig {
       `County statistics: ${source.url} asOf "${config.asOf}" is not a real YYYY-MM-DD day`,
     );
   }
+  assertPlaceShape(source);
   for (const m of config.metrics) {
     assertColumnsShape(source.url, m);
     assertGroupedRead(source, m);
@@ -347,6 +359,26 @@ function assertColumnsShape(url: string, m: StatisticMetricConfig): void {
   if (!ok) {
     throw new Error(
       `County statistics: ${url} metric ${m.metric} must name column (and marginColumn) or columns (and one marginColumn each), not a mix`,
+    );
+  }
+}
+
+/**
+ * A csv names its places one way, checked before anything is fetched: by
+ * FIPS columns or by county name. A state row from `stateRowUrl` is found by
+ * its FIPS, so a file keyed by name can't have one.
+ */
+function assertPlaceShape(source: DataSourceConfig): void {
+  const csv = source.bulk?.csv;
+  if (!csv) return;
+  if (Boolean(csv.fipsColumns) === Boolean(csv.countyColumn)) {
+    throw new Error(
+      `County statistics: ${source.url} bulk.csv must name its places by exactly one of fipsColumns and countyColumn`,
+    );
+  }
+  if (csv.countyColumn && csv.stateRowUrl) {
+    throw new Error(
+      `County statistics: ${source.url} reads its state row from stateRowUrl by FIPS, which a file keyed by countyColumn doesn't have`,
     );
   }
 }
@@ -598,6 +630,7 @@ export function readTableFigures(
   rows: string[][],
   metrics: StatisticMetricConfig[],
   stateFips: string,
+  fipsByName: Map<string, string> = new Map(),
 ): FiguresByFips {
   const cfg = source.bulk?.csv;
   if (!cfg) {
@@ -607,7 +640,7 @@ export function readTableFigures(
   const indexOf = headerIndex(header, source.url);
   const columns = metricColumns(metrics, indexOf, source.url);
   const nullTokens = new Set(cfg.nullTokens ?? []);
-  const fipsIndexes = cfg.fipsColumns.map(indexOf);
+  const placeOf = rowPlace(cfg, indexOf, fipsByName, source.url);
   const toFilter = (f: Record<string, string> | undefined) =>
     Object.entries(f ?? {}).map(([c, v]) => [indexOf(c), v] as const);
   const filters = toFilter(cfg.rowFilter);
@@ -618,19 +651,66 @@ export function readTableFigures(
   const figures: FiguresByFips = new Map();
   for (const row of rows.slice(1)) {
     if (row.length < header.length) continue;
-    const fips = fipsIndexes.map((i) => row[i]).join('');
     if (matches(row, aggregate)) {
-      if (!fips.startsWith(stateFips)) continue; // another state's total
+      // Another state's total, in a file keyed by FIPS, is skipped.
+      if (!placeOf.isStateRow(row, stateFips)) continue;
       const where = `${source.url} state row`;
       const byMetric = figuresOf(row, columns, nullTokens, where);
       addOnce(figures, stateFips, byMetric, source.url);
     } else if (filters.length === 0 || matches(row, filters)) {
+      const fips = placeOf.county(row);
       const where = `${source.url} ${fips}`;
       const byMetric = figuresOf(row, columns, nullTokens, where);
       addOnce(figures, fips, byMetric, source.url);
     }
   }
   return figures;
+}
+
+/**
+ * How a table names its places: FIPS columns, concatenated, or a county
+ * column matched by name (`countyColumn`, for a file with no code). A name
+ * that matches no county fails: every row the filters keep is meant to be
+ * one, and a misspelling must not drop a county without a word.
+ */
+/** How a table's rows are placed: a county's FIPS, or the state's row. */
+interface PlaceReader {
+  county: (row: string[]) => string;
+  isStateRow: (row: string[], stateFips: string) => boolean;
+}
+
+function rowPlace(
+  cfg: NonNullable<NonNullable<DataSourceConfig['bulk']>['csv']>,
+  indexOf: (column: string) => number,
+  fipsByName: Map<string, string>,
+  url: string,
+): PlaceReader {
+  if (cfg.countyColumn && !cfg.fipsColumns) {
+    const i = indexOf(cfg.countyColumn);
+    return {
+      county: (row) => {
+        const fips = fipsByName.get(normalizeCountyName(row[i] ?? ''));
+        if (!fips) {
+          throw new Error(
+            `County statistics: ${url} names "${row[i] ?? ''}", which is no county of this state`,
+          );
+        }
+        return fips;
+      },
+      isStateRow: () => true,
+    };
+  }
+  if (cfg.fipsColumns && !cfg.countyColumn) {
+    const indexes = cfg.fipsColumns.map(indexOf);
+    const fipsOf = (row: string[]) => indexes.map((i) => row[i]).join('');
+    return {
+      county: fipsOf,
+      isStateRow: (row, stateFips) => fipsOf(row).startsWith(stateFips),
+    };
+  }
+  throw new Error(
+    `County statistics: ${url} bulk.csv must name its places by exactly one of fipsColumns and countyColumn`,
+  );
 }
 
 /**
@@ -656,7 +736,7 @@ export function readStateRow(
     );
   }
   const header = rows[0];
-  const fips = cfg.fipsColumns
+  const fips = (cfg.fipsColumns ?? [])
     .filter((c) => header.includes(c))
     .map((c) => data[0][header.indexOf(c)])
     .join('');
@@ -952,6 +1032,31 @@ function groupedValue(
   return total;
 }
 
+/**
+ * The counties a source must have: all of them, less those its config says
+ * it doesn't report (`notCovered`). Each of those must name a county, and
+ * one that turns up in the file is refused by `assertComplete` as a county
+ * the source wasn't meant to have: the config has gone stale.
+ */
+function coveredCounties(
+  url: string,
+  config: CountyStatisticsConfig,
+  counties: Set<string>,
+  fipsByName: Map<string, string>,
+): Set<string> {
+  const covered = new Set(counties);
+  for (const { county } of config.notCovered ?? []) {
+    const fips = fipsByName.get(normalizeCountyName(county));
+    if (!fips) {
+      throw new Error(
+        `County statistics: ${url} says it doesn't cover "${county}", which is no county of this state`,
+      );
+    }
+    covered.delete(fips);
+  }
+  return covered;
+}
+
 /** Every county, the state where required, and nothing else. */
 export function assertComplete(
   url: string,
@@ -976,7 +1081,7 @@ export function assertComplete(
   );
   if (strangers.length > 0) {
     throw new Error(
-      `County statistics: ${url} has rows for places that aren't this state's counties (${strangers.slice(0, 5).join(', ')}); tighten rowFilter`,
+      `County statistics: ${url} has rows for places that aren't this state's counties, or that its notCovered says it doesn't report (${strangers.slice(0, 5).join(', ')}); tighten rowFilter, or update notCovered`,
     );
   }
 }

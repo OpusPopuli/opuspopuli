@@ -391,6 +391,13 @@ export interface CountyStatisticsConfig {
   /** ISO `YYYY-MM-DD`: when that vintage ends or was published. Orders "latest". */
   asOf: string;
   metrics: StatisticMetricConfig[];
+  /**
+   * Counties this source doesn't report, and why (#1488): the State
+   * Controller files San Francisco's finances as a city's, so its county
+   * figures don't include it. The sync requires every other county, writes
+   * no figure for these, and refuses one that turns up after all.
+   */
+  notCovered?: { county: string; reason: string }[];
 }
 
 /** One figure, and where each row holds it. */
@@ -930,7 +937,13 @@ export interface CsvSourceLayout {
    * beats matching on names, which requires two publishers to agree on
    * spelling forever.
    */
-  fipsColumns: string[];
+  fipsColumns?: string[];
+  /**
+   * Column naming the county, for a file with no FIPS code: matched the way
+   * a spreadsheet's labels are ("Nevada" is Nevada County). Exactly one of
+   * this and `fipsColumns` identifies the rows (#1488).
+   */
+  countyColumn?: string;
   /** Column holding the display name. Used in errors, never as the key. */
   nameColumn?: string;
   /**

@@ -129,7 +129,16 @@ export async function countyFipsByName(
   for (const c of counties) {
     if (!c.fipsCode) continue;
     // Jurisdictions are named "Nevada County"; the spreadsheets say "Nevada".
-    byName.set(normalizeCountyName(c.name), c.fipsCode);
+    const name = normalizeCountyName(c.name);
+    const other = byName.get(name);
+    if (other && other !== c.fipsCode) {
+      // Two counties one name apart would send a row to whichever loaded
+      // last: refuse to match by name rather than guess.
+      throw new Error(
+        `Counties ${other} and ${c.fipsCode} in ${stateCode} share the name "${name}", so a file naming them can't be read`,
+      );
+    }
+    byName.set(name, c.fipsCode);
   }
   return byName;
 }

@@ -237,9 +237,9 @@ export class CountyThresholdSyncService {
    */
   async readDelimited(source: DataSourceConfig): Promise<SheetFact[]> {
     const cfg = source.bulk?.csv;
-    if (!cfg?.valueColumn) {
+    if (!cfg?.valueColumn || !cfg.fipsColumns) {
       throw new Error(
-        `Source ${source.url} has no bulk.csv configuration with a valueColumn`,
+        `Source ${source.url} has no bulk.csv configuration with a valueColumn and fipsColumns`,
       );
     }
 
