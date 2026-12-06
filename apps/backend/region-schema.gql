@@ -568,6 +568,27 @@ type RepresentativeFundingModel {
   basis: FundingBasisModel!
 }
 
+"""
+How to give public comment at a meeting, word for word from its agenda.
+"""
+type PublicCommentModel {
+  """
+  The agenda's passage, word for word. Paragraphs are separated by newlines.
+  """
+  text: String!
+
+  """The agenda it was read from."""
+  sourceUrl: String!
+
+  """When the agenda was read."""
+  retrievedAt: DateTime!
+
+  """
+  The agenda's language (BCP 47), so a page in another language can mark the passage. Null when the region doesn't name one.
+  """
+  language: String
+}
+
 type MeetingModel {
   id: ID!
   externalId: String!
@@ -577,6 +598,11 @@ type MeetingModel {
   location: String
   agendaUrl: String
   videoUrl: String
+
+  """
+  How to give public comment, from the meeting's agenda. Null when the agenda hasn't been read or doesn't say.
+  """
+  publicComment: PublicCommentModel
   createdAt: DateTime!
   updatedAt: DateTime!
 }

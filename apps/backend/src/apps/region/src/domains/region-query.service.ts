@@ -149,18 +149,38 @@ export interface MeetingsCountRecord {
  * published.
  */
 export function meetingsSourceOf(config: unknown): string | null {
-  const sources = (config as { dataSources?: unknown } | null)?.dataSources;
-  if (!Array.isArray(sources)) return null;
-  const urls = sources
-    .filter(
-      (source): source is { url: string } =>
-        typeof source === 'object' &&
-        source !== null &&
-        (source as { dataType?: unknown }).dataType === 'meetings' &&
-        typeof (source as { url?: unknown }).url === 'string',
-    )
-    .map((source) => source.url);
+  const urls = meetingsSources(config)
+    .map((source) => source.url)
+    .filter((url): url is string => typeof url === 'string');
   return urls.length === 1 ? publicLink(urls[0]) : null;
+}
+
+/**
+ * The language a region's agendas are written in (#1495), from its meetings
+ * source's `publicComment`, so a page in another language can mark the
+ * passage with it. Null when no source names one, or sources disagree.
+ */
+export function publicCommentLanguageOf(config: unknown): string | null {
+  const languages = new Set(
+    meetingsSources(config)
+      .map((source) => source.publicComment?.language)
+      .filter((language): language is string => typeof language === 'string'),
+  );
+  return languages.size === 1 ? [...languages][0] : null;
+}
+
+/** A region config's meetings sources, as far as their shape is known. */
+function meetingsSources(
+  config: unknown,
+): { url?: unknown; publicComment?: { language?: unknown } }[] {
+  const sources = (config as { dataSources?: unknown } | null)?.dataSources;
+  if (!Array.isArray(sources)) return [];
+  return sources.filter(
+    (source) =>
+      typeof source === 'object' &&
+      source !== null &&
+      (source as { dataType?: unknown }).dataType === 'meetings',
+  );
 }
 
 /** A URL's origin and path, without query, fragment or user info; or null. */
@@ -1878,13 +1898,20 @@ export class RegionQueryService {
     take: number,
     now: Date = new Date(),
   ) {
-    const regionId = await this.regionIdForCounty(fipsCode);
-    if (!regionId) return [];
-    return this.db.meeting.findMany({
-      where: { regionId, deletedAt: null, scheduledAt: { gte: now } },
+    const region = await this.regionForCounty(fipsCode);
+    if (!region) return [];
+    // The agendas' language rides with each meeting (#1495), from config.
+    const publicCommentLanguage = publicCommentLanguageOf(region.config);
+    const meetings = await this.db.meeting.findMany({
+      where: {
+        regionId: region.name,
+        deletedAt: null,
+        scheduledAt: { gte: now },
+      },
       orderBy: { scheduledAt: 'asc' },
       take,
     });
+    return meetings.map((meeting) => ({ ...meeting, publicCommentLanguage }));
   }
 
   /**

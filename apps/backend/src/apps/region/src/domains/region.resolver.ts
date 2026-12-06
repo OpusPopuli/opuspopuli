@@ -61,7 +61,11 @@ import {
 } from './dto/region-search.args';
 import { PropositionFundingModel } from './models/proposition-funding.model';
 import { RepresentativeFundingModel } from './models/representative-funding.model';
-import { MeetingModel, PaginatedMeetings } from './models/meeting.model';
+import {
+  MeetingModel,
+  PaginatedMeetings,
+  PublicCommentModel,
+} from './models/meeting.model';
 import { ClaimBackfillResultModel } from './models/claim-backfill.model';
 import {
   ReconciliationSummaryModel,
@@ -126,6 +130,46 @@ import {
 import { CountyThresholdModel } from './models/county-threshold.model';
 import { toPublicContribution } from './region-query.service';
 import { committeeCandidateFields } from './committee-candidate-display';
+
+/** A meeting row as the API serves it: absent rather than null fields. */
+export function toMeetingModel(row: MeetingRow): MeetingModel {
+  return {
+    ...row,
+    location: row.location ?? undefined,
+    agendaUrl: row.agendaUrl ?? undefined,
+    videoUrl: row.videoUrl ?? undefined,
+    publicComment: publicCommentOf(row),
+  };
+}
+
+/**
+ * A meeting's public-comment passage (#1495), cited to its agenda. Null
+ * without the passage, or without the agenda it would be cited to.
+ */
+export function publicCommentOf(row: MeetingRow): PublicCommentModel | null {
+  const { publicComment, publicCommentRetrievedAt, agendaUrl } = row;
+  if (!publicComment || !publicCommentRetrievedAt || !agendaUrl) return null;
+  return {
+    text: publicComment,
+    sourceUrl: agendaUrl,
+    retrievedAt: publicCommentRetrievedAt,
+    language: row.publicCommentLanguage ?? null,
+  };
+}
+
+/** The meeting columns the API serves. */
+type MeetingRow = Omit<
+  MeetingModel,
+  'location' | 'agendaUrl' | 'videoUrl' | 'publicComment'
+> & {
+  location: string | null;
+  agendaUrl: string | null;
+  videoUrl: string | null;
+  publicComment?: string | null;
+  publicCommentRetrievedAt?: Date | null;
+  /** From the region's config, where the query knows the county (#1495). */
+  publicCommentLanguage?: string | null;
+};
 
 /**
  * Region Resolver
@@ -486,14 +530,7 @@ export class RegionResolver {
     @Args({ name: 'id', type: () => ID }) id: string,
   ): Promise<MeetingModel | null> {
     const result = await this.regionService.getMeeting(id);
-    if (!result) return null;
-    // Convert database nulls to GraphQL undefined
-    return {
-      ...result,
-      location: result.location ?? undefined,
-      agendaUrl: result.agendaUrl ?? undefined,
-      videoUrl: result.videoUrl ?? undefined,
-    };
+    return result ? toMeetingModel(result) : null;
   }
 
   /**
@@ -1256,12 +1293,7 @@ export class RegionResolver {
     @Args() { fips, take }: UpcomingMeetingsArgs,
   ): Promise<MeetingModel[]> {
     const meetings = await this.regionService.getUpcomingMeetings(fips, take);
-    return meetings.map((m) => ({
-      ...m,
-      location: m.location ?? undefined,
-      agendaUrl: m.agendaUrl ?? undefined,
-      videoUrl: m.videoUrl ?? undefined,
-    }));
+    return meetings.map(toMeetingModel);
   }
 
   /**

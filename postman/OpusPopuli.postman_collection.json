@@ -791,7 +791,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query UpcomingMeetings($fips: String!, $take: Int) {\n  upcomingMeetings(fips: $fips, take: $take) {\n    id\n    title\n    body\n    scheduledAt\n    agendaUrl\n  }\n}",
+                "query": "query UpcomingMeetings($fips: String!, $take: Int) {\n  upcomingMeetings(fips: $fips, take: $take) {\n    id\n    title\n    body\n    scheduledAt\n    agendaUrl\n    publicComment {\n      text\n      sourceUrl\n      retrievedAt\n      language\n    }\n  }\n}",
                 "variables": "{\n  \"fips\": \"{{county_fips}}\",\n  \"take\": 3\n}"
               }
             },
