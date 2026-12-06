@@ -174,6 +174,22 @@ interface Answers {
   electionError?: boolean;
 }
 
+/** A read's answer: its data, or a failure. */
+function answered({ data, failed }: { data: unknown; failed: boolean }) {
+  return failed
+    ? { data: undefined, loading: false, error: new Error("down") }
+    : { data, loading: false };
+}
+
+/** The reader lives in Sonoma, on this device. */
+function homeInSonoma() {
+  mockPlace = {
+    jurisdictions: LOCATED_IN_SONOMA,
+    loading: false,
+    source: "device",
+  };
+}
+
 function answer({
   board = NO_BOARD,
   meetings = [],
@@ -187,19 +203,22 @@ function answer({
   election = null,
   electionError = false,
 }: Answers & { alpine?: CountyThreshold } = {}) {
+  // The page's own reads: each answered with its data, or failed.
+  const reads = new Map<unknown, { data: unknown; failed: boolean }>([
+    [
+      GET_NEXT_ELECTION,
+      { data: { nextElection: election }, failed: electionError },
+    ],
+    [
+      GET_COUNTY_STATISTICS,
+      { data: { countyStatistics: statistics }, failed: statisticsError },
+    ],
+  ]);
   mockUseQuery.mockImplementation(
     (document: unknown, options: { skip?: boolean } = {}) => {
       if (options.skip) return { data: undefined, loading: false };
-      if (document === GET_NEXT_ELECTION) {
-        return electionError
-          ? { data: undefined, loading: false, error: new Error("down") }
-          : { data: { nextElection: election }, loading: false };
-      }
-      if (document === GET_COUNTY_STATISTICS) {
-        return statisticsError
-          ? { data: undefined, loading: false, error: new Error("down") }
-          : { data: { countyStatistics: statistics }, loading: false };
-      }
+      const read = reads.get(document);
+      if (read) return answered(read);
       if (document === GET_COUNTY_THRESHOLDS) {
         return thresholdsError
           ? { data: undefined, loading: false, error: new Error("down") }
@@ -667,13 +686,7 @@ describe("CountyView: the next election in your Act band (#1490)", () => {
       { id: "m-b", title: "Measure B: Roads" },
     ],
   };
-  const home = () => {
-    mockPlace = {
-      jurisdictions: LOCATED_IN_SONOMA,
-      loading: false,
-      source: "device",
-    };
-  };
+  const home = homeInSonoma;
   const act = () => screen.getByRole("region", { name: "What you can do" });
   // West of UTC, where a date-only value read as an instant would slip a day.
   const realTz = process.env.TZ;
@@ -779,13 +792,7 @@ describe("CountyView: the next election, kept current and in order (#1490)", () 
     measuresLoaded: true,
     measures: [{ id: "m-a", title: "Measure A: Library Funding" }],
   };
-  const home = () => {
-    mockPlace = {
-      jurisdictions: LOCATED_IN_SONOMA,
-      loading: false,
-      source: "device",
-    };
-  };
+  const home = homeInSonoma;
   const act = () => screen.getByRole("region", { name: "What you can do" });
 
   afterEach(() => {
