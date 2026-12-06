@@ -5,6 +5,7 @@ import {
   ballotOrder,
   calendarDay,
   groupIntoBallots,
+  meetingsSourceOf,
   recentElectionDays,
 } from './region-query.service';
 import { RegionCacheService } from './region-cache.service';
@@ -2056,6 +2057,35 @@ describe('RegionQueryService — searchRegion additive fields (#1180)', () => {
       10,
     );
     expect(page.counts.map((c) => c.count)).toEqual([7, 3, 2]);
+  });
+});
+
+describe('meetingsSourceOf (#1490)', () => {
+  const meetings = (url: unknown) => ({ url, dataType: 'meetings' });
+
+  it("is the URL of a region's one meetings source", () => {
+    expect(
+      meetingsSourceOf({
+        dataSources: [
+          meetings('https://a.example/events'),
+          { url: 'https://a.example/board', dataType: 'representatives' },
+        ],
+      }),
+    ).toBe('https://a.example/events');
+  });
+
+  it.each([
+    ['no config', null],
+    ['no sources', {}],
+    ['sources not a list', { dataSources: 'x' }],
+    ['no meetings source', { dataSources: [{ url: 'u', dataType: 'bills' }] }],
+    ['a meetings source without a URL', { dataSources: [meetings(7)] }],
+    [
+      'two meetings sources',
+      { dataSources: [meetings('https://a'), meetings('https://b')] },
+    ],
+  ])('is null with %s', (_name, config) => {
+    expect(meetingsSourceOf(config)).toBeNull();
   });
 });
 

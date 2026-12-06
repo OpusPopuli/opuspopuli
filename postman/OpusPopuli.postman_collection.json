@@ -827,6 +827,11 @@
                   "    const body = pm.response.json();",
                   "    pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
                   "    pm.expect(body.data).to.have.property('meetingsCount');",
+                  "    const counted = body.data.meetingsCount;",
+                  "    if (counted !== null) {",
+                  "        pm.expect(counted.count).to.be.a('number');",
+                  "        pm.expect(counted.retrievedAt).to.be.a('string');",
+                  "    }",
                   "});"
                 ]
               }
@@ -846,7 +851,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query MeetingsCount($fips: String!, $since: DateTime!) {\n  meetingsCount(fips: $fips, since: $since)\n}",
+                "query": "query MeetingsCount($fips: String!, $since: DateTime!) {\n  meetingsCount(fips: $fips, since: $since) {\n    since\n    count\n    sourceUrl\n    retrievedAt\n  }\n}",
                 "variables": "{\n  \"fips\": \"{{county_fips}}\",\n  \"since\": \"{{county_since}}\"\n}"
               }
             },

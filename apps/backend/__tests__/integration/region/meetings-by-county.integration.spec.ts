@@ -126,18 +126,70 @@ describe('meetings by county (#1482, real DB)', () => {
   });
 
   describe('meetingsCount', () => {
-    it("counts a county's meetings since a date", async () => {
-      await plugin('test-sonoma', '06097');
-      await meeting('a', day(-30), 'test-sonoma');
-      await meeting('b', day(-3), 'test-sonoma');
-      await meeting('c', day(4), 'test-sonoma');
+    const LEGISTAR = 'https://webapi.example.com/v1/test-sonoma/events';
+
+    async function sonoma(config: object = {}) {
+      await db.regionPlugin.create({
+        data: {
+          name: 'test-sonoma',
+          displayName: 'test-sonoma',
+          version: '1',
+          fipsCode: '06097',
+          enabled: true,
+          config: {
+            dataSources: [
+              { url: LEGISTAR, dataType: 'meetings' },
+              { url: 'https://example.com/board', dataType: 'representatives' },
+            ],
+            ...config,
+          },
+        },
+      });
+    }
+
+    it("counts the meetings a county has held since a date, with the record's source", async () => {
+      await sonoma();
+      await meeting('a', day(-400), 'test-sonoma');
+      await meeting('b', day(-30), 'test-sonoma');
+      await meeting('c', day(-3), 'test-sonoma');
+      await meeting('later', day(4), 'test-sonoma');
       await meeting('other', day(-3), 'test-marin');
 
-      expect(await query.getMeetingsCount('06097', day(-7))).toBe(2);
+      const answer = await query.getMeetingsCount('06097', day(-365), NOW);
+      expect(answer).toEqual({
+        fips: '06097',
+        since: day(-365),
+        count: 2,
+        sourceUrl: LEGISTAR,
+        retrievedAt: expect.any(Date),
+      });
+    });
+
+    it('is null when the record does not reach back to the date', async () => {
+      await sonoma();
+      await meeting('b', day(-30), 'test-sonoma');
+      expect(await query.getMeetingsCount('06097', day(-365), NOW)).toBeNull();
+    });
+
+    it('is null, not zero, for a county with no meetings on record', async () => {
+      await sonoma();
+      expect(await query.getMeetingsCount('06097', day(-365), NOW)).toBeNull();
     });
 
     it('is null, not zero, for a county no region covers', async () => {
-      expect(await query.getMeetingsCount('06003', day(-7))).toBeNull();
+      expect(await query.getMeetingsCount('06003', day(-7), NOW)).toBeNull();
+    });
+
+    it('names no source when the region declares two meetings sources', async () => {
+      await sonoma({
+        dataSources: [
+          { url: LEGISTAR, dataType: 'meetings' },
+          { url: 'https://example.com/commissions', dataType: 'meetings' },
+        ],
+      });
+      await meeting('a', day(-400), 'test-sonoma');
+      const answer = await query.getMeetingsCount('06097', day(-365), NOW);
+      expect(answer?.sourceUrl).toBeNull();
     });
   });
 
