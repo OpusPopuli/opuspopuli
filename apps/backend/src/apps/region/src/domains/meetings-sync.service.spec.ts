@@ -5,6 +5,7 @@ import type { Meeting, MinutesWithActions } from '@opuspopuli/common';
 import {
   MeetingsSyncService,
   meetingAttribution,
+  publicCommentColumns,
 } from './meetings-sync.service';
 import type { MinutesSummaryService } from './minutes-summary.service';
 import type { UpsertByExternalId } from './propositions-sync.service';
@@ -72,6 +73,39 @@ const MEETING: Meeting = {
   manifestId: 'manifest-1',
   manifestVersion: 3,
 };
+
+describe('publicCommentColumns (#1495)', () => {
+  const retrievedAt = new Date('2026-12-06T10:00:00Z');
+
+  it('writes a passage with when and from which archived agenda', () => {
+    expect(
+      publicCommentColumns({
+        ...MEETING,
+        publicComment: {
+          text: 'PUBLIC COMMENT: …',
+          retrievedAt,
+          sourceVersionId: 'sv-1',
+        },
+      }),
+    ).toEqual({
+      publicComment: 'PUBLIC COMMENT: …',
+      publicCommentRetrievedAt: retrievedAt,
+      publicCommentSourceVersionId: 'sv-1',
+    });
+  });
+
+  it('clears all three when the agenda no longer holds the passage', () => {
+    expect(publicCommentColumns({ ...MEETING, publicComment: null })).toEqual({
+      publicComment: null,
+      publicCommentRetrievedAt: null,
+      publicCommentSourceVersionId: null,
+    });
+  });
+
+  it('leaves the row as it was when the agenda was not read', () => {
+    expect(publicCommentColumns(MEETING)).toEqual({});
+  });
+});
 
 describe('meetingAttribution (meetings-phase-b.md §3)', () => {
   it('maps the run, the manifest and the page onto the columns', () => {

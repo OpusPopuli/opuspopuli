@@ -39,6 +39,7 @@ import { DomainMapperService } from "../mapping/domain-mapper.service.js";
 import { SelfHealingService } from "../healing/self-healing.service.js";
 import { BulkDownloadHandler } from "../handlers/bulk-download.handler.js";
 import { ApiIngestHandler } from "../handlers/api-ingest.handler.js";
+import { withPublicComment } from "../handlers/agenda-passage.js";
 import { PdfExtractHandler } from "../handlers/pdf-extract.handler.js";
 import { MinutesIngestHandler } from "../handlers/minutes-ingest.handler.js";
 import { DetailCrawlerService } from "../crawling/detail-crawler.service.js";
@@ -250,6 +251,42 @@ export class ScrapingPipelineService {
   }
 
   async execute<T>(
+    source: DataSourceConfig,
+    regionId: string,
+    onBatch?: BatchCallback<T>,
+    pipelineJobId?: string,
+    options?: PipelineExecuteOptions,
+  ): Promise<ExtractionResult<T>> {
+    const result = await this.route<T>(
+      source,
+      regionId,
+      onBatch,
+      pipelineJobId,
+      options,
+    );
+    return this.withPublicComment(source, regionId, result);
+  }
+
+  /**
+   * A meetings source that names a public-comment passage (#1495): each
+   * upcoming meeting's agenda is read for it, and what couldn't be shown is
+   * a warning on the run, logged here.
+   */
+  private async withPublicComment<T>(
+    source: DataSourceConfig,
+    regionId: string,
+    result: ExtractionResult<T>,
+  ): Promise<ExtractionResult<T>> {
+    const read = await withPublicComment(source, result, this.extraction, {
+      regionId,
+    });
+    for (const warning of read.warnings.slice(result.warnings.length)) {
+      this.logger.warn(warning);
+    }
+    return read;
+  }
+
+  private async route<T>(
     source: DataSourceConfig,
     regionId: string,
     onBatch?: BatchCallback<T>,

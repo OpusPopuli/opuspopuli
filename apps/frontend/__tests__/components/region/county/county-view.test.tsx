@@ -9,6 +9,7 @@ import {
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
   GET_NEXT_ELECTION,
+  GET_NEXT_MEETING,
   type NextElection,
   type CountyActivityData,
   type CountyStatistic,
@@ -166,6 +167,7 @@ const LOCATED_IN_SONOMA = [
 interface Answers {
   board?: CountyBoard;
   meetings?: CountyMeeting[];
+  meetingsError?: boolean;
   seat?: unknown[];
   thresholdsError?: boolean;
   viewError?: boolean;
@@ -203,6 +205,7 @@ function homeInSonoma() {
 function answer({
   board = NO_BOARD,
   meetings = [],
+  meetingsError = false,
   seat = [],
   thresholdsError = false,
   viewError = false,
@@ -226,6 +229,10 @@ function answer({
       { data: { countyStatistics: statistics }, failed: statisticsError },
     ],
     [GET_COUNTY_ACTIVITY, { data: activity, failed: activityError }],
+    [
+      GET_NEXT_MEETING,
+      { data: { upcomingMeetings: meetings }, failed: meetingsError },
+    ],
   ]);
   mockUseQuery.mockImplementation(
     (document: unknown, options: { skip?: boolean } = {}) => {
@@ -242,7 +249,7 @@ function answer({
       }
       if (document === GET_COUNTY_VIEW) {
         return {
-          data: { countyBoard: board, upcomingMeetings: meetings },
+          data: { countyBoard: board },
           loading: false,
         };
       }
@@ -483,8 +490,9 @@ describe("CountyView (#1477)", () => {
     expect(
       mockUseQuery.mock.calls.every(
         ([doc, options]) =>
-          ![GET_COUNTY_THRESHOLDS, GET_COUNTY_VIEW].includes(doc as never) ||
-          options?.skip === true,
+          ![GET_COUNTY_THRESHOLDS, GET_COUNTY_VIEW, GET_NEXT_MEETING].includes(
+            doc as never,
+          ) || options?.skip === true,
       ),
     ).toBe(true);
   });
@@ -934,5 +942,74 @@ describe("CountyView: the next election, kept current and in order (#1490)", () 
     } finally {
       await i18n.changeLanguage("en");
     }
+  });
+});
+
+describe("CountyView: how to comment at your next meeting (#1495)", () => {
+  const WITH_COMMENT: CountyMeeting = {
+    ...MEETING,
+    publicComment: {
+      text: "PUBLIC COMMENT: Comment in person, or in writing to clerk@county.example.gov.",
+      sourceUrl: "https://meetings.example.gov/agenda/1.pdf",
+      retrievedAt: "2026-12-06T10:00:00.000Z",
+      language: "en",
+    },
+  };
+
+  it("says how to comment under your next meeting, from its agenda", () => {
+    homeInSonoma();
+    answer({ board: BOARD, meetings: [WITH_COMMENT] });
+    render(<CountyView fips="06097" />);
+    expect(
+      screen.getByRole("heading", { level: 4, name: "How to comment" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^PUBLIC COMMENT:/)).toBeInTheDocument();
+  });
+
+  it("has no comment line when the agenda hasn't said (§3)", () => {
+    homeInSonoma();
+    answer({ board: BOARD, meetings: [{ ...MEETING, publicComment: null }] });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByText("How to comment")).not.toBeInTheDocument();
+  });
+
+  it("keeps another county's Act to one line, without the passage (Q10)", () => {
+    answer({ board: BOARD, meetings: [WITH_COMMENT] });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByText("How to comment")).not.toBeInTheDocument();
+  });
+});
+
+describe("CountyView: the next meeting, kept current (#1495)", () => {
+  it("always asks the network: next moves with the date, and the cache is kept", () => {
+    answer({ board: BOARD, meetings: [MEETING] });
+    render(<CountyView fips="06097" />);
+    expect(mockUseQuery).toHaveBeenCalledWith(
+      GET_NEXT_MEETING,
+      expect.objectContaining({
+        variables: { fips: "06097" },
+        fetchPolicy: "network-only",
+      }),
+    );
+  });
+
+  it("says in your Act band the next meeting couldn't be read, and keeps the board", () => {
+    homeInSonoma();
+    answer({ board: BOARD, meetingsError: true });
+    render(<CountyView fips="06097" />);
+    expect(
+      screen.getByText("The next meeting couldn't be loaded just now."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Your board: write to any member"),
+    ).toBeInTheDocument();
+  });
+
+  it("says so in another county's one-line Act too, rather than nothing", () => {
+    answer({ board: BOARD, meetingsError: true });
+    render(<CountyView fips="06097" />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The next meeting couldn't be loaded just now.",
+    );
   });
 });

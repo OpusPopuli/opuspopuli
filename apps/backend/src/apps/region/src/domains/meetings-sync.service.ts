@@ -50,6 +50,36 @@ export function meetingAttribution(meeting: Meeting): Omit<
 }
 
 /**
+ * A meeting's public-comment columns (#1495), from what its agenda gave this
+ * run:
+ *
+ * - a passage: written, with when the agenda was read and its archived PDF;
+ * - null (read, and the passage is gone): cleared, so instructions the agenda
+ *   no longer carries aren't shown as current;
+ * - absent (not read: past, no agenda, or a failed fetch): left as it was.
+ */
+export function publicCommentColumns(meeting: Meeting): {
+  publicComment?: string | null;
+  publicCommentRetrievedAt?: Date | null;
+  publicCommentSourceVersionId?: string | null;
+} {
+  const passage = meeting.publicComment;
+  if (passage === undefined) return {};
+  if (passage === null) {
+    return {
+      publicComment: null,
+      publicCommentRetrievedAt: null,
+      publicCommentSourceVersionId: null,
+    };
+  }
+  return {
+    publicComment: passage.text,
+    publicCommentRetrievedAt: new Date(passage.retrievedAt),
+    publicCommentSourceVersionId: passage.sourceVersionId ?? null,
+  };
+}
+
+/**
  * Minimal contract for the provider this service pulls meetings + minutes
  * from. Matches the subset of `RegionProviderService` / `IRegionPlugin` we
  * need; `fetchMeetingMinutes` is optional because regions onboard meetings
@@ -227,6 +257,7 @@ export class MeetingsSyncService {
             // stamped from a provider that can't name itself.
             ...(regionId === 'unknown' ? {} : { regionId }),
             ...meetingAttribution(meeting),
+            ...publicCommentColumns(meeting),
           };
           return this.db.meeting.upsert({
             where: { externalId: meeting.externalId },

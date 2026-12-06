@@ -98,9 +98,9 @@ const ANSWERS: Array<[RegExp, () => unknown]> = [
         districtLinesLoaded: false,
         members: [],
       },
-      upcomingMeetings: [],
     }),
   ],
+  [/upcomingMeetings\(/, () => ({ upcomingMeetings: [] })],
   [/countyThresholds/, () => ({ countyThresholds: [SONOMA_THRESHOLD] })],
   [/regionInfo/, () => ({ regionInfo: null })],
   [

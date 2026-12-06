@@ -61,7 +61,11 @@ import {
 } from './dto/region-search.args';
 import { PropositionFundingModel } from './models/proposition-funding.model';
 import { RepresentativeFundingModel } from './models/representative-funding.model';
-import { MeetingModel, PaginatedMeetings } from './models/meeting.model';
+import {
+  MeetingModel,
+  PaginatedMeetings,
+  PublicCommentModel,
+} from './models/meeting.model';
 import { ClaimBackfillResultModel } from './models/claim-backfill.model';
 import {
   ReconciliationSummaryModel,
@@ -126,6 +130,58 @@ import {
 import { CountyThresholdModel } from './models/county-threshold.model';
 import { toPublicContribution } from './region-query.service';
 import { committeeCandidateFields } from './committee-candidate-display';
+
+/** A meeting row as the API serves it: absent rather than null fields. */
+export function toMeetingModel(
+  row: MeetingRow,
+  now: Date = new Date(),
+): MeetingModel {
+  return {
+    ...row,
+    location: row.location ?? undefined,
+    agendaUrl: row.agendaUrl ?? undefined,
+    videoUrl: row.videoUrl ?? undefined,
+    publicComment: publicCommentOf(row, now),
+  };
+}
+
+/**
+ * A meeting's public-comment passage (#1495), cited to its agenda. Null
+ * without the passage, without the agenda it would be cited to, or once the
+ * meeting has begun: instructions for taking part (a webinar ID, a password)
+ * are for a meeting still to come. Rows may come through the region cache,
+ * so dates are read whether they're dates or strings.
+ */
+export function publicCommentOf(
+  row: MeetingRow,
+  now: Date = new Date(),
+): PublicCommentModel | null {
+  const { publicComment, publicCommentRetrievedAt, agendaUrl } = row;
+  if (typeof publicComment !== 'string' || publicComment === '') return null;
+  if (!publicCommentRetrievedAt || !agendaUrl) return null;
+  if (new Date(row.scheduledAt) < now) return null;
+  return {
+    text: publicComment,
+    sourceUrl: agendaUrl,
+    retrievedAt: new Date(publicCommentRetrievedAt),
+    language: row.publicCommentLanguage ?? null,
+  };
+}
+
+/** The meeting columns the API serves. */
+type MeetingRow = Omit<
+  MeetingModel,
+  'location' | 'agendaUrl' | 'videoUrl' | 'publicComment'
+> & {
+  location?: string | null;
+  agendaUrl?: string | null;
+  videoUrl?: string | null;
+  // A row's column; `getMeetings` is typed as models while it returns rows.
+  publicComment?: string | PublicCommentModel | null;
+  publicCommentRetrievedAt?: Date | null;
+  /** From the region's config, where the query knows the county (#1495). */
+  publicCommentLanguage?: string | null;
+};
 
 /**
  * Region Resolver
@@ -474,7 +530,8 @@ export class RegionResolver {
     @Args() { skip, take }: PaginationArgs,
     @Args({ name: 'body', type: () => String, nullable: true }) body?: string,
   ): Promise<PaginatedMeetings> {
-    return this.regionService.getMeetings(skip, take, body);
+    const page = await this.regionService.getMeetings(skip, take, body);
+    return { ...page, items: page.items.map((row) => toMeetingModel(row)) };
   }
 
   /**
@@ -486,14 +543,7 @@ export class RegionResolver {
     @Args({ name: 'id', type: () => ID }) id: string,
   ): Promise<MeetingModel | null> {
     const result = await this.regionService.getMeeting(id);
-    if (!result) return null;
-    // Convert database nulls to GraphQL undefined
-    return {
-      ...result,
-      location: result.location ?? undefined,
-      agendaUrl: result.agendaUrl ?? undefined,
-      videoUrl: result.videoUrl ?? undefined,
-    };
+    return result ? toMeetingModel(result) : null;
   }
 
   /**
@@ -1256,12 +1306,7 @@ export class RegionResolver {
     @Args() { fips, take }: UpcomingMeetingsArgs,
   ): Promise<MeetingModel[]> {
     const meetings = await this.regionService.getUpcomingMeetings(fips, take);
-    return meetings.map((m) => ({
-      ...m,
-      location: m.location ?? undefined,
-      agendaUrl: m.agendaUrl ?? undefined,
-      videoUrl: m.videoUrl ?? undefined,
-    }));
+    return meetings.map((row) => toMeetingModel(row));
   }
 
   /**

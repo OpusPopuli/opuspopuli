@@ -10,6 +10,7 @@ import { CountyView } from "@/components/region/county/CountyView";
 import {
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
+  GET_NEXT_MEETING,
   type CountyThreshold,
 } from "@/lib/graphql/counties";
 import { COUNTY_SUPERVISORS_AT } from "@/lib/graphql/region";
@@ -69,6 +70,12 @@ beforeEach(() => {
               districtLinesLoaded: false,
               members: ["1", "2", "3", "4", "5"].map(member),
             },
+          },
+          loading: false,
+        };
+      if (doc === GET_NEXT_MEETING)
+        return {
+          data: {
             upcomingMeetings: [
               {
                 id: "mt",
@@ -76,6 +83,12 @@ beforeEach(() => {
                 body: "Board of Supervisors",
                 scheduledAt: "2026-12-08T00:00:00.000Z",
                 agendaUrl: "https://county.example/agenda",
+                publicComment: {
+                  text: "PUBLIC COMMENT: Comment in person, or in writing to clerk@county.example.gov.",
+                  sourceUrl: "https://county.example/agenda",
+                  retrievedAt: "2026-12-06T10:00:00.000Z",
+                  language: "en",
+                },
               },
             ],
           },

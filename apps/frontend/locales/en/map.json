@@ -50,7 +50,13 @@
       "electionFailed": "The election calendar couldn't be loaded just now.",
       "registerPassed": "The registration deadline was {{date}}",
       "mailBallotPassed": "The deadline to request a mail ballot was {{date}}",
-      "countySpecial": "county special election"
+      "countySpecial": "county special election",
+      "howToComment": "How to comment",
+      "commentFromAgenda": "In the county's own words, from this meeting's agenda:",
+      "commentSource": "Meeting agenda",
+      "meetingFailed": "The next meeting couldn't be loaded just now.",
+      "commentMore": "Show the agenda's full instructions",
+      "commentLess": "Show less"
     },
     "leverage": {
       "title": "Where your effort counts",

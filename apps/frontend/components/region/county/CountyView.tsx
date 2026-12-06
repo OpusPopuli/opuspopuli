@@ -7,12 +7,14 @@ import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import {
   GET_COUNTY_ACTIVITY,
+  GET_NEXT_MEETING,
   GET_COUNTY_STATISTICS,
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
   GET_NEXT_ELECTION,
   type NextElectionData,
   type CountyActivityData,
+  type NextMeetingData,
   type CountyStatisticsData,
   type CountyThresholdsData,
   type CountyViewData,
@@ -100,6 +102,14 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     variables: { fips },
     skip: !valid,
   });
+  // The next meeting: always from the network, as the election is. "Next"
+  // moves with the date and its comment instructions change each meeting,
+  // and the cache is persisted, so a cached answer could show a past one.
+  const nextMeeting = useQuery<NextMeetingData>(GET_NEXT_MEETING, {
+    variables: { fips },
+    skip: !valid,
+    fetchPolicy: "network-only",
+  });
   // Meetings and measures: their own read, failing in their own theme.
   const activityRead = useQuery<CountyActivityData>(GET_COUNTY_ACTIVITY, {
     variables: { fips, since: activitySince() },
@@ -149,6 +159,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     !shapeRead.settled ||
     thresholds.loading ||
     view.loading ||
+    nextMeeting.loading ||
     stats.loading ||
     activityRead.loading ||
     nextElection.loading ||
@@ -160,7 +171,9 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   }
 
   const board = view.data?.countyBoard;
-  const meeting = view.data?.upcomingMeetings[0] ?? null;
+  const meeting = nextMeeting.data?.upcomingMeetings[0] ?? null;
+  // A failed read is said where the meeting would be, not shown as none.
+  const meetingFailed = Boolean(nextMeeting.error);
   const electionFailed = isHome && Boolean(nextElection.error);
   const election = isHome ? (nextElection.data?.nextElection ?? null) : null;
   // Your own seat only where district lines place you in one (§2.9). The
@@ -182,7 +195,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     hasThreshold: true,
     hasShape: shapes !== null,
     boardLoaded: Boolean(board?.loaded),
-    hasNextMeeting: meeting !== null,
+    hasNextMeeting: meeting !== null || meetingFailed,
     // A failed read is said in the band, not shown as no election.
     hasNextElection: election !== null || electionFailed,
     hasOwnSeat: ownSeat !== null,
@@ -201,6 +214,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     act: () => (
       <ActBand
         meeting={meeting}
+        meetingFailed={meetingFailed}
         election={election}
         electionFailed={electionFailed}
         ownSeat={ownSeat}
@@ -208,7 +222,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         legislators={legislators}
       />
     ),
-    actLine: () => (meeting ? <ActLine meeting={meeting} /> : null),
+    actLine: () => <ActLine meeting={meeting} failed={meetingFailed} />,
     shape: () => (shapes ? <CountyShape shapes={shapes} /> : null),
     leverage: () => (
       <LeverageSection county={county} seatCount={board?.seatCount ?? 0} />

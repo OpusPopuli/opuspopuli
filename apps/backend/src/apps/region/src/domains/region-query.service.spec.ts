@@ -6,6 +6,7 @@ import {
   calendarDay,
   groupIntoBallots,
   meetingsSourceOf,
+  publicCommentLanguageOf,
   recentElectionDays,
 } from './region-query.service';
 import { RegionCacheService } from './region-cache.service';
@@ -2057,6 +2058,37 @@ describe('RegionQueryService — searchRegion additive fields (#1180)', () => {
       10,
     );
     expect(page.counts.map((c) => c.count)).toEqual([7, 3, 2]);
+  });
+});
+
+describe('publicCommentLanguageOf (#1495)', () => {
+  const meetings = (language?: string) => ({
+    url: 'https://a.example/events',
+    dataType: 'meetings',
+    ...(language && {
+      publicComment: { from: 'A:', to: 'B:', language },
+    }),
+  });
+
+  it("is the language a region's meetings source names", () => {
+    expect(
+      publicCommentLanguageOf({ dataSources: [meetings('en'), meetings()] }),
+    ).toBe('en');
+  });
+
+  it.each([
+    ['no config', null],
+    ['no publicComment', { dataSources: [meetings()] }],
+    [
+      'sources that disagree',
+      { dataSources: [meetings('en'), meetings('es')] },
+    ],
+    [
+      'a language on a source that is not meetings',
+      { dataSources: [{ ...meetings('en'), dataType: 'bills' }] },
+    ],
+  ])('is null with %s', (_name, config) => {
+    expect(publicCommentLanguageOf(config)).toBeNull();
   });
 });
 

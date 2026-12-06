@@ -4,7 +4,7 @@ import { createMock } from '@golevelup/ts-jest';
 
 import { AUDIT_METADATA_KEY } from 'src/common/decorators/audit.decorator';
 import { IS_PUBLIC_KEY } from 'src/common/decorators/public.decorator';
-import { RegionResolver } from './region.resolver';
+import { publicCommentOf, RegionResolver } from './region.resolver';
 import { RegionSearchService } from './region-search.service';
 import { RegionDomainService } from './region.service';
 import { PipelineJobService } from './pipeline-job.service';
@@ -585,8 +585,45 @@ describe('RegionResolver', () => {
 
       const result = await resolver.meetings({ skip: 0, take: 10 });
 
-      expect(result).toEqual(mockPaginatedResult);
+      // Each row as the API serves it (#1495): absent, not null, fields, and
+      // no public comment where no agenda has been read.
+      expect(result).toEqual({
+        ...mockPaginatedResult,
+        items: [
+          {
+            ...mockMeeting,
+            location: undefined,
+            agendaUrl: undefined,
+            videoUrl: undefined,
+            publicComment: null,
+          },
+        ],
+      });
       expect(regionService.getMeetings).toHaveBeenCalledWith(0, 10, undefined);
+    });
+
+    it("serves a listed meeting's public comment as an object, not its column (#1495)", async () => {
+      const upcoming = {
+        ...mockMeeting,
+        scheduledAt: new Date(Date.now() + 86_400_000),
+        agendaUrl: 'https://meetings.example.gov/agenda/1.pdf',
+        publicComment: 'PUBLIC COMMENT: Speak in person.',
+        publicCommentRetrievedAt: new Date('2026-12-06T10:00:00Z'),
+      };
+      regionService.getMeetings.mockResolvedValue({
+        items: [upcoming],
+        total: 1,
+        hasMore: false,
+      } as never);
+
+      const result = await resolver.meetings({ skip: 0, take: 10 });
+
+      expect(result.items[0].publicComment).toEqual({
+        text: 'PUBLIC COMMENT: Speak in person.',
+        sourceUrl: 'https://meetings.example.gov/agenda/1.pdf',
+        retrievedAt: new Date('2026-12-06T10:00:00Z'),
+        language: null,
+      });
     });
   });
 
@@ -596,12 +633,14 @@ describe('RegionResolver', () => {
 
       const result = await resolver.meeting('1');
 
-      // Resolver converts null to undefined for optional fields
+      // Resolver converts null to undefined for optional fields; no
+      // agenda has been read, so there's no public comment (#1495).
       expect(result).toEqual({
         ...mockMeeting,
         location: undefined,
         agendaUrl: undefined,
         videoUrl: undefined,
+        publicComment: null,
       });
       expect(regionService.getMeeting).toHaveBeenCalledWith('1');
     });
@@ -1723,5 +1762,63 @@ describe('RegionResolver', () => {
         queueService.removeJobIfPending.mock.calls.map(([, id]) => id),
       ).toEqual(['parent-1-bills']);
     });
+  });
+});
+
+describe('publicCommentOf (#1495)', () => {
+  const row = {
+    id: 'm1',
+    externalId: 'example-1',
+    title: 'Board of Supervisors',
+    body: 'Board of Supervisors',
+    scheduledAt: new Date('2027-01-05T17:00:00Z'),
+    location: null,
+    agendaUrl: 'https://meetings.example.gov/agenda/1.pdf',
+    videoUrl: null,
+    createdAt: new Date('2026-12-01T00:00:00Z'),
+    updatedAt: new Date('2026-12-06T00:00:00Z'),
+    publicComment: 'PUBLIC COMMENT: Speak in person or write to the clerk.',
+    publicCommentRetrievedAt: new Date('2026-12-06T10:00:00Z'),
+  };
+
+  const BEFORE = new Date('2027-01-01T00:00:00Z');
+
+  it('cites the passage to the agenda it was read from', () => {
+    expect(publicCommentOf(row, BEFORE)).toEqual({
+      text: 'PUBLIC COMMENT: Speak in person or write to the clerk.',
+      sourceUrl: 'https://meetings.example.gov/agenda/1.pdf',
+      retrievedAt: new Date('2026-12-06T10:00:00Z'),
+      language: null,
+    });
+  });
+
+  it("carries the agendas' language where the query knows it", () => {
+    expect(
+      publicCommentOf({ ...row, publicCommentLanguage: 'en' }, BEFORE)
+        ?.language,
+    ).toBe('en');
+  });
+
+  it.each([
+    ['no passage', { publicComment: null }],
+    ['no date it was read', { publicCommentRetrievedAt: null }],
+    ['no agenda to cite', { agendaUrl: null }],
+  ])('is null with %s', (_name, change) => {
+    expect(publicCommentOf({ ...row, ...change }, BEFORE)).toBeNull();
+  });
+
+  it('is null once the meeting has begun: its instructions were for taking part', () => {
+    expect(publicCommentOf(row, new Date('2027-01-05T17:00:01Z'))).toBeNull();
+  });
+
+  it('reads dates that came through the region cache as strings', () => {
+    const cached = {
+      ...row,
+      scheduledAt: '2027-01-05T17:00:00.000Z',
+      publicCommentRetrievedAt: '2026-12-06T10:00:00.000Z',
+    } as unknown as typeof row;
+    expect(publicCommentOf(cached, BEFORE)?.retrievedAt).toEqual(
+      new Date('2026-12-06T10:00:00Z'),
+    );
   });
 });

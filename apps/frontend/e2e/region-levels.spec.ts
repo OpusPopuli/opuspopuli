@@ -39,9 +39,9 @@ function answer(query: string): unknown {
         districtLinesLoaded: false,
         members: [],
       },
-      upcomingMeetings: [],
     };
   }
+  if (query.includes("upcomingMeetings(")) return { upcomingMeetings: [] };
   if (query.includes("countyThresholds")) return { countyThresholds: [SONOMA] };
   if (query.includes("regionInfo")) {
     return {

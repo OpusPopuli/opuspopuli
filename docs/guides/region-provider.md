@@ -384,6 +384,7 @@ Otherwise the load runs and the per-row tally lives on `counts` (`existing`, `up
 | `pdf` | `PdfSourceConfig` | No | Configuration for `pdf` sources |
 | `billDiscovery` | `BillDiscoveryConfig` | No | Configuration for `bills` sources on legislature sites |
 | `linkDiscovery` | `LinkDiscoveryConfig` | No | Hub navigation for `html_scrape` sources whose URL is a multi-level hub rather than the data page |
+| `publicComment` | `PublicCommentConfig` | No | On a `meetings` source: read each upcoming meeting's agenda for how to give public comment. See [Public comment from agendas](#public-comment-from-agendas) |
 
 ### BulkDownloadConfig Fields
 
@@ -416,6 +417,15 @@ Otherwise the load runs and the per-row tally lives on `counts` (`existing`, `up
 | `pageParam` | `string` | No | Query param name for page/offset |
 | `limitParam` | `string` | No | Query param name for page size |
 | `limit` | `number` | No | Items per page (default: 100) |
+
+### PublicCommentConfig Fields
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `from` | `string` | Yes | The label the passage starts with, as the agenda prints it (kept). Literal text, not a pattern |
+| `to` | `string` | Yes | The label of the section after the passage (not kept). Literal text |
+| `language` | `string` | Yes | The agendas' language as a BCP 47 tag, e.g. `"en"`. The passage is shown word for word, so a page in another language marks it with this (WCAG 2.2, 3.1.2) |
+| `dropLines` | `string[]` | No | Regular expressions for page furniture inside the passage (a footer, a running header), each matched against a whole line with its whitespace collapsed |
 
 ### BillDiscoveryConfig Fields
 
@@ -492,8 +502,38 @@ interface Meeting {
   location?: string;     // Physical location
   agendaUrl?: string;    // Link to agenda
   videoUrl?: string;     // Link to video recording
+  publicComment?: AgendaPassage | null; // Read from the agenda (publicComment)
 }
 ```
+
+#### Public comment from agendas
+
+A county board prints how to be heard (in person, remotely, in writing) in every meeting's agenda, and its remote details change with each meeting, so the platform reads them per meeting (#1495). Adding a county's is config only: give its `meetings` source a `publicComment` block.
+
+```json
+{
+  "url": "https://webapi.legistar.com/v1/example-county/events",
+  "dataType": "meetings",
+  "sourceType": "api",
+  "api": { "fieldMappings": { "EventAgendaFile": "agendaUrl" } },
+  "publicComment": {
+    "from": "PUBLIC COMMENT:",
+    "to": "AGENDAS AND MATERIALS:",
+    "language": "en",
+    "dropLines": ["Page \\d+ of \\d+"]
+  }
+}
+```
+
+How it reads:
+
+- after the source's meetings are mapped, the agenda of each upcoming meeting that has an `agendaUrl` (at most 10 a run, soonest first) is fetched, archived and parsed, as minutes PDFs are;
+- the passage runs from `from` to `to`. Lines matching `dropLines`, and the extractor's page markers, are dropped, and lines the PDF layout wrapped are rejoined. The words are never changed;
+- **when an agenda no longer holds the passage, or can't be fetched**, the meeting's instructions are cleared and the run logs a warning. Instructions that this meeting's agenda doesn't confirm are never shown, since last week's webinar ID cited to this week's agenda would be wrong. A `dropLines` pattern that doesn't compile is one warning, and that run reads no agendas;
+- once a meeting has begun, its instructions are no longer served;
+- the county page shows the passage under the next meeting, quoted, with its links and email addresses followable, and cites the agenda and the day it was read. With no passage, there's no comment line.
+
+To find the labels, extract an agenda's text with the platform's PDF extractor (the regions repo's `sonoma-agenda-public-comment.spec.ts` shows how) and look for the heading that opens the instructions and the one after them. Record that text as a fixture beside a test, as Sonoma's is.
 
 ### Representative
 

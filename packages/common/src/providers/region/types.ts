@@ -272,6 +272,20 @@ export interface Meeting extends RowProvenance {
   minutes?: string;
   /** The source's key URL — the list page the row came from. */
   sourceUrl?: string;
+  /**
+   * How to give public comment, in the agenda's own words (#1495). Absent
+   * when the agenda wasn't read this run; null when it was read and the
+   * passage wasn't in it, so instructions that were there aren't kept.
+   */
+  publicComment?: AgendaPassage | null;
+}
+
+/** A passage read from a meeting's agenda, with where and when (#1495). */
+export interface AgendaPassage {
+  text: string;
+  retrievedAt: Date;
+  /** The archived agenda PDF it came from, when the archive is bound. */
+  sourceVersionId?: string;
 }
 
 /**
