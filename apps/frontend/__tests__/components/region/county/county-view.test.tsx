@@ -7,6 +7,8 @@ import {
   GET_COUNTY_STATISTICS,
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
+  GET_NEXT_ELECTION,
+  type NextElection,
   type CountyStatistic,
   type CountyBoard,
   type CountyMeeting,
@@ -168,6 +170,8 @@ interface Answers {
   seatLoading?: boolean;
   statistics?: CountyStatistic[];
   statisticsError?: boolean;
+  election?: NextElection | null;
+  electionError?: boolean;
 }
 
 function answer({
@@ -180,10 +184,17 @@ function answer({
   alpine = ALPINE,
   statistics = [],
   statisticsError = false,
+  election = null,
+  electionError = false,
 }: Answers & { alpine?: CountyThreshold } = {}) {
   mockUseQuery.mockImplementation(
     (document: unknown, options: { skip?: boolean } = {}) => {
       if (options.skip) return { data: undefined, loading: false };
+      if (document === GET_NEXT_ELECTION) {
+        return electionError
+          ? { data: undefined, loading: false, error: new Error("down") }
+          : { data: { nextElection: election }, loading: false };
+      }
       if (document === GET_COUNTY_STATISTICS) {
         return statisticsError
           ? { data: undefined, loading: false, error: new Error("down") }
@@ -636,5 +647,103 @@ describe("CountyView: Know your county (#1490)", () => {
       screen.getByText("This county's figures couldn't be loaded just now."),
     ).toBeInTheDocument();
     expect(screen.getByText("Where your effort counts")).toBeInTheDocument();
+  });
+});
+
+describe("CountyView: the next election in your Act band (#1490)", () => {
+  const ELECTION: NextElection = {
+    fips: "06097",
+    date: "2028-03-07",
+    kind: "primary",
+    name: "Presidential Primary Election",
+    countySpecial: false,
+    registrationDeadline: "2028-02-21",
+    vbmRequestDeadline: "2028-02-29",
+    sourceUrl: "https://elections.example.gov/key-dates",
+    retrievedAt: "2026-12-06T00:00:00.000Z",
+    measuresLoaded: true,
+    measures: [
+      { id: "m-a", title: "Measure A: Library Funding" },
+      { id: "m-b", title: "Measure B: Roads" },
+    ],
+  };
+  const home = () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+  };
+  const act = () => screen.getByRole("region", { name: "What you can do" });
+
+  it("gives the day, the deadlines its calendar states, the county's measures and the source", () => {
+    home();
+    answer({ election: ELECTION, seat: [] });
+    render(<CountyView fips="06097" />);
+    const band = act();
+    expect(within(band).getByText("Next election")).toBeInTheDocument();
+    expect(
+      within(band).getByText("Presidential Primary Election", { exact: false }),
+    ).toBeInTheDocument();
+    expect(within(band).getByText(/Register to vote by/)).toBeInTheDocument();
+    expect(
+      within(band).getByText(/Request a mail ballot by/),
+    ).toBeInTheDocument();
+    expect(
+      within(band).getByText("2 county measures on this ballot"),
+    ).toBeInTheDocument();
+    expect(
+      within(band).getByRole("link", { name: "Measure A: Library Funding" }),
+    ).toHaveAttribute("href", "/region/propositions/m-a");
+    expect(
+      within(band).getByRole("link", { name: "Election calendar" }),
+    ).toHaveAttribute("href", "https://elections.example.gov/key-dates");
+  });
+
+  it("states no deadline the calendar doesn't, and says no measures only when they're loaded", () => {
+    home();
+    answer({
+      election: {
+        ...ELECTION,
+        registrationDeadline: null,
+        vbmRequestDeadline: null,
+        measures: [],
+      },
+      seat: [],
+    });
+    const { unmount } = render(<CountyView fips="06097" />);
+    expect(
+      within(act()).queryByText(/Register to vote by/),
+    ).not.toBeInTheDocument();
+    expect(
+      within(act()).getByText("No county measures on this ballot."),
+    ).toBeInTheDocument();
+    unmount();
+
+    answer({
+      election: { ...ELECTION, measuresLoaded: false, measures: [] },
+      seat: [],
+    });
+    render(<CountyView fips="06097" />);
+    expect(within(act()).queryByText(/county measure/)).not.toBeInTheDocument();
+  });
+
+  it("says the calendar couldn't be read, rather than showing no election", () => {
+    home();
+    answer({ electionError: true, seat: [] });
+    render(<CountyView fips="06097" />);
+    expect(within(act()).getByRole("status")).toHaveTextContent(
+      "The election calendar couldn't be loaded just now.",
+    );
+  });
+
+  it("doesn't ask for another county's election: its Act stays one line (Q10)", () => {
+    answer({ election: ELECTION });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByText("Next election")).not.toBeInTheDocument();
+    const asked = mockUseQuery.mock.calls.filter(
+      ([doc]) => doc === GET_NEXT_ELECTION,
+    );
+    expect(asked.every(([, options]) => options?.skip)).toBe(true);
   });
 });

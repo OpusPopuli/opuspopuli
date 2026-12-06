@@ -9,6 +9,8 @@ import {
   GET_COUNTY_STATISTICS,
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
+  GET_NEXT_ELECTION,
+  type NextElectionData,
   type CountyStatisticsData,
   type CountyThresholdsData,
   type CountyViewData,
@@ -97,6 +99,11 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
 
   const { jurisdictions, homeFips, loading: placeLoading } = useJurisdictions();
   const isHome = homeFips === fips;
+  // Only your own county's Act band has the election (Q10).
+  const nextElection = useQuery<NextElectionData>(GET_NEXT_ELECTION, {
+    variables: { fips },
+    skip: !valid || !isHome,
+  });
   const seat = useCountySupervisorsStatus({ skip: !isHome });
   const reps = useStateLegislatorsStatus(isHome ? jurisdictions : []);
   const supervisors = seat.supervisors;
@@ -129,6 +136,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     thresholds.loading ||
     view.loading ||
     stats.loading ||
+    nextElection.loading ||
     placeLoading ||
     seat.loading ||
     reps.loading;
@@ -138,6 +146,8 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
 
   const board = view.data?.countyBoard;
   const meeting = view.data?.upcomingMeetings[0] ?? null;
+  const electionFailed = isHome && Boolean(nextElection.error);
+  const election = isHome ? (nextElection.data?.nextElection ?? null) : null;
   // Your own seat only where district lines place you in one (§2.9). The
   // seat lookup returns the whole board when it can't place you, so one row
   // means "yours" only on a board with more than one seat.
@@ -156,6 +166,8 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     hasShape: shapes !== null,
     boardLoaded: Boolean(board?.loaded),
     hasNextMeeting: meeting !== null,
+    // A failed read is said in the band, not shown as no election.
+    hasNextElection: election !== null || electionFailed,
     hasOwnSeat: ownSeat !== null,
     hasLegislators: legislators.length > 0,
     hasStatistics: Boolean(stats.error) || themesOf(statistics).length > 0,
@@ -168,6 +180,8 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     act: () => (
       <ActBand
         meeting={meeting}
+        election={election}
+        electionFailed={electionFailed}
         ownSeat={ownSeat}
         board={boardInAct(facts) ? (board?.members ?? null) : null}
         legislators={legislators}

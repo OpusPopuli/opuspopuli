@@ -7,7 +7,9 @@ import type {
   CountyBoardMember,
   CountyMeeting,
   CountyThreshold,
+  NextElection,
 } from "@/lib/graphql/counties";
+import { retrievedOn, SourceLink } from "@/components/map/ShapeSources";
 import type { Representative } from "@/lib/graphql/region";
 import { residentsPerSeat } from "@/lib/region/county-sections";
 import { formatDate } from "@/lib/format";
@@ -233,11 +235,17 @@ function MeetingLine({ meeting }: Readonly<{ meeting: CountyMeeting }>) {
  */
 export function ActBand({
   meeting,
+  election,
+  electionFailed = false,
   ownSeat,
   board,
   legislators,
 }: Readonly<{
   meeting: CountyMeeting | null;
+  /** The next election on the calendar, with its stated deadlines. */
+  election: NextElection | null;
+  /** The calendar couldn't be read: said, rather than shown as none. */
+  electionFailed?: boolean;
   /** Your own supervisor, when your district resolved to one seat. */
   ownSeat: Representative | null;
   /** The whole board, when no single seat is yours. */
@@ -258,6 +266,17 @@ export function ActBand({
               {t("countyView.act.nextMeeting")}
             </h3>
             <MeetingLine meeting={meeting} />
+          </div>
+        )}
+        {election && <ElectionBlock election={election} />}
+        {!election && electionFailed && (
+          <div>
+            <h3 className="text-sm font-semibold text-content-dim">
+              {t("countyView.act.nextElection")}
+            </h3>
+            <p role="status" className="text-sm text-content-dim">
+              {t("countyView.act.electionFailed")}
+            </p>
           </div>
         )}
         {ownSeat && (
@@ -305,6 +324,95 @@ export function ActBand({
         )}
       </div>
     </Section>
+  );
+}
+
+/**
+ * The next election (#1490, plan §5.3): its name and day, the deadlines its
+ * calendar states (none is ever computed), the county's measures on that
+ * ballot, and where the dates come from. "No county measures" is said only
+ * when the county's measures are in the record; otherwise nothing is.
+ */
+function ElectionBlock({ election }: Readonly<{ election: NextElection }>) {
+  const { t } = useTranslation("map");
+  return (
+    <div>
+      <h3 className="text-sm font-semibold text-content-dim">
+        {t("countyView.act.nextElection")}
+      </h3>
+      <p>
+        <span className="font-semibold text-content">
+          {formatDate(election.date)}
+        </span>
+        {" · "}
+        {election.name}
+      </p>
+      {(election.registrationDeadline || election.vbmRequestDeadline) && (
+        <ul className="mt-1 space-y-0.5 text-sm text-content">
+          {election.registrationDeadline && (
+            <li>
+              {t("countyView.act.registerBy", {
+                date: formatDate(election.registrationDeadline),
+              })}
+            </li>
+          )}
+          {election.vbmRequestDeadline && (
+            <li>
+              {t("countyView.act.mailBallotBy", {
+                date: formatDate(election.vbmRequestDeadline),
+              })}
+            </li>
+          )}
+        </ul>
+      )}
+      <ElectionMeasures election={election} />
+      <p className="mt-1 text-xs text-content-dim">
+        <SourceLink
+          source={{
+            name: election.name,
+            url: election.sourceUrl,
+            retrievedAt: election.retrievedAt,
+          }}
+        >
+          {t("countyView.act.electionSource")}
+        </SourceLink>
+        {", "}
+        {t("preview.retrieved", { date: retrievedOn(election.retrievedAt) })}
+      </p>
+    </div>
+  );
+}
+
+/** The county's measures on the next ballot, where they're in the record. */
+function ElectionMeasures({ election }: Readonly<{ election: NextElection }>) {
+  const { t } = useTranslation("map");
+  if (!election.measuresLoaded) return null;
+  if (election.measures.length === 0) {
+    return (
+      <p className="mt-1 text-sm text-content-dim">
+        {t("countyView.act.noMeasures")}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-2">
+      <p className="text-sm text-content-dim">
+        {t("countyView.act.measures", { count: election.measures.length })}
+      </p>
+      <ul className="mt-1 space-y-1">
+        {election.measures.map((measure) => (
+          <li key={measure.id}>
+            <Link
+              href={`/region/propositions/${encodeURIComponent(measure.id)}`}
+              prefetch={false}
+              className="font-semibold text-content underline-offset-2 hover:underline"
+            >
+              {measure.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

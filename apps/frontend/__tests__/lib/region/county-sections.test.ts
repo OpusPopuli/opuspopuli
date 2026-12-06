@@ -12,6 +12,7 @@ const NOTHING: CountyFacts = {
   hasShape: false,
   boardLoaded: false,
   hasNextMeeting: false,
+  hasNextElection: false,
   hasOwnSeat: false,
   hasLegislators: false,
   hasStatistics: false,
@@ -99,5 +100,19 @@ describe("Know your county's place (#1490)", () => {
 
   it("isn't listed for a county without figures", () => {
     expect(countySections(NOTHING)).not.toContain("know");
+  });
+});
+
+describe("the next election in your Act band (#1490)", () => {
+  it("gives your county an Act band for its next election alone", () => {
+    expect(
+      countySections({ ...NOTHING, isHome: true, hasNextElection: true })[0],
+    ).toBe("act");
+  });
+
+  it("gives another county no Act line for an election (Q10)", () => {
+    expect(countySections({ ...NOTHING, hasNextElection: true })).toEqual([
+      "leverage",
+    ]);
   });
 });
