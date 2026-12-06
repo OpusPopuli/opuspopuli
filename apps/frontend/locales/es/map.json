@@ -94,6 +94,10 @@
         "housing": {
           "name": "Vivienda",
           "teaser": "El uso del suelo lo deciden los supervisores"
+        },
+        "civic": {
+          "name": "Actividad cívica",
+          "teaser": "Dónde se toman las decisiones, en público"
         }
       },
       "figures": {
@@ -144,10 +148,25 @@
         "rent_burden": {
           "label": "de los inquilinos paga el 30 % o más de sus ingresos en alquiler",
           "why": "La medida habitual de la presión por vivienda."
+        },
+        "meetings": {
+          "label_one": "reunión de la junta en los últimos 12 meses",
+          "label_other": "reuniones de la junta en los últimos 12 meses",
+          "why": "Donde el condado toma sus decisiones, a la vista de todos."
+        },
+        "measures": {
+          "label_one": "medida en las boletas recientes del condado",
+          "label_other": "medidas en las boletas recientes del condado",
+          "why": "Preguntas que los votantes del condado decidieron por sí mismos."
         }
       },
       "provenance": "{{vintage}}, consultado el {{date}}",
-      "sourceFor": "(fuente de: {{figure}})"
+      "sourceFor": "(fuente de: {{figure}})",
+      "activityFailed": "No se pudieron cargar las reuniones y medidas de este condado en este momento.",
+      "meetingRecord": "Registro de reuniones",
+      "retrieved": "consultado el {{date}}",
+      "ballot_one": "{{date}}, {{count}} medida",
+      "ballot_other": "{{date}}, {{count}} medidas"
     }
   },
   "countiesTitle": "Todos los condados",

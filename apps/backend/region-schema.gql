@@ -1042,6 +1042,30 @@ type NextElectionModel {
 }
 
 """
+How many meetings a county has held since a date, with the source of its meeting record.
+"""
+type MeetingsCountModel {
+  """County FIPS code."""
+  fips: String!
+
+  """Counted from this date."""
+  since: DateTime!
+
+  """
+  Meetings held between `since` and now. Meetings still to come are not counted.
+  """
+  count: Int!
+
+  """
+  Where the county's meeting record is read from: its region's one meetings source. Null when the region declares more than one, or none.
+  """
+  sourceUrl: String
+
+  """When the county's meeting record was last written."""
+  retrievedAt: DateTime!
+}
+
+"""
 The adjacent county with the lowest signature requirement. Null only if a county touches no other, which no California county does.
 """
 type CheapestNeighborModel {
@@ -1236,7 +1260,7 @@ type Query {
   ): CountyMeasuresModel!
 
   """
-  How many meetings a county has had since a date. Null when the county's meetings aren't in the record.
+  How many meetings a county has held since a date, with its record's source. Null when the county's meetings aren't in the record, or the record doesn't reach back to `since`.
   """
   meetingsCount(
     """County FIPS code, e.g. "06097"."""
@@ -1244,7 +1268,7 @@ type Query {
 
     """Count meetings scheduled on or after this."""
     since: DateTime!
-  ): Int
+  ): MeetingsCountModel
   regionSyncJob(jobId: ID!): RegionSyncJob
   recentRegionSyncJobs(limit: Int = 20): [RegionSyncJob!]!
   scheduledSyncJobs: [ScheduledSyncJob!]!

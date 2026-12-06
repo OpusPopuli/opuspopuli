@@ -6,16 +6,22 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import {
+  GET_COUNTY_ACTIVITY,
   GET_COUNTY_STATISTICS,
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
   GET_NEXT_ELECTION,
   type NextElectionData,
+  type CountyActivityData,
   type CountyStatisticsData,
   type CountyThresholdsData,
   type CountyViewData,
 } from "@/lib/graphql/counties";
-import { themesOf } from "@/lib/region/county-themes";
+import {
+  activitySince,
+  civicActivityOf,
+  themesOf,
+} from "@/lib/region/county-themes";
 import { isCountyFips } from "@/lib/shapes";
 import { countyHref } from "@/lib/region/counties";
 import { useCountyShapesFileState } from "@/lib/shapes/use-shape-file";
@@ -94,6 +100,11 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     variables: { fips },
     skip: !valid,
   });
+  // Meetings and measures: their own read, failing in their own theme.
+  const activityRead = useQuery<CountyActivityData>(GET_COUNTY_ACTIVITY, {
+    variables: { fips, since: activitySince() },
+    skip: !valid,
+  });
   const shapeRead = useCountyShapesFileState(fips, !valid);
   const shapes = shapeRead.value;
 
@@ -139,6 +150,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     thresholds.loading ||
     view.loading ||
     stats.loading ||
+    activityRead.loading ||
     nextElection.loading ||
     placeLoading ||
     seat.loading ||
@@ -163,6 +175,8 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       : null;
 
   const statistics = stats.data?.countyStatistics ?? [];
+  const activity = civicActivityOf(activityRead.data);
+  const activityFailed = Boolean(activityRead.error);
   const facts: CountyFacts = {
     isHome,
     hasThreshold: true,
@@ -173,7 +187,11 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     hasNextElection: election !== null || electionFailed,
     hasOwnSeat: ownSeat !== null,
     hasLegislators: legislators.length > 0,
-    hasStatistics: Boolean(stats.error) || themesOf(statistics).length > 0,
+    hasKnow:
+      Boolean(stats.error) ||
+      themesOf(statistics).length > 0 ||
+      activityFailed ||
+      activity !== null,
   };
   const sections = countySections(facts);
   const hasTopRow = sections[0] === "act" || sections[0] === "actLine";
@@ -205,6 +223,8 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         countyName={name}
         countyFips={county.fips}
         failed={Boolean(stats.error)}
+        activity={activity}
+        activityFailed={activityFailed}
       />
     ),
   };

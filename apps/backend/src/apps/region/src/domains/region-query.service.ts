@@ -130,6 +130,49 @@ function electionYearRange(year: number): { gte: Date; lt: Date } {
   };
 }
 
+/** How many meetings a county has held since a date, and its source (#1490). */
+export interface MeetingsCountRecord {
+  fips: string;
+  since: Date;
+  count: number;
+  sourceUrl: string | null;
+  retrievedAt: Date;
+}
+
+/**
+ * Where a region's meeting record is read from: the URL of its one meetings
+ * source, as its origin and path only. Null with none, or with several,
+ * since no one link is then the whole record's source.
+ *
+ * The URL comes from server-side config and goes to anyone: a query string
+ * or user info could carry a credential (an API `?token=`), so neither is
+ * published.
+ */
+export function meetingsSourceOf(config: unknown): string | null {
+  const sources = (config as { dataSources?: unknown } | null)?.dataSources;
+  if (!Array.isArray(sources)) return null;
+  const urls = sources
+    .filter(
+      (source): source is { url: string } =>
+        typeof source === 'object' &&
+        source !== null &&
+        (source as { dataType?: unknown }).dataType === 'meetings' &&
+        typeof (source as { url?: unknown }).url === 'string',
+    )
+    .map((source) => source.url);
+  return urls.length === 1 ? publicLink(urls[0]) : null;
+}
+
+/** A URL's origin and path, without query, fragment or user info; or null. */
+function publicLink(url: string): string | null {
+  try {
+    const { origin, pathname } = new URL(url);
+    return origin === 'null' ? null : `${origin}${pathname}`;
+  } catch {
+    return null;
+  }
+}
+
 /** One of a county's ballots and its measures (#1483). */
 export interface CountyBallotRecord {
   electionDate: Date;
@@ -1806,11 +1849,20 @@ export class RegionQueryService {
    * and the meetings (#1482) alike.
    */
   private async regionIdForCounty(fipsCode: string): Promise<string | null> {
+    return (await this.regionForCounty(fipsCode))?.name ?? null;
+  }
+
+  /** The enabled region plugin covering a county, with its config, or null. */
+  private async regionForCounty(
+    fipsCode: string,
+  ): Promise<{ name: string; config: unknown } | null> {
     const plugin = await this.db.regionPlugin.findUnique({
       where: { fipsCode },
-      select: { name: true, enabled: true },
+      select: { name: true, enabled: true, config: true },
     });
-    return plugin?.enabled ? plugin.name : null;
+    return plugin?.enabled
+      ? { name: plugin.name, config: plugin.config }
+      : null;
   }
 
   // ─── Meetings by county (#1482) ─────────────────────────────────────────────
@@ -1836,19 +1888,49 @@ export class RegionQueryService {
   }
 
   /**
-   * How many meetings a county has held or scheduled since a date, for the
-   * civic-activity theme. Null when no region covers the county: "not in the
-   * record" is a different answer from zero meetings.
+   * How many meetings a county has held since a date, for the
+   * civic-activity theme (#1490), with its record's source and when it was
+   * last written. Meetings still to come aren't counted: they haven't been
+   * held.
+   *
+   * Null when no region covers the county, or when its record doesn't reach
+   * back to `since`: a source that lists only recent meetings would
+   * otherwise give a count short of the truth, and "not in the record" is a
+   * different answer from few meetings (§3).
    */
   async getMeetingsCount(
     fipsCode: string,
     since: Date,
-  ): Promise<number | null> {
-    const regionId = await this.regionIdForCounty(fipsCode);
-    if (!regionId) return null;
-    return this.db.meeting.count({
-      where: { regionId, deletedAt: null, scheduledAt: { gte: since } },
+    now: Date = new Date(),
+  ): Promise<MeetingsCountRecord | null> {
+    const plugin = await this.regionForCounty(fipsCode);
+    if (!plugin) return null;
+    const regionId = plugin.name;
+    const record = await this.db.meeting.aggregate({
+      where: { regionId, deletedAt: null },
+      _min: { scheduledAt: true },
+      _max: { updatedAt: true },
     });
+    const earliest = record._min.scheduledAt;
+    const retrievedAt = record._max.updatedAt;
+    // The record must start by `since`. That rules out a source listing
+    // only recent meetings; it can't rule out a gap in the middle (a run of
+    // failed syncs), which the retrieved date beside the figure exposes.
+    if (!earliest || !retrievedAt || earliest > since) return null;
+    const count = await this.db.meeting.count({
+      where: {
+        regionId,
+        deletedAt: null,
+        scheduledAt: { gte: since, lte: now },
+      },
+    });
+    return {
+      fips: fipsCode,
+      since,
+      count,
+      sourceUrl: meetingsSourceOf(plugin.config),
+      retrievedAt,
+    };
   }
 
   // ─── Measures by county (#1483) ─────────────────────────────────────────────

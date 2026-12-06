@@ -116,6 +116,7 @@ import { CountyGovernmentsModel } from './models/county-governments.model';
 import { CountyBoardModel } from './models/county-board.model';
 import { CountyMeasuresModel } from './models/county-measures.model';
 import { NextElectionModel } from './models/next-election.model';
+import { MeetingsCountModel } from './models/meetings-count.model';
 import {
   CountyFipsArgs,
   CountyMeasuresArgs,
@@ -1338,18 +1339,19 @@ export class RegionResolver {
   }
 
   /**
-   * How many meetings a county has had since a date (#1482). Null when the
-   * county's meetings aren't in the record, which isn't zero.
+   * How many meetings a county has held since a date (#1482, #1490), with
+   * its record's source. Null when the county's meetings aren't in the
+   * record, or the record doesn't reach back that far: neither is zero.
    */
   @Public()
-  @Query(() => Int, {
+  @Query(() => MeetingsCountModel, {
     nullable: true,
     description:
-      "How many meetings a county has had since a date. Null when the county's meetings aren't in the record.",
+      "How many meetings a county has held since a date, with its record's source. Null when the county's meetings aren't in the record, or the record doesn't reach back to `since`.",
   })
   async meetingsCount(
     @Args() { fips, since }: MeetingsCountArgs,
-  ): Promise<number | null> {
+  ): Promise<MeetingsCountModel | null> {
     return this.regionService.getMeetingsCount(fips, since);
   }
 
