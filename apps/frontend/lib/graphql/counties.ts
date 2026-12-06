@@ -195,3 +195,48 @@ export const GET_COUNTY_VIEW = gql`
     }
   }
 `;
+
+// ============================================
+// A county's figures (#1485, #1490)
+// ============================================
+
+/** One sourced figure: its latest vintage, and the state's of the same. */
+export interface CountyStatistic {
+  metric: string;
+  value: number;
+  /** Where the source states one (ACS). */
+  marginOfError: number | null;
+  /** usd, percent, people, years or count. */
+  unit: string;
+  /** What the figure describes, as its source labels it. */
+  vintage: string;
+  /** When that vintage ends or was published, YYYY-MM-DD. */
+  asOf: string;
+  /** The state's value of the same figure and vintage, where given. */
+  stateValue: number | null;
+  sourceName: string;
+  sourceUrl: string;
+  retrievedAt: string;
+}
+
+export interface CountyStatisticsData {
+  countyStatistics: CountyStatistic[];
+}
+
+/** A county's figures for "Know your county" (#1490). Public. */
+export const GET_COUNTY_STATISTICS = gql`
+  query GetCountyStatistics($fips: String!) {
+    countyStatistics(fips: $fips) {
+      metric
+      value
+      marginOfError
+      unit
+      vintage
+      asOf
+      stateValue
+      sourceName
+      sourceUrl
+      retrievedAt
+    }
+  }
+`;

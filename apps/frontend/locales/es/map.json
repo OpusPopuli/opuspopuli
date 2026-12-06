@@ -55,7 +55,87 @@
     },
     "entity": "este condado",
     "makeHome": "Vivo aquí",
-    "madeHome": "Guardado como tu condado, solo en este dispositivo. Cámbialo o bórralo desde tu ubicación arriba en la página."
+    "madeHome": "Guardado como tu condado, solo en este dispositivo. Cámbialo o bórralo desde tu ubicación arriba en la página.",
+    "know": {
+      "title": "Conoce tu condado",
+      "lead": "{{name}}, según sus cifras con fuente. Cada una dice por qué importa y de dónde viene.",
+      "failed": "No se pudieron cargar las cifras de este condado en este momento.",
+      "state": "California: {{value}}",
+      "margin": "± {{margin}}",
+      "censusNotice": "Este producto usa la API de datos de la Oficina del Censo, pero la Oficina del Censo no lo respalda ni lo certifica.",
+      "themes": {
+        "power": {
+          "name": "Poder",
+          "teaser": "Quién decide y para cuántas personas"
+        },
+        "elections": {
+          "name": "Elecciones",
+          "teaser": "Qué pocos votos deciden los resultados locales"
+        },
+        "money": {
+          "name": "Dinero",
+          "teaser": "Lo que controlan los supervisores"
+        },
+        "people": {
+          "name": "Personas",
+          "teaser": "A quién sirve el condado"
+        },
+        "housing": {
+          "name": "Vivienda",
+          "teaser": "El uso del suelo lo deciden los supervisores"
+        }
+      },
+      "figures": {
+        "unincorporated_share": {
+          "label": "vive fuera de cualquier ciudad",
+          "why": "Para ellos, la Junta de Supervisores es su único gobierno local."
+        },
+        "registered_voters": {
+          "label": "votantes registrados",
+          "why": "La base con la que se miden las peticiones y la participación."
+        },
+        "turnout_registered": {
+          "label": "participación, {{vintage}}",
+          "why": "La participación cae mucho en las primarias, cuando se elige a muchos supervisores."
+        },
+        "total_spending": {
+          "label": "gastado por el condado, {{vintage}}",
+          "why": "La junta vota el presupuesto del condado, cada año."
+        },
+        "spending_per_resident": {
+          "label": "gastado por residente, {{vintage}}",
+          "why": "Lo que el condado gasta en cada persona a la que sirve."
+        },
+        "median_household_income": {
+          "label": "ingreso familiar mediano",
+          "why": "Define lo que los residentes necesitan de los servicios del condado."
+        },
+        "median_age": {
+          "label": "edad mediana",
+          "why": "Un condado de mayor edad depende más de la salud, el transporte y el cuidado en casa."
+        },
+        "language_other_than_english": {
+          "label": "habla en casa un idioma distinto del inglés",
+          "why": "Que las reuniones y las boletas lleguen a todos depende de la traducción."
+        },
+        "poverty_rate": {
+          "label": "vive bajo el umbral de pobreza",
+          "why": "El condado administra la mayoría de los programas que les ayudan."
+        },
+        "renter_share": {
+          "label": "de los hogares alquila",
+          "why": "Los supervisores fijan las reglas de uso del suelo que influyen en los alquileres."
+        },
+        "median_gross_rent": {
+          "label": "alquiler mensual mediano",
+          "why": "Lo que cuesta la vivienda aquí."
+        },
+        "rent_burden": {
+          "label": "de los inquilinos paga el 30 % o más de sus ingresos en alquiler",
+          "why": "La medida habitual de la presión por vivienda."
+        }
+      }
+    }
   },
   "countiesTitle": "Todos los condados",
   "levelNav": {
