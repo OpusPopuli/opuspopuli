@@ -339,7 +339,9 @@ function CivicFigures({
   }
   const { meetings, ballots } = activity;
   const measureCount = ballots.reduce((n, b) => n + b.measures.length, 0);
-  const meetingsLabel = t("countyView.know.figures.meetings.label");
+  const meetingsLabel = meetings
+    ? t("countyView.know.figures.meetings.label", { count: meetings.count })
+    : "";
   return (
     <dl className="mt-3 space-y-5">
       {meetings && (
@@ -355,7 +357,7 @@ function CivicFigures({
             <SourceLink
               source={{
                 name: t("countyView.know.meetingRecord"),
-                url: meetings.sourceUrl as string,
+                url: meetings.sourceUrl,
                 retrievedAt: meetings.retrievedAt,
               }}
             >

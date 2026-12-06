@@ -683,7 +683,6 @@ describe("CountyView: Know your county (#1490)", () => {
 
   const MEETINGS: CountyActivityData = {
     meetingsCount: {
-      since: "2025-12-06T00:00:00.000Z",
       count: 48,
       sourceUrl: "https://meetings.example.gov/events",
       retrievedAt: "2026-12-05T00:00:00.000Z",
@@ -706,7 +705,7 @@ describe("CountyView: Know your county (#1490)", () => {
         screen.getByRole("heading", { level: 3, name: "Civic activity" }),
       ).toBeInTheDocument();
       expect(
-        screen.getByText("public meetings in the last 12 months"),
+        screen.getByText("board meetings in the last 12 months"),
       ).toBeInTheDocument();
     } finally {
       jest.useRealTimers();

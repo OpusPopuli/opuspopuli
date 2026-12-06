@@ -247,7 +247,6 @@ export const GET_COUNTY_STATISTICS = gql`
 
 /** How many meetings a county has held since a date, and its record's source. */
 export interface CountyMeetingsCount {
-  since: string;
   count: number;
   /** Null when the region has no one meetings source: the figure isn't shown. */
   sourceUrl: string | null;
@@ -278,18 +277,18 @@ export interface CountyActivityData {
 
 /**
  * A county's civic activity for "Know your county" (#1490): the meetings it
- * has held since a date, and the measures on its two most recent ballots.
+ * has held since a date, and the measures on its recent ballots.
  * Public.
  */
 export const GET_COUNTY_ACTIVITY = gql`
   query GetCountyActivity($fips: String!, $since: DateTime!) {
     meetingsCount(fips: $fips, since: $since) {
-      since
       count
       sourceUrl
       retrievedAt
     }
-    countyMeasures(fips: $fips, elections: 2) {
+    # Three, so that two held ballots remain when the next is already on file.
+    countyMeasures(fips: $fips, elections: 3) {
       loaded
       elections {
         electionDate

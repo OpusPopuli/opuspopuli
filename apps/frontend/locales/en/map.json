@@ -150,7 +150,8 @@
           "why": "The common measure of housing stress."
         },
         "meetings": {
-          "label": "public meetings in the last 12 months",
+          "label_one": "board meeting in the last 12 months",
+          "label_other": "board meetings in the last 12 months",
           "why": "Where the county's decisions are made, in the open."
         },
         "measures": {

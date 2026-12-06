@@ -98,8 +98,8 @@ describe("comparable", () => {
 });
 
 describe("civicActivityOf (#1490)", () => {
+  const NOW = new Date("2026-12-06T19:00:00Z");
   const meetings = {
-    since: "2025-12-06T00:00:00.000Z",
     count: 48,
     sourceUrl: "https://meetings.example.gov/events",
     retrievedAt: "2026-12-05T00:00:00.000Z",
@@ -120,7 +120,7 @@ describe("civicActivityOf (#1490)", () => {
   });
 
   it("gives the meetings and the ballots with measures", () => {
-    expect(civicActivityOf(activity())).toEqual({
+    expect(civicActivityOf(activity(), NOW)).toEqual({
       meetings,
       ballots: [ballot("2026-11-03T00:00:00.000Z", "a", "b")],
     });
@@ -151,6 +151,37 @@ describe("civicActivityOf (#1490)", () => {
       }),
     );
     expect(answer?.ballots).toEqual([]);
+  });
+
+  it("leaves out a count whose source can't be opened as a link", () => {
+    for (const sourceUrl of [
+      "http://meetings.example.gov/events",
+      "javascript:void(0)",
+    ]) {
+      const answer = civicActivityOf(
+        activity({ meetingsCount: { ...meetings, sourceUrl } }),
+        NOW,
+      );
+      expect(answer?.meetings).toBeNull();
+    }
+  });
+
+  it("shows the last two ballots held, never one still to come", () => {
+    const answer = civicActivityOf(
+      activity({
+        countyMeasures: {
+          loaded: true,
+          elections: [
+            ballot("2027-03-02T00:00:00.000Z", "next"),
+            ballot("2026-12-06T00:00:00.000Z", "today"),
+            ballot("2026-11-03T00:00:00.000Z", "a"),
+            ballot("2026-06-02T00:00:00.000Z", "b"),
+          ],
+        },
+      }),
+      NOW,
+    );
+    expect(answer?.ballots.map((b) => b.measures[0].id)).toEqual(["a", "b"]);
   });
 
   it("is null with nothing to show, or no answer", () => {

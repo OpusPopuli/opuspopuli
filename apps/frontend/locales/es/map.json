@@ -150,7 +150,8 @@
           "why": "La medida habitual de la presión por vivienda."
         },
         "meetings": {
-          "label": "reuniones públicas en los últimos 12 meses",
+          "label_one": "reunión de la junta en los últimos 12 meses",
+          "label_other": "reuniones de la junta en los últimos 12 meses",
           "why": "Donde el condado toma sus decisiones, a la vista de todos."
         },
         "measures": {

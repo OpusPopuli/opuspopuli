@@ -40,7 +40,6 @@ const FIGURES = [
 
 const ACTIVITY: CivicActivity = {
   meetings: {
-    since: "2025-12-06T00:00:00.000Z",
     count: 48,
     sourceUrl: "https://meetings.example.gov/events",
     retrievedAt: "2026-12-05T00:00:00.000Z",

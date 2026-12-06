@@ -266,7 +266,6 @@ describe("KnowYourCounty: civic activity (#1490)", () => {
 
   const ACTIVITY: CivicActivity = {
     meetings: {
-      since: "2025-12-06T00:00:00.000Z",
       count: 48,
       sourceUrl: "https://meetings.example.gov/events",
       retrievedAt: "2026-12-05T00:00:00.000Z",
@@ -310,7 +309,7 @@ describe("KnowYourCounty: civic activity (#1490)", () => {
 
   it("counts the meetings held, citing the record and when it was read", () => {
     const meetings = within(show()).getByText(
-      "public meetings in the last 12 months",
+      "board meetings in the last 12 months",
     ).parentElement as HTMLElement;
     expect(within(meetings).getByText("48")).toBeInTheDocument();
     expect(
@@ -340,6 +339,21 @@ describe("KnowYourCounty: civic activity (#1490)", () => {
     expect(
       within(measures).getByRole("link", { name: "Measure C" }),
     ).toHaveAttribute("href", "/region/propositions/example-2026-06-02-c");
+  });
+
+  it("counts one board meeting in the singular", () => {
+    const civic = show({
+      activity: {
+        ...ACTIVITY,
+        meetings: {
+          ...(ACTIVITY.meetings as NonNullable<CivicActivity["meetings"]>),
+          count: 1,
+        },
+      },
+    });
+    expect(
+      within(civic).getByText("board meeting in the last 12 months"),
+    ).toBeInTheDocument();
   });
 
   it("shows only what's in the record", () => {
@@ -398,7 +412,9 @@ describe("KnowYourCounty: civic activity (#1490)", () => {
         within(civic).getByRole("heading", { name: "Actividad cívica" }),
       ).toBeInTheDocument();
       expect(
-        within(civic).getByText("reuniones públicas en los últimos 12 meses"),
+        within(civic).getByText(
+          "reuniones de la junta en los últimos 12 meses",
+        ),
       ).toBeInTheDocument();
       expect(
         within(civic).getByText("medidas en las boletas recientes del condado"),

@@ -1835,11 +1835,20 @@ export class RegionQueryService {
    * and the meetings (#1482) alike.
    */
   private async regionIdForCounty(fipsCode: string): Promise<string | null> {
+    return (await this.regionForCounty(fipsCode))?.name ?? null;
+  }
+
+  /** The enabled region plugin covering a county, with its config, or null. */
+  private async regionForCounty(
+    fipsCode: string,
+  ): Promise<{ name: string; config: unknown } | null> {
     const plugin = await this.db.regionPlugin.findUnique({
       where: { fipsCode },
-      select: { name: true, enabled: true },
+      select: { name: true, enabled: true, config: true },
     });
-    return plugin?.enabled ? plugin.name : null;
+    return plugin?.enabled
+      ? { name: plugin.name, config: plugin.config }
+      : null;
   }
 
   // ─── Meetings by county (#1482) ─────────────────────────────────────────────
@@ -1880,11 +1889,8 @@ export class RegionQueryService {
     since: Date,
     now: Date = new Date(),
   ): Promise<MeetingsCountRecord | null> {
-    const plugin = await this.db.regionPlugin.findUnique({
-      where: { fipsCode },
-      select: { name: true, enabled: true, config: true },
-    });
-    if (!plugin?.enabled) return null;
+    const plugin = await this.regionForCounty(fipsCode);
+    if (!plugin) return null;
     const regionId = plugin.name;
     const record = await this.db.meeting.aggregate({
       where: { regionId, deletedAt: null },
@@ -1893,6 +1899,9 @@ export class RegionQueryService {
     });
     const earliest = record._min.scheduledAt;
     const retrievedAt = record._max.updatedAt;
+    // The record must start by `since`. That rules out a source listing
+    // only recent meetings; it can't rule out a gap in the middle (a run of
+    // failed syncs), which the retrieved date beside the figure exposes.
     if (!earliest || !retrievedAt || earliest > since) return null;
     const count = await this.db.meeting.count({
       where: {

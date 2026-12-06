@@ -128,25 +128,42 @@ export function fromCensusApi(statistic: CountyStatistic): boolean {
 /**
  * The Civic activity theme's figures (#1490), or null when it has none.
  *
- * - the meetings held in the period, only with the record's source to cite
- *   (§3): a count nobody can check isn't shown;
- * - the county's recent ballots that carried measures, only when its
- *   measures are in the record. With none on file, nothing is said: which
- *   ballots had none isn't known, so "no measures" would be a guess.
+ * - the meetings held in the period, only with a source a reader can open
+ *   (§3): `SourceLink` links https alone, and a count beside a source that
+ *   can't be followed isn't shown;
+ * - the county's last two ballots that carried measures and have been
+ *   held, only when its measures are in the record. A ballot still to come
+ *   isn't "decided", and its measures are the Act band's next election.
+ *   With none on file, nothing is said: which ballots had none isn't known,
+ *   so "no measures" would be a guess.
  */
 export interface CivicActivity {
-  readonly meetings: CountyMeetingsCount | null;
+  readonly meetings: (CountyMeetingsCount & { sourceUrl: string }) | null;
   readonly ballots: readonly CountyBallot[];
 }
 
+/** How many held ballots the theme shows. */
+const BALLOTS_SHOWN = 2;
+
 export function civicActivityOf(
   data: CountyActivityData | undefined,
+  now: Date = new Date(),
 ): CivicActivity | null {
   const counted = data?.meetingsCount ?? null;
-  const meetings = counted?.sourceUrl ? counted : null;
+  const meetings =
+    counted?.sourceUrl?.startsWith("https://") === true
+      ? { ...counted, sourceUrl: counted.sourceUrl }
+      : null;
+  const today = now.toISOString().slice(0, 10);
   const measures = data?.countyMeasures;
   const ballots = measures?.loaded
-    ? measures.elections.filter((ballot) => ballot.measures.length > 0)
+    ? measures.elections
+        .filter(
+          (ballot) =>
+            ballot.measures.length > 0 &&
+            ballot.electionDate.slice(0, 10) < today,
+        )
+        .slice(0, BALLOTS_SHOWN)
     : [];
   if (meetings === null && ballots.length === 0) return null;
   return { meetings, ballots };

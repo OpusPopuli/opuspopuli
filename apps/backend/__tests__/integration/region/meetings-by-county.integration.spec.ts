@@ -165,6 +165,34 @@ describe('meetings by county (#1482, real DB)', () => {
       });
     });
 
+    it('leaves out a deleted meeting, even one that would reach back', async () => {
+      await sonoma();
+      await meeting('old', day(-400), 'test-sonoma');
+      await meeting('b', day(-30), 'test-sonoma');
+      await db.meeting.update({
+        where: { externalId: 'old' },
+        data: { deletedAt: NOW },
+      });
+      expect(await query.getMeetingsCount('06097', day(-365), NOW)).toBeNull();
+    });
+
+    it('counts a meeting held earlier today, not one later today', async () => {
+      await sonoma();
+      await meeting('a', day(-400), 'test-sonoma');
+      await meeting(
+        'morning',
+        new Date(NOW.getTime() - 3_600_000),
+        'test-sonoma',
+      );
+      await meeting(
+        'evening',
+        new Date(NOW.getTime() + 3_600_000),
+        'test-sonoma',
+      );
+      const answer = await query.getMeetingsCount('06097', day(-365), NOW);
+      expect(answer?.count).toBe(1);
+    });
+
     it('is null when the record does not reach back to the date', async () => {
       await sonoma();
       await meeting('b', day(-30), 'test-sonoma');
