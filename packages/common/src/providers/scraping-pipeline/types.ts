@@ -428,6 +428,13 @@ export interface StatisticMetricConfig {
    * percent of the county's.
    */
   read?: "total" | "member" | "memberShare";
+  /**
+   * A percent the source publishes that must equal one of its other figures
+   * over another, at every place (#1489): turnout is ballots cast over
+   * registered voters. Reading the wrong column passes every sum; it can't
+   * pass this.
+   */
+  ratioOf?: { numerator: string; denominator: string };
   /** Header of its margin-of-error column (ACS), for a `bulk.csv` source. */
   marginColumn?: string;
   /**
@@ -1009,6 +1016,12 @@ export interface XlsxSheetConfig {
    * A regular expression, applied once.
    */
   labelCleanup?: string;
+  /**
+   * For a PDF table (`format: pdf`): how many figure columns it has. A layout
+   * yielding any other number fails, rather than every index after a missing
+   * column sliding one left (#1489).
+   */
+  columns?: number;
   /**
    * Rows whose label matches this expression are not data.
    *

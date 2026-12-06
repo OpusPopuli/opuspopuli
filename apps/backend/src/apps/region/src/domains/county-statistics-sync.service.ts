@@ -109,6 +109,7 @@ export class CountyStatisticsSyncService {
       for (const metric of reconciled) {
         assertReconciles(source.url, metric.metric, figures, scope.stateFips);
       }
+      assertRatios(source.url, config, figures);
       const sourceRows = toRows(source, config, figures);
       absent += this.noteAbsent(source, config, figures, scope.stateFips);
       rows.push(...sourceRows);
@@ -168,6 +169,11 @@ export class CountyStatisticsSyncService {
   ): Promise<FiguresByFips> {
     const metrics = source.statistics?.metrics ?? [];
     const { csv, xlsx } = source.bulk ?? {};
+    if (source.bulk?.format === 'pdf' && csv) {
+      throw new Error(
+        `${DataType.COUNTY_STATISTICS} source ${source.url} is a pdf table, read through bulk.xlsx's layout, not bulk.csv`,
+      );
+    }
     if (csv && xlsx) {
       throw new Error(
         `${DataType.COUNTY_STATISTICS} source ${source.url} declares both bulk.csv and bulk.xlsx`,
@@ -203,7 +209,7 @@ export class CountyStatisticsSyncService {
     if (xlsx) {
       const body = Buffer.from(await (await fetchOk(source.url)).arrayBuffer());
       if (source.bulk?.format === 'pdf') {
-        const grid = await parsePdfGrid(body);
+        const grid = await parsePdfGrid(body, { columns: xlsx.columns });
         return readGridFigures(source, grid, metrics, fipsByName, scope);
       }
       return readSheetFigures(source, body, metrics, fipsByName, scope);
@@ -470,6 +476,7 @@ function figureAt(
   const cells = c.values.map((i) =>
     c.percent ? (row[i] ?? '').trim().replace(/%$/, '') : row[i],
   );
+  if (c.percent) assertPercents(cells, nullTokens, `${where} ${c.metric}`);
   if (cells.some((cell) => nullTokens.has((cell ?? '').trim()))) return null;
   const value = roundTo(
     cells.reduce(
@@ -496,6 +503,21 @@ function figureAt(
           decimalsOf(marginCells),
         );
   return { value, margin };
+}
+
+/** A percent is at most 100: anything more is another column's figure. */
+function assertPercents(
+  cells: (string | undefined)[],
+  nullTokens: ReadonlySet<string>,
+  where: string,
+): void {
+  for (const cell of cells) {
+    const text = (cell ?? '').trim();
+    if (nullTokens.has(text) || !PLAIN_NUMBER.test(text)) continue;
+    if (Number(text.replaceAll(',', '')) > 100) {
+      throw new Error(`${where}: "${text}" is over 100, which no percent is`);
+    }
+  }
 }
 
 /** The most decimal places among the cells: the precision a sum keeps. */
@@ -834,7 +856,8 @@ export function readGridFigures(
     // A county's every cell is a figure. The state's total row may leave a
     // column blank (a Statement of Vote prints the state's percentages on a
     // row of their own), and a blank there is no state figure, not a misread.
-    const blanks = isState ? STATE_ROW_BLANK : NONE;
+    const blanks =
+      isState && source.bulk?.format === 'pdf' ? STATE_ROW_BLANK : NONE;
     addOnce(figures, fips, figuresOf(row, columns, blanks, where), source.url);
   }
   return figures;
@@ -1145,6 +1168,37 @@ export function assertComplete(
     );
   }
 }
+
+/**
+ * A published percent that is one figure over another (`ratioOf`) matches
+ * that ratio at every place that has all three, to within its rounding:
+ * reading the column beside it, also a percent and also plausible, fails.
+ */
+export function assertRatios(
+  url: string,
+  config: CountyStatisticsConfig,
+  figures: FiguresByFips,
+): void {
+  for (const m of config.metrics) {
+    if (!m.ratioOf) continue;
+    const { numerator, denominator } = m.ratioOf;
+    for (const [fips, byMetric] of figures) {
+      const value = byMetric.get(m.metric)?.value;
+      const top = byMetric.get(numerator)?.value;
+      const bottom = byMetric.get(denominator)?.value;
+      if (value === undefined || top === undefined || !bottom) continue;
+      const ratio = (top / bottom) * 100;
+      if (Math.abs(ratio - value) > RATIO_TOLERANCE) {
+        throw new Error(
+          `County statistics: ${url} ${fips} ${m.metric} is ${value}, but ${numerator} over ${denominator} is ${ratio.toFixed(2)}: the column read isn't the one configured`,
+        );
+      }
+    }
+  }
+}
+
+/** Percentage points a published ratio may differ from ours: its rounding. */
+const RATIO_TOLERANCE = 0.01;
 
 /** An additive metric's counties sum to the state's own row. */
 export function assertReconciles(

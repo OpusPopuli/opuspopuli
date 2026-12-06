@@ -2,7 +2,11 @@
  * Placing a PDF table's text by position (#1489): synthetic items, laid out
  * as a participation table is, with right-aligned figures.
  */
-import { pageGrid, type TextItem } from "../src/handlers/pdf-table.parser";
+import {
+  pageGrid,
+  tableGrid,
+  type TextItem,
+} from "../src/handlers/pdf-table.parser";
 
 /** An item whose right edge sits at `right`, on baseline `y`. */
 const at = (str: string, right: number, y: number): TextItem => ({
@@ -89,6 +93,91 @@ describe("pageGrid", () => {
     ];
     expect(() => pageGrid(stray)).toThrow(
       '"77" on the "Cedar" row lines up with no column',
+    );
+  });
+});
+
+describe("pageGrid refuses what it can't place", () => {
+  const base = [
+    ...row(660, "Alder", ["1,000", "100", "400", "500", "50.00%"]),
+    ...row(645, "Birch", ["2,000", "200", "900", "1,100", "55.00%"]),
+    ...row(630, "Cedar", ["3,000", "300", "800", "1,100", "36.67%"]),
+  ];
+
+  it("refuses two figures under one column, rather than keep the last", () => {
+    // A footnote digit ending on the precinct figure's edge.
+    const footnote = [...base, at("1", 261, 660)];
+    expect(() => pageGrid(footnote)).toThrow("both line up with one column");
+  });
+
+  it("refuses a row that mixes figures with anything else", () => {
+    const dash = [
+      ...base,
+      ...row(615, "Elm", ["4,000", "400", null, null, null]),
+      at("—", 380, 615),
+    ];
+    expect(() => pageGrid(dash)).toThrow(
+      'the "Elm" row mixes figures with "—"',
+    );
+  });
+
+  it("joins a label of several words, and keeps a column whose figures vary in width", () => {
+    const grid = pageGrid([
+      ...base,
+      label("Del", 615),
+      { str: "Norte", left: 60, right: 85, y: 615 },
+      at("10,000", 202, 615),
+      at("1", 258, 615),
+      at("9", 318, 615),
+      at("10", 381, 615),
+      at("0.10%", 441, 615),
+    ]);
+    expect(grid).toContainEqual([
+      "Del Norte",
+      "10,000",
+      "1",
+      "9",
+      "10",
+      "0.10%",
+    ]);
+    expect(grid[0]).toHaveLength(6);
+  });
+});
+
+describe("tableGrid", () => {
+  it("finds columns across pages, so a short last page keeps its places", () => {
+    const first = [
+      ...row(660, "Alder", ["1,000", "100", "400", "500", "50.00%"]),
+      ...row(645, "Birch", ["2,000", "200", "900", "1,100", "55.00%"]),
+    ];
+    // The totals alone on a page of their own, no percent on that row.
+    const second = row(700, "State Total", [
+      "3,000",
+      "300",
+      "1,300",
+      "1,600",
+      null,
+    ]);
+    expect(tableGrid([first, second]).at(-1)).toEqual([
+      "State Total",
+      "3,000",
+      "300",
+      "1,300",
+      "1,600",
+      "",
+    ]);
+  });
+
+  it("refuses a table with other than the columns its layout expects", () => {
+    const pages = [
+      [
+        ...row(660, "Alder", ["1,000", "100", "400", "500", "50.00%"]),
+        ...row(645, "Birch", ["2,000", "200", "900", "1,100", "55.00%"]),
+      ],
+    ];
+    expect(tableGrid(pages, 5)).toHaveLength(2);
+    expect(() => tableGrid(pages, 9)).toThrow(
+      "found 5 figure columns, not the 9 the layout expects",
     );
   });
 });
