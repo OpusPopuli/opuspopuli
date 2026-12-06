@@ -1,5 +1,10 @@
-import type { CountyStatistic } from "@/lib/graphql/counties";
+import type {
+  CountyActivityData,
+  CountyStatistic,
+} from "@/lib/graphql/counties";
 import {
+  activitySince,
+  civicActivityOf,
   comparable,
   fromCensusApi,
   marginWorthShowing,
@@ -89,5 +94,94 @@ describe("comparable", () => {
     expect(comparable("years")).toBe(true);
     expect(comparable("number")).toBe(false);
     expect(comparable("usdCompact")).toBe(false);
+  });
+});
+
+describe("civicActivityOf (#1490)", () => {
+  const meetings = {
+    since: "2025-12-06T00:00:00.000Z",
+    count: 48,
+    sourceUrl: "https://meetings.example.gov/events",
+    retrievedAt: "2026-12-05T00:00:00.000Z",
+  };
+  const ballot = (electionDate: string, ...ids: string[]) => ({
+    electionDate,
+    measures: ids.map((id) => ({ id, title: `Measure ${id}` })),
+  });
+  const activity = (
+    more: Partial<CountyActivityData> = {},
+  ): CountyActivityData => ({
+    meetingsCount: meetings,
+    countyMeasures: {
+      loaded: true,
+      elections: [ballot("2026-11-03T00:00:00.000Z", "a", "b")],
+    },
+    ...more,
+  });
+
+  it("gives the meetings and the ballots with measures", () => {
+    expect(civicActivityOf(activity())).toEqual({
+      meetings,
+      ballots: [ballot("2026-11-03T00:00:00.000Z", "a", "b")],
+    });
+  });
+
+  it("leaves out a meetings count without a source to cite", () => {
+    const answer = civicActivityOf(
+      activity({ meetingsCount: { ...meetings, sourceUrl: null } }),
+    );
+    expect(answer?.meetings).toBeNull();
+    expect(answer?.ballots).toHaveLength(1);
+  });
+
+  it("says nothing of measures that aren't in the record", () => {
+    const answer = civicActivityOf(
+      activity({ countyMeasures: { loaded: false, elections: [] } }),
+    );
+    expect(answer).toEqual({ meetings, ballots: [] });
+  });
+
+  it("leaves out a ballot without measures", () => {
+    const answer = civicActivityOf(
+      activity({
+        countyMeasures: {
+          loaded: true,
+          elections: [ballot("2026-11-03T00:00:00.000Z")],
+        },
+      }),
+    );
+    expect(answer?.ballots).toEqual([]);
+  });
+
+  it("is null with nothing to show, or no answer", () => {
+    expect(
+      civicActivityOf(
+        activity({
+          meetingsCount: null,
+          countyMeasures: { loaded: true, elections: [] },
+        }),
+      ),
+    ).toBeNull();
+    expect(civicActivityOf(undefined)).toBeNull();
+  });
+});
+
+describe("activitySince", () => {
+  it("is a year before today, at UTC midnight", () => {
+    expect(activitySince(new Date("2026-12-06T19:30:00Z"))).toBe(
+      "2025-12-06T00:00:00.000Z",
+    );
+  });
+
+  it("is the same all day", () => {
+    expect(activitySince(new Date("2026-12-06T00:00:01Z"))).toBe(
+      activitySince(new Date("2026-12-06T23:59:59Z")),
+    );
+  });
+
+  it("rolls a leap day over to March 1", () => {
+    expect(activitySince(new Date("2028-02-29T12:00:00Z"))).toBe(
+      "2027-03-01T00:00:00.000Z",
+    );
   });
 });

@@ -3,6 +3,7 @@ import "@testing-library/jest-dom";
 import "@/lib/i18n";
 import { KnowYourCounty } from "@/components/region/county/KnowYourCounty";
 import type { CountyStatistic } from "@/lib/graphql/counties";
+import type { CivicActivity } from "@/lib/region/county-themes";
 
 const figure = (
   metric: string,
@@ -253,6 +254,154 @@ describe("KnowYourCounty", () => {
       ).toBeInTheDocument();
       expect(
         screen.getByText("vive fuera de cualquier ciudad"),
+      ).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+  });
+});
+
+describe("KnowYourCounty: civic activity (#1490)", () => {
+  beforeEach(() => screenIs(true));
+
+  const ACTIVITY: CivicActivity = {
+    meetings: {
+      since: "2025-12-06T00:00:00.000Z",
+      count: 48,
+      sourceUrl: "https://meetings.example.gov/events",
+      retrievedAt: "2026-12-05T00:00:00.000Z",
+    },
+    ballots: [
+      {
+        electionDate: "2026-11-03T00:00:00.000Z",
+        measures: [
+          { id: "example-2026-11-03-a", title: "Measure A" },
+          { id: "example-2026-11-03-b", title: "Measure B" },
+        ],
+      },
+      {
+        electionDate: "2026-06-02T00:00:00.000Z",
+        measures: [{ id: "example-2026-06-02-c", title: "Measure C" }],
+      },
+    ],
+  };
+
+  function show(
+    more: Partial<Parameters<typeof KnowYourCounty>[0]> = {},
+  ): HTMLElement {
+    render(
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="06001"
+        activity={ACTIVITY}
+        {...more}
+      />,
+    );
+    return document.querySelector('[data-theme="civic"]') as HTMLElement;
+  }
+
+  it("comes last, after the figures' themes", () => {
+    show();
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+    ).toEqual(["Power", "Money", "People", "Housing", "Civic activity"]);
+  });
+
+  it("counts the meetings held, citing the record and when it was read", () => {
+    const meetings = within(show()).getByText(
+      "public meetings in the last 12 months",
+    ).parentElement as HTMLElement;
+    expect(within(meetings).getByText("48")).toBeInTheDocument();
+    expect(
+      within(meetings).getByText(
+        "Where the county's decisions are made, in the open.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(meetings).getByRole("link", { name: /Meeting record/ }),
+    ).toHaveAttribute("href", "https://meetings.example.gov/events");
+    expect(
+      within(meetings).getByText(/retrieved Dec 5, 2026/),
+    ).toBeInTheDocument();
+  });
+
+  it("totals the measures, then lists each ballot's, linked to their pages", () => {
+    const measures = within(show()).getByText(
+      "measures on the county's recent ballots",
+    ).parentElement as HTMLElement;
+    expect(within(measures).getByText("3")).toBeInTheDocument();
+    expect(
+      within(measures).getByText("Nov 3, 2026, 2 measures"),
+    ).toBeInTheDocument();
+    expect(
+      within(measures).getByText("Jun 2, 2026, 1 measure"),
+    ).toBeInTheDocument();
+    expect(
+      within(measures).getByRole("link", { name: "Measure C" }),
+    ).toHaveAttribute("href", "/region/propositions/example-2026-06-02-c");
+  });
+
+  it("shows only what's in the record", () => {
+    const civic = show({ activity: { ...ACTIVITY, ballots: [] } });
+    expect(within(civic).getByText("48")).toBeInTheDocument();
+    expect(
+      within(civic).queryByText(/measures on the county/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("makes the section for a county with no other figures", () => {
+    show({ statistics: [] });
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+    ).toEqual(["Civic activity"]);
+    expect(
+      screen.queryByText(/Census Bureau Data API/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("stands when the figures couldn't be read", () => {
+    const civic = show({ failed: true });
+    expect(
+      screen.getByText("This county's figures couldn't be loaded just now."),
+    ).toBeInTheDocument();
+    expect(within(civic).getByText("48")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+    ).toEqual(["Civic activity"]);
+  });
+
+  it("says in its theme when it couldn't be read, and the figures stand", () => {
+    const civic = show({ activity: null, activityFailed: true });
+    expect(within(civic).getByRole("status")).toHaveTextContent(
+      "This county's meetings and measures couldn't be loaded just now.",
+    );
+    expect(screen.getByRole("heading", { name: "Power" })).toBeInTheDocument();
+  });
+
+  it("is a collapsed disclosure on a phone", () => {
+    screenIs(false);
+    show();
+    const civic = screen.getByRole("button", { name: "Civic activity" });
+    expect(civic).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(civic);
+    expect(civic).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Measure A")).toBeVisible();
+  });
+
+  it("is in Spanish for a Spanish reader", async () => {
+    const i18n = (await import("@/lib/i18n")).default;
+    await i18n.changeLanguage("es");
+    try {
+      const civic = show();
+      expect(
+        within(civic).getByRole("heading", { name: "Actividad cívica" }),
+      ).toBeInTheDocument();
+      expect(
+        within(civic).getByText("reuniones públicas en los últimos 12 meses"),
+      ).toBeInTheDocument();
+      expect(
+        within(civic).getByText("medidas en las boletas recientes del condado"),
       ).toBeInTheDocument();
     } finally {
       await i18n.changeLanguage("en");

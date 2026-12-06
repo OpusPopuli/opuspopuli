@@ -4,11 +4,13 @@ import { useQuery } from "@apollo/client/react";
 import "@/lib/i18n";
 import { CountyView } from "@/components/region/county/CountyView";
 import {
+  GET_COUNTY_ACTIVITY,
   GET_COUNTY_STATISTICS,
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
   GET_NEXT_ELECTION,
   type NextElection,
+  type CountyActivityData,
   type CountyStatistic,
   type CountyBoard,
   type CountyMeeting,
@@ -172,7 +174,15 @@ interface Answers {
   statisticsError?: boolean;
   election?: NextElection | null;
   electionError?: boolean;
+  activity?: CountyActivityData;
+  activityError?: boolean;
 }
+
+/** No meetings or measures in the record: the default county. */
+const NO_ACTIVITY: CountyActivityData = {
+  meetingsCount: null,
+  countyMeasures: { loaded: false, elections: [] },
+};
 
 /** A read's answer: its data, or a failure. */
 function answered({ data, failed }: { data: unknown; failed: boolean }) {
@@ -202,6 +212,8 @@ function answer({
   statisticsError = false,
   election = null,
   electionError = false,
+  activity = NO_ACTIVITY,
+  activityError = false,
 }: Answers & { alpine?: CountyThreshold } = {}) {
   // The page's own reads: each answered with its data, or failed.
   const reads = new Map<unknown, { data: unknown; failed: boolean }>([
@@ -213,6 +225,7 @@ function answer({
       GET_COUNTY_STATISTICS,
       { data: { countyStatistics: statistics }, failed: statisticsError },
     ],
+    [GET_COUNTY_ACTIVITY, { data: activity, failed: activityError }],
   ]);
   mockUseQuery.mockImplementation(
     (document: unknown, options: { skip?: boolean } = {}) => {
@@ -666,6 +679,65 @@ describe("CountyView: Know your county (#1490)", () => {
       screen.getByText("This county's figures couldn't be loaded just now."),
     ).toBeInTheDocument();
     expect(screen.getByText("Where your effort counts")).toBeInTheDocument();
+  });
+
+  const MEETINGS: CountyActivityData = {
+    meetingsCount: {
+      since: "2025-12-06T00:00:00.000Z",
+      count: 48,
+      sourceUrl: "https://meetings.example.gov/events",
+      retrievedAt: "2026-12-05T00:00:00.000Z",
+    },
+    countyMeasures: { loaded: false, elections: [] },
+  };
+
+  it("asks for the meetings of the last 12 months, and shows them in Civic activity", () => {
+    jest.useFakeTimers({ now: new Date("2026-12-06T19:00:00Z") });
+    try {
+      answer({ activity: MEETINGS });
+      render(<CountyView fips="06097" />);
+      expect(mockUseQuery).toHaveBeenCalledWith(
+        GET_COUNTY_ACTIVITY,
+        expect.objectContaining({
+          variables: { fips: "06097", since: "2025-12-06T00:00:00.000Z" },
+        }),
+      );
+      expect(
+        screen.getByRole("heading", { level: 3, name: "Civic activity" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("public meetings in the last 12 months"),
+      ).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("shows no meetings count it can't cite (§3)", () => {
+    answer({
+      activity: {
+        ...MEETINGS,
+        meetingsCount: {
+          ...(MEETINGS.meetingsCount as NonNullable<
+            CountyActivityData["meetingsCount"]
+          >),
+          sourceUrl: null,
+        },
+      },
+    });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByText("Know your county")).not.toBeInTheDocument();
+  });
+
+  it("says the meetings and measures couldn't be read, in their theme alone", () => {
+    answer({ statistics: [SHARE], activityError: true });
+    render(<CountyView fips="06097" />);
+    expect(
+      screen.getByText(
+        "This county's meetings and measures couldn't be loaded just now.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("live outside any city")).toBeInTheDocument();
   });
 });
 

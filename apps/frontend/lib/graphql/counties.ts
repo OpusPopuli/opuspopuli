@@ -242,6 +242,67 @@ export const GET_COUNTY_STATISTICS = gql`
 `;
 
 // ============================================
+// A county's civic activity (#1482, #1483, #1490)
+// ============================================
+
+/** How many meetings a county has held since a date, and its record's source. */
+export interface CountyMeetingsCount {
+  since: string;
+  count: number;
+  /** Null when the region has no one meetings source: the figure isn't shown. */
+  sourceUrl: string | null;
+  retrievedAt: string;
+}
+
+/** A measure on one of a county's ballots. */
+export interface CountyMeasure {
+  id: string;
+  title: string;
+}
+
+/** One of a county's ballots and the measures on it. */
+export interface CountyBallot {
+  electionDate: string;
+  measures: CountyMeasure[];
+}
+
+export interface CountyActivityData {
+  /** Null when the county's meetings aren't in the record for the period. */
+  meetingsCount: CountyMeetingsCount | null;
+  countyMeasures: {
+    /** False when the county's measures aren't in the record. */
+    loaded: boolean;
+    elections: CountyBallot[];
+  };
+}
+
+/**
+ * A county's civic activity for "Know your county" (#1490): the meetings it
+ * has held since a date, and the measures on its two most recent ballots.
+ * Public.
+ */
+export const GET_COUNTY_ACTIVITY = gql`
+  query GetCountyActivity($fips: String!, $since: DateTime!) {
+    meetingsCount(fips: $fips, since: $since) {
+      since
+      count
+      sourceUrl
+      retrievedAt
+    }
+    countyMeasures(fips: $fips, elections: 2) {
+      loaded
+      elections {
+        electionDate
+        measures {
+          id
+          title
+        }
+      }
+    }
+  }
+`;
+
+// ============================================
 // The next election (#1497, #1490)
 // ============================================
 

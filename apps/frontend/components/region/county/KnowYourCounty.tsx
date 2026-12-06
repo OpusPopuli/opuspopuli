@@ -1,11 +1,18 @@
 "use client";
 
-import { useId, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useId,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { CountyStatistic } from "@/lib/graphql/counties";
 import {
   comparable,
   fromCensusApi,
+  type CivicActivity,
   marginWorthShowing,
   themesOf,
   type FigureFormat,
@@ -14,12 +21,17 @@ import {
 } from "@/lib/region/county-themes";
 import { stateOfCounty } from "@/lib/region/state-fips";
 import { retrievedOn, SourceLink } from "@/components/map/ShapeSources";
+import { formatDate } from "@/lib/format";
+import { MeasureLinks } from "./CountySections";
 
 /** Where the themes become a grid of cards rather than collapsed sections. */
 const WIDE = "(min-width: 1000px)";
 
 /** The theme a phone shows open: who decides, first (plan Q4). */
 const OPEN_FIRST = "power";
+
+/** The theme of meetings and measures, read apart from the figures. */
+const CIVIC = "civic";
 
 /**
  * Whether the screen is wide. Read on the client only: the county page
@@ -84,36 +96,33 @@ function useStateName(countyFips: string): string | null {
  * with why it matters, its state's value where that says something, and its
  * source one click away (§3). A theme appears only with at least one figure
  * for this county; with none at all, the section isn't rendered.
+ *
+ * Civic activity (meetings and measures) is its own read: when it fails,
+ * its theme says so and the figures stand.
  */
 export function KnowYourCounty({
   statistics,
   countyName,
   countyFips,
   failed = false,
+  activity = null,
+  activityFailed = false,
 }: Readonly<{
   statistics: readonly CountyStatistic[];
   countyName: string;
   countyFips: string;
   /** The figures couldn't be read: said, rather than shown as none. */
   failed?: boolean;
+  activity?: CivicActivity | null;
+  /** The meetings and measures couldn't be read: said in their theme. */
+  activityFailed?: boolean;
 }>) {
   const { t } = useTranslation("map");
   const wide = useWide();
   const stateName = useStateName(countyFips);
-  const themes = themesOf(statistics);
-  if (failed) {
-    return (
-      <section aria-labelledby="county-know">
-        <h2 id="county-know" className="font-serif text-xl text-content">
-          {t("countyView.know.title")}
-        </h2>
-        <p role="status" className="mt-3 text-sm text-content-dim">
-          {t("countyView.know.failed")}
-        </p>
-      </section>
-    );
-  }
-  if (themes.length === 0) return null;
+  const themes = failed ? [] : themesOf(statistics);
+  const civic = activity !== null || activityFailed;
+  if (!failed && themes.length === 0 && !civic) return null;
   // The notice goes with the Census figures actually shown.
   const census = themes
     .flatMap((group) => group.figures)
@@ -124,26 +133,33 @@ export function KnowYourCounty({
       <h2 id="county-know" className="font-serif text-xl text-content">
         {t("countyView.know.title")}
       </h2>
-      <p className="mt-1 text-sm text-content-dim">
-        {t("countyView.know.lead", { name: countyName })}
-      </p>
-      <div
-        className={
-          wide ? "mt-6 grid grid-cols-3 gap-8" : "mt-4 divide-y divide-line"
-        }
-      >
-        {themes.map((group) =>
-          wide ? (
-            <ThemeCard key={group.theme} group={group} stateName={stateName} />
-          ) : (
-            <ThemeDisclosure
-              key={group.theme}
-              group={group}
-              stateName={stateName}
-            />
-          ),
-        )}
-      </div>
+      {failed ? (
+        <p role="status" className="mt-3 text-sm text-content-dim">
+          {t("countyView.know.failed")}
+        </p>
+      ) : (
+        <p className="mt-1 text-sm text-content-dim">
+          {t("countyView.know.lead", { name: countyName })}
+        </p>
+      )}
+      {(themes.length > 0 || civic) && (
+        <div
+          className={
+            wide ? "mt-6 grid grid-cols-3 gap-8" : "mt-4 divide-y divide-line"
+          }
+        >
+          {themes.map((group) => (
+            <Theme key={group.theme} theme={group.theme} wide={wide}>
+              <Figures group={group} stateName={stateName} />
+            </Theme>
+          ))}
+          {civic && (
+            <Theme theme={CIVIC} wide={wide}>
+              <CivicFigures activity={activity} failed={activityFailed} />
+            </Theme>
+          )}
+        </div>
+      )}
       {census && (
         <p className="mt-6 text-xs text-content-dim">
           {t("countyView.know.censusNotice")}
@@ -158,18 +174,31 @@ interface ThemeProps {
   readonly stateName: string | null;
 }
 
+interface ThemeFrameProps {
+  readonly theme: string;
+  readonly children: ReactNode;
+}
+
+/** A theme: a card on a wide screen, a disclosure on a phone. */
+function Theme({
+  wide,
+  ...frame
+}: ThemeFrameProps & { readonly wide: boolean }) {
+  return wide ? <ThemeCard {...frame} /> : <ThemeDisclosure {...frame} />;
+}
+
 /** A theme as a card, on a wide screen. */
-function ThemeCard({ group, stateName }: ThemeProps) {
+function ThemeCard({ theme, children }: ThemeFrameProps) {
   const { t } = useTranslation("map");
   return (
-    <div data-theme={group.theme}>
+    <div data-theme={theme}>
       <h3 className="font-serif text-lg text-content">
-        {t(`countyView.know.themes.${group.theme}.name`)}
+        {t(`countyView.know.themes.${theme}.name`)}
       </h3>
       <p className="text-sm text-content-dim">
-        {t(`countyView.know.themes.${group.theme}.teaser`)}
+        {t(`countyView.know.themes.${theme}.teaser`)}
       </p>
-      <Figures group={group} stateName={stateName} />
+      {children}
     </div>
   );
 }
@@ -180,12 +209,12 @@ function ThemeCard({ group, stateName }: ThemeProps) {
  * heading list (a heading inside `<summary>` is flattened by some) and the
  * button's name is the theme alone. Power is open to start (plan Q4).
  */
-function ThemeDisclosure({ group, stateName }: ThemeProps) {
+function ThemeDisclosure({ theme, children }: ThemeFrameProps) {
   const { t } = useTranslation("map");
-  const [open, setOpen] = useState(group.theme === OPEN_FIRST);
+  const [open, setOpen] = useState(theme === OPEN_FIRST);
   const panel = useId();
   return (
-    <div data-theme={group.theme} className="py-3">
+    <div data-theme={theme} className="py-3">
       <h3 className="font-serif text-lg text-content">
         <button
           type="button"
@@ -200,14 +229,14 @@ function ThemeDisclosure({ group, stateName }: ThemeProps) {
           >
             ›
           </span>
-          {t(`countyView.know.themes.${group.theme}.name`)}
+          {t(`countyView.know.themes.${theme}.name`)}
         </button>
       </h3>
       <p className="text-sm text-content-dim">
-        {t(`countyView.know.themes.${group.theme}.teaser`)}
+        {t(`countyView.know.themes.${theme}.teaser`)}
       </p>
       <div id={panel} hidden={!open}>
-        <Figures group={group} stateName={stateName} />
+        {children}
       </div>
     </div>
   );
@@ -287,5 +316,88 @@ function Figure({
         })}
       </dd>
     </div>
+  );
+}
+
+/**
+ * Civic activity (#1490): the meetings the county has held in the last 12
+ * months, with the record they're counted from, and the measures on its
+ * recent ballots, each linked to its page, where its source is cited.
+ */
+function CivicFigures({
+  activity,
+  failed,
+}: Readonly<{ activity: CivicActivity | null; failed: boolean }>) {
+  const { t } = useTranslation("map");
+  const format = useFormat();
+  if (failed || activity === null) {
+    return (
+      <p role="status" className="mt-3 text-sm text-content-dim">
+        {t("countyView.know.activityFailed")}
+      </p>
+    );
+  }
+  const { meetings, ballots } = activity;
+  const measureCount = ballots.reduce((n, b) => n + b.measures.length, 0);
+  const meetingsLabel = t("countyView.know.figures.meetings.label");
+  return (
+    <dl className="mt-3 space-y-5">
+      {meetings && (
+        <div data-metric="meetings">
+          <dt className="text-sm text-content">{meetingsLabel}</dt>
+          <dd className="font-serif text-2xl tabular-nums text-content">
+            {format(meetings.count, "number")}
+          </dd>
+          <dd className="text-sm text-content-dim">
+            {t("countyView.know.figures.meetings.why")}
+          </dd>
+          <dd className="text-xs text-content-dim">
+            <SourceLink
+              source={{
+                name: t("countyView.know.meetingRecord"),
+                url: meetings.sourceUrl as string,
+                retrievedAt: meetings.retrievedAt,
+              }}
+            >
+              {t("countyView.know.meetingRecord")}
+              <span className="sr-only">
+                {" "}
+                {t("countyView.know.sourceFor", { figure: meetingsLabel })}
+              </span>
+            </SourceLink>
+            {", "}
+            {t("countyView.know.retrieved", {
+              date: retrievedOn(meetings.retrievedAt),
+            })}
+          </dd>
+        </div>
+      )}
+      {ballots.length > 0 && (
+        <div data-metric="measures">
+          <dt className="text-sm text-content">
+            {t("countyView.know.figures.measures.label", {
+              count: measureCount,
+            })}
+          </dt>
+          <dd className="font-serif text-2xl tabular-nums text-content">
+            {format(measureCount, "number")}
+          </dd>
+          <dd className="text-sm text-content-dim">
+            {t("countyView.know.figures.measures.why")}
+          </dd>
+          {ballots.map((ballot) => (
+            <dd key={ballot.electionDate} className="mt-2 text-sm">
+              <span className="text-content-dim">
+                {t("countyView.know.ballot", {
+                  date: formatDate(ballot.electionDate),
+                  count: ballot.measures.length,
+                })}
+              </span>
+              <MeasureLinks measures={ballot.measures} />
+            </dd>
+          ))}
+        </div>
+      )}
+    </dl>
   );
 }

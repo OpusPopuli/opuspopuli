@@ -94,6 +94,10 @@
         "housing": {
           "name": "Housing",
           "teaser": "Land use is a supervisor decision"
+        },
+        "civic": {
+          "name": "Civic activity",
+          "teaser": "Where decisions are made, in public"
         }
       },
       "figures": {
@@ -144,10 +148,24 @@
         "rent_burden": {
           "label": "of renters pay 30% or more of income on rent",
           "why": "The common measure of housing stress."
+        },
+        "meetings": {
+          "label": "public meetings in the last 12 months",
+          "why": "Where the county's decisions are made, in the open."
+        },
+        "measures": {
+          "label_one": "measure on the county's recent ballots",
+          "label_other": "measures on the county's recent ballots",
+          "why": "Questions the county's voters decided themselves."
         }
       },
       "provenance": "{{vintage}}, retrieved {{date}}",
-      "sourceFor": "(source of: {{figure}})"
+      "sourceFor": "(source of: {{figure}})",
+      "activityFailed": "This county's meetings and measures couldn't be loaded just now.",
+      "meetingRecord": "Meeting record",
+      "retrieved": "retrieved {{date}}",
+      "ballot_one": "{{date}}, {{count}} measure",
+      "ballot_other": "{{date}}, {{count}} measures"
     }
   },
   "countiesTitle": "All counties",

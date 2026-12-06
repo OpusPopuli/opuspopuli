@@ -6,7 +6,12 @@
  * theme is listed only when the county has at least one of its figures, and
  * a figure only when it is loaded. Nothing here supplies a value.
  */
-import type { CountyStatistic } from "@/lib/graphql/counties";
+import type {
+  CountyActivityData,
+  CountyBallot,
+  CountyMeetingsCount,
+  CountyStatistic,
+} from "@/lib/graphql/counties";
 
 export type CountyTheme =
   | "power"
@@ -118,4 +123,43 @@ export function fromCensusApi(statistic: CountyStatistic): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The Civic activity theme's figures (#1490), or null when it has none.
+ *
+ * - the meetings held in the period, only with the record's source to cite
+ *   (§3): a count nobody can check isn't shown;
+ * - the county's recent ballots that carried measures, only when its
+ *   measures are in the record. With none on file, nothing is said: which
+ *   ballots had none isn't known, so "no measures" would be a guess.
+ */
+export interface CivicActivity {
+  readonly meetings: CountyMeetingsCount | null;
+  readonly ballots: readonly CountyBallot[];
+}
+
+export function civicActivityOf(
+  data: CountyActivityData | undefined,
+): CivicActivity | null {
+  const counted = data?.meetingsCount ?? null;
+  const meetings = counted?.sourceUrl ? counted : null;
+  const measures = data?.countyMeasures;
+  const ballots = measures?.loaded
+    ? measures.elections.filter((ballot) => ballot.measures.length > 0)
+    : [];
+  if (meetings === null && ballots.length === 0) return null;
+  return { meetings, ballots };
+}
+
+/**
+ * The start of "the last 12 months": a year before today, as a UTC
+ * midnight. A day, not an instant, so the query's variables stay the same
+ * all day and its cached answer is reused rather than refetched each render.
+ */
+export function activitySince(now: Date = new Date()): string {
+  const day = new Date(
+    Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), now.getUTCDate()),
+  );
+  return day.toISOString();
 }
