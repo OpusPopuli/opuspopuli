@@ -675,6 +675,20 @@ describe("CountyView: the next election in your Act band (#1490)", () => {
     };
   };
   const act = () => screen.getByRole("region", { name: "What you can do" });
+  // West of UTC, where a date-only value read as an instant would slip a day.
+  const realTz = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "America/Los_Angeles";
+  });
+  afterAll(() => {
+    process.env.TZ = realTz;
+  });
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date("2027-11-01T12:00:00-07:00") });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
   it("gives the day, the deadlines its calendar states, the county's measures and the source", () => {
     home();
@@ -685,9 +699,12 @@ describe("CountyView: the next election in your Act band (#1490)", () => {
     expect(
       within(band).getByText("Presidential Primary Election", { exact: false }),
     ).toBeInTheDocument();
-    expect(within(band).getByText(/Register to vote by/)).toBeInTheDocument();
+    expect(within(band).getByText("Mar 7, 2028")).toBeInTheDocument();
     expect(
-      within(band).getByText(/Request a mail ballot by/),
+      within(band).getByText("Register to vote by Feb 21, 2028"),
+    ).toBeInTheDocument();
+    expect(
+      within(band).getByText("Request a mail ballot by Feb 29, 2028"),
     ).toBeInTheDocument();
     expect(
       within(band).getByText("2 county measures on this ballot"),
@@ -745,5 +762,99 @@ describe("CountyView: the next election in your Act band (#1490)", () => {
       ([doc]) => doc === GET_NEXT_ELECTION,
     );
     expect(asked.every(([, options]) => options?.skip)).toBe(true);
+  });
+});
+
+describe("CountyView: the next election, kept current and in order (#1490)", () => {
+  const ELECTION: NextElection = {
+    fips: "06097",
+    date: "2028-03-07",
+    kind: "primary",
+    name: "Presidential Primary Election",
+    countySpecial: false,
+    registrationDeadline: "2028-02-21",
+    vbmRequestDeadline: null,
+    sourceUrl: "https://elections.example.gov/key-dates",
+    retrievedAt: "2026-12-06T00:00:00.000Z",
+    measuresLoaded: true,
+    measures: [{ id: "m-a", title: "Measure A: Library Funding" }],
+  };
+  const home = () => {
+    mockPlace = {
+      jurisdictions: LOCATED_IN_SONOMA,
+      loading: false,
+      source: "device",
+    };
+  };
+  const act = () => screen.getByRole("region", { name: "What you can do" });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("always asks the network: next moves with the date, and the cache is kept", () => {
+    home();
+    answer({ election: ELECTION, seat: [] });
+    render(<CountyView fips="06097" />);
+    const asked = mockUseQuery.mock.calls.find(
+      ([doc]) => doc === GET_NEXT_ELECTION,
+    );
+    expect(asked?.[1]).toMatchObject({ fetchPolicy: "network-only" });
+  });
+
+  it("says a deadline has passed once it has, without saying registration closed", () => {
+    jest.useFakeTimers({ now: new Date("2028-03-01T12:00:00") });
+    home();
+    answer({ election: ELECTION, seat: [] });
+    render(<CountyView fips="06097" />);
+    expect(
+      within(act()).getByText("The registration deadline was Feb 21, 2028"),
+    ).toBeInTheDocument();
+    expect(
+      within(act()).queryByText(/Register to vote by/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("puts the election after your board and before your legislators (§2.9)", () => {
+    home();
+    answer({ election: ELECTION, board: BOARD, seat: [] });
+    render(<CountyView fips="06097" />);
+    const headings = within(act())
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent ?? "");
+    const election = headings.indexOf("Next election");
+    expect(election).toBeGreaterThan(
+      headings.findIndex((h) => /board/i.test(h)),
+    );
+    const legislators = headings.findIndex((h) => /legislator/i.test(h));
+    if (legislators >= 0) expect(election).toBeLessThan(legislators);
+  });
+
+  it("marks a county special election, and counts one measure in the singular", () => {
+    home();
+    answer({ election: { ...ELECTION, countySpecial: true }, seat: [] });
+    render(<CountyView fips="06097" />);
+    expect(
+      within(act()).getByText(/county special election/),
+    ).toBeInTheDocument();
+    expect(
+      within(act()).getByText("1 county measure on this ballot"),
+    ).toBeInTheDocument();
+  });
+
+  it("reads in Spanish", async () => {
+    const i18n = (await import("@/lib/i18n")).default;
+    await i18n.changeLanguage("es");
+    try {
+      home();
+      answer({ election: ELECTION, seat: [] });
+      render(<CountyView fips="06097" />);
+      expect(screen.getByText("Próxima elección")).toBeInTheDocument();
+      expect(
+        screen.getByText(/Inscríbete para votar antes del/),
+      ).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage("en");
+    }
   });
 });

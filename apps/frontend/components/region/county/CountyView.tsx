@@ -100,9 +100,12 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   const { jurisdictions, homeFips, loading: placeLoading } = useJurisdictions();
   const isHome = homeFips === fips;
   // Only your own county's Act band has the election (Q10).
+  // Always from the network: "next" moves with the date, and the cache is
+  // persisted, so a cached answer could show a past election as next.
   const nextElection = useQuery<NextElectionData>(GET_NEXT_ELECTION, {
     variables: { fips },
     skip: !valid || !isHome,
+    fetchPolicy: "network-only",
   });
   const seat = useCountySupervisorsStatus({ skip: !isHome });
   const reps = useStateLegislatorsStatus(isHome ? jurisdictions : []);

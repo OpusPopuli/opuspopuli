@@ -268,17 +268,6 @@ export function ActBand({
             <MeetingLine meeting={meeting} />
           </div>
         )}
-        {election && <ElectionBlock election={election} />}
-        {!election && electionFailed && (
-          <div>
-            <h3 className="text-sm font-semibold text-content-dim">
-              {t("countyView.act.nextElection")}
-            </h3>
-            <p role="status" className="text-sm text-content-dim">
-              {t("countyView.act.electionFailed")}
-            </p>
-          </div>
-        )}
         {ownSeat && (
           <div>
             <h3 className="text-sm font-semibold text-content-dim">
@@ -293,6 +282,17 @@ export function ActBand({
               {t("countyView.act.yourBoard")}
             </h3>
             <MemberList members={board} />
+          </div>
+        )}
+        {election && <ElectionBlock election={election} />}
+        {!election && electionFailed && (
+          <div>
+            <h3 className="text-sm font-semibold text-content-dim">
+              {t("countyView.act.nextElection")}
+            </h3>
+            <p role="status" className="text-sm text-content-dim">
+              {t("countyView.act.electionFailed")}
+            </p>
           </div>
         )}
         {legislators.length > 0 && (
@@ -346,21 +346,31 @@ function ElectionBlock({ election }: Readonly<{ election: NextElection }>) {
         </span>
         {" · "}
         {election.name}
+        {election.countySpecial && (
+          <span className="text-content-dim">
+            {" · "}
+            {t("countyView.act.countySpecial")}
+          </span>
+        )}
       </p>
       {(election.registrationDeadline || election.vbmRequestDeadline) && (
         <ul className="mt-1 space-y-0.5 text-sm text-content">
           {election.registrationDeadline && (
             <li>
-              {t("countyView.act.registerBy", {
-                date: formatDate(election.registrationDeadline),
-              })}
+              <Deadline
+                day={election.registrationDeadline}
+                upcoming="countyView.act.registerBy"
+                passed="countyView.act.registerPassed"
+              />
             </li>
           )}
           {election.vbmRequestDeadline && (
             <li>
-              {t("countyView.act.mailBallotBy", {
-                date: formatDate(election.vbmRequestDeadline),
-              })}
+              <Deadline
+                day={election.vbmRequestDeadline}
+                upcoming="countyView.act.mailBallotBy"
+                passed="countyView.act.mailBallotPassed"
+              />
             </li>
           )}
         </ul>
@@ -381,6 +391,27 @@ function ElectionBlock({ election }: Readonly<{ election: NextElection }>) {
       </p>
     </div>
   );
+}
+
+/** Today on the reader's calendar, YYYY-MM-DD. */
+function today(): string {
+  return new Date().toLocaleDateString("en-CA");
+}
+
+/**
+ * A deadline as the calendar states it: an instruction while it's ahead,
+ * a past fact once it's gone. The date is the source's, never computed
+ * (§5.3); only whether it's passed is decided here. A passed registration
+ * deadline isn't "registration closed": some states register voters up to
+ * and on election day, so the line says only that the date has passed.
+ */
+function Deadline({
+  day,
+  upcoming,
+  passed,
+}: Readonly<{ day: string; upcoming: string; passed: string }>) {
+  const { t } = useTranslation("map");
+  return <>{t(day < today() ? passed : upcoming, { date: formatDate(day) })}</>;
 }
 
 /** The county's measures on the next ballot, where they're in the record. */
