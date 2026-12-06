@@ -75,6 +75,7 @@ export {
   columnIndexFromRef,
   type SheetGrid,
 } from "./handlers/xlsx-sheet.parser.js";
+export { parsePdfGrid } from "./handlers/pdf-table.parser.js";
 export { ApiIngestHandler } from "./handlers/api-ingest.handler.js";
 export { PdfExtractHandler } from "./handlers/pdf-extract.handler.js";
 export { TextExtractorService } from "./extraction/text-extractor.service.js";

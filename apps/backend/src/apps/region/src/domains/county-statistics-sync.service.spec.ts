@@ -27,9 +27,22 @@ const GRID = [
   ['State Total', '6000', '33'],
 ];
 let mockGrid: string[][] = GRID;
+let mockPdfGrid: string[][] = [];
+const mockPdfOptions: unknown[] = [];
 jest.mock('@opuspopuli/scraping-pipeline', () => ({
   parseXlsxGrid: () => mockGrid,
+  parsePdfGrid: async (_body: unknown, options: unknown) => {
+    mockPdfOptions.push(options);
+    return mockPdfGrid;
+  },
 }));
+
+/** What a sync wrote, one "fips metric value" line per upsert. */
+const writtenRows = (queryRaw: jest.Mock): string[] =>
+  queryRaw.mock.calls.map((call) => {
+    const [fips, metric, , , value] = call.slice(1);
+    return `${fips} ${metric} ${value}`;
+  });
 
 const COUNTIES = new Set(['98001', '98003', '98005']);
 const STATE = '98';
@@ -1130,11 +1143,7 @@ describe('a file keyed by county name, with a county it does not cover', () => {
       scope,
     );
   };
-  const written = () =>
-    queryRaw.mock.calls.map((call) => {
-      const [fips, metric, , , value] = call.slice(1);
-      return `${fips} ${metric} ${value}`;
-    });
+  const written = () => writtenRows(queryRaw);
 
   afterEach(() => {
     jest.restoreAllMocks();
@@ -1235,5 +1244,161 @@ describe('a file keyed by county name, with a county it does not cover', () => {
       `${SPENDING}\nExample State,2024,30000000,6100,4918`,
     );
     expect(written()).toContain('98 spending_per_resident 4918');
+  });
+});
+
+/**
+ * A PDF table (#1489), read through the sheet layout: a Statement of Vote's
+ * participation statistics, with footnote stars after some counties' names,
+ * percent cells, and a state total row that prints no percentages.
+ * Synthetic state "98".
+ */
+describe('a PDF table (format: pdf)', () => {
+  const PDF_GRID = [
+    ['VOTER PARTICIPATION STATISTICS BY COUNTY'],
+    ['County', 'Registered', 'Total Voters', 'Turnout'],
+    ['Alder *', '1,000', '500', '50.00%'],
+    ['Birch **', '2,000', '900', '45.00%'],
+    ['Cedar', '3,000', '1,200', '40.00%'],
+    ['State Total', '6,000', '2,600', ''],
+    ['Percent', '', '', '43.33%'],
+    ["*Voter's Choice Act county"],
+  ];
+  const scope = { stateCode: 'XS', stateFips: STATE };
+  const sov: DataSourceConfig = {
+    url: 'https://elections.example.gov/sov/participation.pdf',
+    dataType: DataType.COUNTY_STATISTICS,
+    contentGoal: 'Turnout by county',
+    category: 'Example Secretary of State, Statement of Vote',
+    sourceType: 'bulk_download',
+    bulk: {
+      format: 'pdf',
+      xlsx: {
+        labelColumn: 0,
+        labelCleanup: '\\s*\\*+$',
+        excludeLabels: ['State Total'],
+        columns: 3,
+      },
+    },
+    statistics: {
+      vintage: 'June 2, 2026 primary',
+      asOf: '2026-06-02',
+      metrics: [
+        { metric: 'registered_voters', unit: 'people', valueColumn: 1 },
+        { metric: 'ballots_cast', unit: 'people', valueColumn: 2 },
+        {
+          metric: 'turnout_registered',
+          unit: 'percent',
+          valueColumn: 3,
+          additive: false,
+          ratioOf: {
+            numerator: 'ballots_cast',
+            denominator: 'registered_voters',
+          },
+        },
+      ],
+    },
+  };
+  let queryRaw: jest.Mock;
+  const syncIt = (
+    grid: string[][] = PDF_GRID,
+    source: DataSourceConfig = sov,
+  ) => {
+    mockPdfGrid = grid;
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(0),
+    } as Response);
+    queryRaw = jest.fn().mockResolvedValue([{ inserted: true }]);
+    const db = {
+      jurisdiction: {
+        findMany: jest.fn().mockResolvedValue([
+          { name: 'Alder County', fipsCode: '98001' },
+          { name: 'Birch County', fipsCode: '98003' },
+          { name: 'Cedar County', fipsCode: '98005' },
+        ]),
+        findFirst: jest.fn().mockResolvedValue({ id: 'state' }),
+      },
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<void>) =>
+        fn({ $queryRaw: queryRaw }),
+      ),
+    };
+    return new CountyStatisticsSyncService(db as unknown as DbService).sync(
+      [source],
+      scope,
+    );
+  };
+  const written = () => writtenRows(queryRaw);
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('matches starred labels, reads percent cells, and reconciles to the state', async () => {
+    const result = await syncIt();
+    expect(written()).toEqual(
+      expect.arrayContaining([
+        '98001 registered_voters 1000',
+        '98003 turnout_registered 45',
+        '98 ballots_cast 2600',
+      ]),
+    );
+    // The state's turnout is printed on another row: no state figure, noted.
+    expect(written().some((w) => w.startsWith('98 turnout'))).toBe(false);
+    expect(result).toEqual({ created: 11, updated: 0, skipped: 1 });
+  });
+
+  it("refuses a county's blank cell: only the state's row may leave one", async () => {
+    const blank = PDF_GRID.map((r) =>
+      r[0] === 'Cedar' ? ['Cedar', '3,000', '1,200', ''] : r,
+    );
+    await expect(syncIt(blank)).rejects.toThrow('"" is not a number');
+  });
+
+  it('refuses a percent sign on a figure that is not a percent', async () => {
+    const percent = PDF_GRID.map((r) =>
+      r[0] === 'Cedar' ? ['Cedar', '3,000', '40%', '40.00%'] : r,
+    );
+    await expect(syncIt(percent)).rejects.toThrow('"40%" is not a number');
+  });
+
+  it("passes the layout's column count to the PDF reader", async () => {
+    mockPdfOptions.length = 0;
+    await syncIt();
+    expect(mockPdfOptions).toEqual([{ columns: 3 }]);
+  });
+
+  it('refuses a turnout that is not ballots over registered: the column beside it', async () => {
+    // A plausible percent from the next column, read as Birch's turnout.
+    const beside = PDF_GRID.map((r) =>
+      r[0] === 'Birch **' ? ['Birch **', '2,000', '900', '95.00%'] : r,
+    );
+    await expect(syncIt(beside)).rejects.toThrow(
+      '98003 turnout_registered is 95, but ballots_cast over registered_voters is 45.00',
+    );
+  });
+
+  it('refuses a percent over 100', async () => {
+    const over = PDF_GRID.map((r) =>
+      r[0] === 'Cedar' ? ['Cedar', '3,000', '1,200', '140.00%'] : r,
+    );
+    await expect(syncIt(over)).rejects.toThrow('"140.00" is over 100');
+  });
+
+  it('refuses a pdf given a csv layout', async () => {
+    const csv: DataSourceConfig = {
+      ...sov,
+      bulk: { ...sov.bulk!, csv: { fipsColumns: ['STATE'] } },
+    };
+    await expect(syncIt(PDF_GRID, csv)).rejects.toThrow(
+      "is a pdf table, read through bulk.xlsx's layout, not bulk.csv",
+    );
+  });
+
+  it('fails reconciliation when a column was misread', async () => {
+    const shifted = PDF_GRID.map((r) =>
+      r[0] === 'Birch **' ? ['Birch **', '2,000', '45.00', '45.00%'] : r,
+    );
+    await expect(syncIt(shifted)).rejects.toThrow('does not reconcile');
   });
 });

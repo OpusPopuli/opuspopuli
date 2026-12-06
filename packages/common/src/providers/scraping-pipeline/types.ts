@@ -428,6 +428,13 @@ export interface StatisticMetricConfig {
    * percent of the county's.
    */
   read?: "total" | "member" | "memberShare";
+  /**
+   * A percent the source publishes that must equal one of its other figures
+   * over another, at every place (#1489): turnout is ballots cast over
+   * registered voters. Reading the wrong column passes every sum; it can't
+   * pass this.
+   */
+  ratioOf?: { numerator: string; denominator: string };
   /** Header of its margin-of-error column (ACS), for a `bulk.csv` source. */
   marginColumn?: string;
   /**
@@ -835,12 +842,16 @@ export interface BulkDownloadConfig {
    * is the sum across every candidate column. `BulkDownloadHandler` rejects
    * `xlsx` rather than pretending to handle it.
    *
+   * `pdf` is a PDF table, read by `parsePdfGrid` into the same grid an xlsx
+   * sheet gives and laid out by `xlsx` (#1489): for a publisher whose
+   * certified figures exist only as a PDF. The generic bulk path refuses it.
+   *
    * `json` is a JSON array of rows, the first its header, as the Census Data
    * API answers (#1486). It is read through the `csv` layout, by a domain
    * handler, exactly as a delimited file would be; the generic bulk path
    * does not read it.
    */
-  format: "tsv" | "csv" | "zip_tsv" | "zip_csv" | "xlsx" | "json";
+  format: "tsv" | "csv" | "zip_tsv" | "zip_csv" | "xlsx" | "json" | "pdf";
   /** For ZIP archives: path/glob of target file(s) within the ZIP */
   filePattern?: string;
   /** Column delimiter override (default: tab for tsv, comma for csv) */
@@ -999,6 +1010,18 @@ export interface XlsxSheetConfig {
   sheet?: number;
   /** Column holding the row label, e.g. the county name (default 0). */
   labelColumn?: number;
+  /**
+   * Removed from each label before it is matched: footnote markers such as
+   * the `*` a Statement of Vote puts after some counties' names (#1489).
+   * A regular expression, applied once.
+   */
+  labelCleanup?: string;
+  /**
+   * For a PDF table (`format: pdf`): how many figure columns it has. A layout
+   * yielding any other number fails, rather than every index after a missing
+   * column sliding one left (#1489).
+   */
+  columns?: number;
   /**
    * Rows whose label matches this expression are not data.
    *

@@ -1875,6 +1875,16 @@ describe("BulkDownloadHandler", () => {
       );
     });
 
+    it("rejects a pdf table, which a domain handler reads (#1489)", async () => {
+      const source = createSource({
+        bulk: { format: "pdf" } as BulkDownloadConfig,
+      });
+
+      await expect(handler.execute(source, "california")).rejects.toThrow(
+        /format "pdf".*generic bulk path does not consume/s,
+      );
+    });
+
     it("rejects a json grid, which a domain handler reads (#1486)", async () => {
       const source = createSource({
         bulk: { format: "json" } as BulkDownloadConfig,

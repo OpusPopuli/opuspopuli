@@ -30,6 +30,7 @@
     "@opuspopuli/prompt-client": "workspace:*",
     "adm-zip": "^0.6.1",
     "cheerio": "^1.1.2",
+    "pdfjs-dist": "5.4.296",
     "yauzl": "^3.3.0",
     "zod": "^4.6.6"
   },
