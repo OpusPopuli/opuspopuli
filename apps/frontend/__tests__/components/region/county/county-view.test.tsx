@@ -4,8 +4,10 @@ import { useQuery } from "@apollo/client/react";
 import "@/lib/i18n";
 import { CountyView } from "@/components/region/county/CountyView";
 import {
+  GET_COUNTY_STATISTICS,
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
+  type CountyStatistic,
   type CountyBoard,
   type CountyMeeting,
   type CountyThreshold,
@@ -164,6 +166,8 @@ interface Answers {
   thresholdsError?: boolean;
   viewError?: boolean;
   seatLoading?: boolean;
+  statistics?: CountyStatistic[];
+  statisticsError?: boolean;
 }
 
 function answer({
@@ -174,10 +178,17 @@ function answer({
   viewError = false,
   seatLoading = false,
   alpine = ALPINE,
+  statistics = [],
+  statisticsError = false,
 }: Answers & { alpine?: CountyThreshold } = {}) {
   mockUseQuery.mockImplementation(
     (document: unknown, options: { skip?: boolean } = {}) => {
       if (options.skip) return { data: undefined, loading: false };
+      if (document === GET_COUNTY_STATISTICS) {
+        return statisticsError
+          ? { data: undefined, loading: false, error: new Error("down") }
+          : { data: { countyStatistics: statistics }, loading: false };
+      }
       if (document === GET_COUNTY_THRESHOLDS) {
         return thresholdsError
           ? { data: undefined, loading: false, error: new Error("down") }
@@ -572,5 +583,58 @@ describe("CountyView (#1477)", () => {
     answer();
     render(<CountyView fips="06003" />);
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+});
+
+describe("CountyView: Know your county (#1490)", () => {
+  const SHARE: CountyStatistic = {
+    metric: "unincorporated_share",
+    value: 26.9,
+    marginOfError: null,
+    unit: "percent",
+    vintage: "January 1, 2026",
+    asOf: "2026-01-01",
+    stateValue: null,
+    sourceName: "Example Finance Department",
+    sourceUrl: "https://finance.example.gov/e1.xlsx",
+    retrievedAt: "2026-12-05T00:00:00.000Z",
+  };
+
+  beforeEach(() => {
+    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    })) as unknown as typeof window.matchMedia;
+  });
+
+  it("adds the themes last, below the columns, when the county has figures", () => {
+    answer({ statistics: [SHARE] });
+    render(<CountyView fips="06097" />);
+    const sections = [
+      ...screen
+        .getByTestId("county-sections")
+        .querySelectorAll("[data-section]"),
+    ].map((el) => el.getAttribute("data-section"));
+    expect(sections.at(-1)).toBe("know");
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Know your county" }),
+    ).toBeInTheDocument();
+  });
+
+  it("has no themes, and no heading, for a county with no figures (§3)", () => {
+    answer();
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByText("Know your county")).not.toBeInTheDocument();
+  });
+
+  it("says the figures couldn't be read, and still shows the rest of the county", () => {
+    answer({ statisticsError: true });
+    render(<CountyView fips="06097" />);
+    expect(
+      screen.getByText("This county's figures couldn't be loaded just now."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Where your effort counts")).toBeInTheDocument();
   });
 });

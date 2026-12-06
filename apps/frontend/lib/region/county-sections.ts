@@ -15,7 +15,9 @@ export type CountySection =
   | "actLine"
   | "leverage"
   | "shape"
-  | "board";
+  | "board"
+  /** "Know your county": the sourced figures, in themes (#1490). */
+  | "know";
 
 export interface CountyFacts {
   /** Is this the reader's own county? */
@@ -30,6 +32,11 @@ export interface CountyFacts {
   readonly hasOwnSeat: boolean;
   /** Your state legislators resolved (your county only). */
   readonly hasLegislators: boolean;
+  /**
+   * At least one of the county's figures is in a theme, or their read
+   * failed, which the section says rather than showing none (#1490).
+   */
+  readonly hasStatistics: boolean;
 }
 
 /**
@@ -62,12 +69,15 @@ export function countySections(facts: CountyFacts): CountySection[] {
   const board: CountySection[] =
     facts.boardLoaded && !boardInAct(facts) ? ["board"] : [];
 
+  // Depth below the summary, wherever the county: the themes come last.
+  const know: CountySection[] = facts.hasStatistics ? ["know"] : [];
+
   if (facts.isHome) {
     const act: CountySection[] = actHasContent(facts) ? ["act"] : [];
-    return [...act, ...leverage, ...shape, ...board];
+    return [...act, ...leverage, ...shape, ...board, ...know];
   }
   const actLine: CountySection[] = facts.hasNextMeeting ? ["actLine"] : [];
-  return [...actLine, ...shape, ...board, ...leverage];
+  return [...actLine, ...shape, ...board, ...leverage, ...know];
 }
 
 /**

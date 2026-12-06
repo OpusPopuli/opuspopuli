@@ -55,7 +55,89 @@
     },
     "entity": "this county",
     "makeHome": "I live here",
-    "madeHome": "Saved as your county, on this device only. Change or clear it from your location at the top of the page."
+    "madeHome": "Saved as your county, on this device only. Change or clear it from your location at the top of the page.",
+    "know": {
+      "title": "Know your county",
+      "lead": "{{name}}, by its sourced figures. Each says why it matters and where it comes from.",
+      "failed": "This county's figures couldn't be loaded just now.",
+      "state": "{{state}}: {{value}}",
+      "margin": "± {{margin}}",
+      "censusNotice": "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.",
+      "themes": {
+        "power": {
+          "name": "Power",
+          "teaser": "Who decides, and for how many people"
+        },
+        "elections": {
+          "name": "Elections",
+          "teaser": "How few votes decide local outcomes"
+        },
+        "money": {
+          "name": "Money",
+          "teaser": "What the supervisors control"
+        },
+        "people": {
+          "name": "People",
+          "teaser": "Who the county serves"
+        },
+        "housing": {
+          "name": "Housing",
+          "teaser": "Land use is a supervisor decision"
+        }
+      },
+      "figures": {
+        "unincorporated_share": {
+          "label": "live outside any city",
+          "why": "For them, the Board of Supervisors is their only local government."
+        },
+        "registered_voters": {
+          "label": "registered voters",
+          "why": "The base that petitions and turnout are measured against."
+        },
+        "turnout_registered": {
+          "label": "turnout, {{vintage}}",
+          "why": "Turnout drops sharply in primaries, when many supervisors are elected."
+        },
+        "total_spending": {
+          "label": "spent by the county, {{vintage}}",
+          "why": "The board votes on the county's budget, every year."
+        },
+        "spending_per_resident": {
+          "label": "spent per resident, {{vintage}}",
+          "why": "What the county spends on each person it serves."
+        },
+        "median_household_income": {
+          "label": "median household income",
+          "why": "Shapes what residents need from county services."
+        },
+        "median_age": {
+          "label": "median age",
+          "why": "An older county leans more on health, transit and in-home care."
+        },
+        "language_other_than_english": {
+          "label": "speak a language other than English at home",
+          "why": "Whether meetings and ballots reach everyone depends on translation."
+        },
+        "poverty_rate": {
+          "label": "live below the poverty line",
+          "why": "The county runs most of the programs that help them."
+        },
+        "renter_share": {
+          "label": "of households rent",
+          "why": "Supervisors set the land-use rules that shape rents."
+        },
+        "median_gross_rent": {
+          "label": "median monthly rent",
+          "why": "What housing costs here."
+        },
+        "rent_burden": {
+          "label": "of renters pay 30% or more of income on rent",
+          "why": "The common measure of housing stress."
+        }
+      },
+      "provenance": "{{vintage}}, retrieved {{date}}",
+      "sourceFor": "(source of: {{figure}})"
+    }
   },
   "countiesTitle": "All counties",
   "levelNav": {

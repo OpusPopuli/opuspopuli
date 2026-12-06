@@ -6,11 +6,14 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import {
+  GET_COUNTY_STATISTICS,
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
+  type CountyStatisticsData,
   type CountyThresholdsData,
   type CountyViewData,
 } from "@/lib/graphql/counties";
+import { themesOf } from "@/lib/region/county-themes";
 import { isCountyFips } from "@/lib/shapes";
 import { countyHref } from "@/lib/region/counties";
 import { useCountyShapesFileState } from "@/lib/shapes/use-shape-file";
@@ -35,6 +38,7 @@ import {
   BoardSection,
   LeverageSection,
 } from "./CountySections";
+import { KnowYourCounty } from "./KnowYourCounty";
 
 /**
  * Where each section sits on a wide screen (§2.8): the Act band across the
@@ -58,6 +62,11 @@ function placement(section: CountySection, hasTopRow: boolean): string {
       return `min-[1000px]:col-start-2 ${row}`;
     case "board":
       return `min-[1000px]:col-start-3 ${row}`;
+    case "know":
+      // Full width, below the columns.
+      return hasTopRow
+        ? "min-[1000px]:col-span-3 min-[1000px]:row-start-3"
+        : "min-[1000px]:col-span-3 min-[1000px]:row-start-2";
   }
 }
 
@@ -75,6 +84,11 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     skip: !valid,
   });
   const view = useQuery<CountyViewData>(GET_COUNTY_VIEW, {
+    variables: { fips },
+    skip: !valid,
+  });
+  // Its own read, so a failure here can't take the board and meetings with it.
+  const stats = useQuery<CountyStatisticsData>(GET_COUNTY_STATISTICS, {
     variables: { fips },
     skip: !valid,
   });
@@ -114,6 +128,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     !shapeRead.settled ||
     thresholds.loading ||
     view.loading ||
+    stats.loading ||
     placeLoading ||
     seat.loading ||
     reps.loading;
@@ -134,6 +149,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       ? supervisors[0]
       : null;
 
+  const statistics = stats.data?.countyStatistics ?? [];
   const facts: CountyFacts = {
     isHome,
     hasThreshold: true,
@@ -142,6 +158,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     hasNextMeeting: meeting !== null,
     hasOwnSeat: ownSeat !== null,
     hasLegislators: legislators.length > 0,
+    hasStatistics: Boolean(stats.error) || themesOf(statistics).length > 0,
   };
   const sections = countySections(facts);
   const hasTopRow = sections[0] === "act" || sections[0] === "actLine";
@@ -165,6 +182,14 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       board ? (
         <BoardSection members={board.members} seatCount={board.seatCount} />
       ) : null,
+    know: () => (
+      <KnowYourCounty
+        statistics={statistics}
+        countyName={name}
+        countyFips={county.fips}
+        failed={Boolean(stats.error)}
+      />
+    ),
   };
 
   return (
