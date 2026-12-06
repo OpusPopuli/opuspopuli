@@ -141,8 +141,12 @@ export interface MeetingsCountRecord {
 
 /**
  * Where a region's meeting record is read from: the URL of its one meetings
- * source. Null with none, or with several, since no one link is then the
- * whole record's source.
+ * source, as its origin and path only. Null with none, or with several,
+ * since no one link is then the whole record's source.
+ *
+ * The URL comes from server-side config and goes to anyone: a query string
+ * or user info could carry a credential (an API `?token=`), so neither is
+ * published.
  */
 export function meetingsSourceOf(config: unknown): string | null {
   const sources = (config as { dataSources?: unknown } | null)?.dataSources;
@@ -156,7 +160,17 @@ export function meetingsSourceOf(config: unknown): string | null {
         typeof (source as { url?: unknown }).url === 'string',
     )
     .map((source) => source.url);
-  return urls.length === 1 ? urls[0] : null;
+  return urls.length === 1 ? publicLink(urls[0]) : null;
+}
+
+/** A URL's origin and path, without query, fragment or user info; or null. */
+function publicLink(url: string): string | null {
+  try {
+    const { origin, pathname } = new URL(url);
+    return origin === 'null' ? null : `${origin}${pathname}`;
+  } catch {
+    return null;
+  }
 }
 
 /** One of a county's ballots and its measures (#1483). */

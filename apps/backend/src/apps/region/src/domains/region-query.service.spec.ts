@@ -2074,8 +2074,19 @@ describe('meetingsSourceOf (#1490)', () => {
     ).toBe('https://a.example/events');
   });
 
+  it('publishes neither a query string nor user info, which could carry a credential', () => {
+    expect(
+      meetingsSourceOf({
+        dataSources: [
+          meetings('https://user:pw@a.example/v1/events?token=s3cret#x'),
+        ],
+      }),
+    ).toBe('https://a.example/v1/events');
+  });
+
   it.each([
     ['no config', null],
+    ['a URL that does not parse', { dataSources: [meetings('not a url')] }],
     ['no sources', {}],
     ['sources not a list', { dataSources: 'x' }],
     ['no meetings source', { dataSources: [{ url: 'u', dataType: 'bills' }] }],
