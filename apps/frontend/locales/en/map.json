@@ -39,7 +39,18 @@
       "yourSupervisor": "Your board member",
       "yourBoard": "Your board: write to any member",
       "legislators": "Your state legislators",
-      "seat": "{{chamber}}, district {{district}}"
+      "seat": "{{chamber}}, district {{district}}",
+      "nextElection": "Next election",
+      "registerBy": "Register to vote by {{date}}",
+      "mailBallotBy": "Request a mail ballot by {{date}}",
+      "measures_one": "{{count}} county measure on this ballot",
+      "measures_other": "{{count}} county measures on this ballot",
+      "noMeasures": "No county measures on this ballot.",
+      "electionSource": "Election calendar",
+      "electionFailed": "The election calendar couldn't be loaded just now.",
+      "registerPassed": "The registration deadline was {{date}}",
+      "mailBallotPassed": "The deadline to request a mail ballot was {{date}}",
+      "countySpecial": "county special election"
     },
     "leverage": {
       "title": "Where your effort counts",

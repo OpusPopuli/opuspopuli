@@ -7,6 +7,8 @@ import {
   GET_COUNTY_STATISTICS,
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
+  GET_NEXT_ELECTION,
+  type NextElection,
   type CountyStatistic,
   type CountyBoard,
   type CountyMeeting,
@@ -168,6 +170,24 @@ interface Answers {
   seatLoading?: boolean;
   statistics?: CountyStatistic[];
   statisticsError?: boolean;
+  election?: NextElection | null;
+  electionError?: boolean;
+}
+
+/** A read's answer: its data, or a failure. */
+function answered({ data, failed }: { data: unknown; failed: boolean }) {
+  return failed
+    ? { data: undefined, loading: false, error: new Error("down") }
+    : { data, loading: false };
+}
+
+/** The reader lives in Sonoma, on this device. */
+function homeInSonoma() {
+  mockPlace = {
+    jurisdictions: LOCATED_IN_SONOMA,
+    loading: false,
+    source: "device",
+  };
 }
 
 function answer({
@@ -180,15 +200,25 @@ function answer({
   alpine = ALPINE,
   statistics = [],
   statisticsError = false,
+  election = null,
+  electionError = false,
 }: Answers & { alpine?: CountyThreshold } = {}) {
+  // The page's own reads: each answered with its data, or failed.
+  const reads = new Map<unknown, { data: unknown; failed: boolean }>([
+    [
+      GET_NEXT_ELECTION,
+      { data: { nextElection: election }, failed: electionError },
+    ],
+    [
+      GET_COUNTY_STATISTICS,
+      { data: { countyStatistics: statistics }, failed: statisticsError },
+    ],
+  ]);
   mockUseQuery.mockImplementation(
     (document: unknown, options: { skip?: boolean } = {}) => {
       if (options.skip) return { data: undefined, loading: false };
-      if (document === GET_COUNTY_STATISTICS) {
-        return statisticsError
-          ? { data: undefined, loading: false, error: new Error("down") }
-          : { data: { countyStatistics: statistics }, loading: false };
-      }
+      const read = reads.get(document);
+      if (read) return answered(read);
       if (document === GET_COUNTY_THRESHOLDS) {
         return thresholdsError
           ? { data: undefined, loading: false, error: new Error("down") }
@@ -636,5 +666,202 @@ describe("CountyView: Know your county (#1490)", () => {
       screen.getByText("This county's figures couldn't be loaded just now."),
     ).toBeInTheDocument();
     expect(screen.getByText("Where your effort counts")).toBeInTheDocument();
+  });
+});
+
+describe("CountyView: the next election in your Act band (#1490)", () => {
+  const ELECTION: NextElection = {
+    fips: "06097",
+    date: "2028-03-07",
+    kind: "primary",
+    name: "Presidential Primary Election",
+    countySpecial: false,
+    registrationDeadline: "2028-02-21",
+    vbmRequestDeadline: "2028-02-29",
+    sourceUrl: "https://elections.example.gov/key-dates",
+    retrievedAt: "2026-12-06T00:00:00.000Z",
+    measuresLoaded: true,
+    measures: [
+      { id: "m-a", title: "Measure A: Library Funding" },
+      { id: "m-b", title: "Measure B: Roads" },
+    ],
+  };
+  const home = homeInSonoma;
+  const act = () => screen.getByRole("region", { name: "What you can do" });
+  // West of UTC, where a date-only value read as an instant would slip a day.
+  const realTz = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "America/Los_Angeles";
+  });
+  afterAll(() => {
+    process.env.TZ = realTz;
+  });
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date("2027-11-01T12:00:00-07:00") });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("gives the day, the deadlines its calendar states, the county's measures and the source", () => {
+    home();
+    answer({ election: ELECTION, seat: [] });
+    render(<CountyView fips="06097" />);
+    const band = act();
+    expect(within(band).getByText("Next election")).toBeInTheDocument();
+    expect(
+      within(band).getByText("Presidential Primary Election", { exact: false }),
+    ).toBeInTheDocument();
+    expect(within(band).getByText("Mar 7, 2028")).toBeInTheDocument();
+    expect(
+      within(band).getByText("Register to vote by Feb 21, 2028"),
+    ).toBeInTheDocument();
+    expect(
+      within(band).getByText("Request a mail ballot by Feb 29, 2028"),
+    ).toBeInTheDocument();
+    expect(
+      within(band).getByText("2 county measures on this ballot"),
+    ).toBeInTheDocument();
+    expect(
+      within(band).getByRole("link", { name: "Measure A: Library Funding" }),
+    ).toHaveAttribute("href", "/region/propositions/m-a");
+    expect(
+      within(band).getByRole("link", { name: "Election calendar" }),
+    ).toHaveAttribute("href", "https://elections.example.gov/key-dates");
+  });
+
+  it("states no deadline the calendar doesn't, and says no measures only when they're loaded", () => {
+    home();
+    answer({
+      election: {
+        ...ELECTION,
+        registrationDeadline: null,
+        vbmRequestDeadline: null,
+        measures: [],
+      },
+      seat: [],
+    });
+    const { unmount } = render(<CountyView fips="06097" />);
+    expect(
+      within(act()).queryByText(/Register to vote by/),
+    ).not.toBeInTheDocument();
+    expect(
+      within(act()).getByText("No county measures on this ballot."),
+    ).toBeInTheDocument();
+    unmount();
+
+    answer({
+      election: { ...ELECTION, measuresLoaded: false, measures: [] },
+      seat: [],
+    });
+    render(<CountyView fips="06097" />);
+    expect(within(act()).queryByText(/county measure/)).not.toBeInTheDocument();
+  });
+
+  it("says the calendar couldn't be read, rather than showing no election", () => {
+    home();
+    answer({ electionError: true, seat: [] });
+    render(<CountyView fips="06097" />);
+    expect(within(act()).getByRole("status")).toHaveTextContent(
+      "The election calendar couldn't be loaded just now.",
+    );
+  });
+
+  it("doesn't ask for another county's election: its Act stays one line (Q10)", () => {
+    answer({ election: ELECTION });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByText("Next election")).not.toBeInTheDocument();
+    const asked = mockUseQuery.mock.calls.filter(
+      ([doc]) => doc === GET_NEXT_ELECTION,
+    );
+    expect(asked.every(([, options]) => options?.skip)).toBe(true);
+  });
+});
+
+describe("CountyView: the next election, kept current and in order (#1490)", () => {
+  const ELECTION: NextElection = {
+    fips: "06097",
+    date: "2028-03-07",
+    kind: "primary",
+    name: "Presidential Primary Election",
+    countySpecial: false,
+    registrationDeadline: "2028-02-21",
+    vbmRequestDeadline: null,
+    sourceUrl: "https://elections.example.gov/key-dates",
+    retrievedAt: "2026-12-06T00:00:00.000Z",
+    measuresLoaded: true,
+    measures: [{ id: "m-a", title: "Measure A: Library Funding" }],
+  };
+  const home = homeInSonoma;
+  const act = () => screen.getByRole("region", { name: "What you can do" });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("always asks the network: next moves with the date, and the cache is kept", () => {
+    home();
+    answer({ election: ELECTION, seat: [] });
+    render(<CountyView fips="06097" />);
+    const asked = mockUseQuery.mock.calls.find(
+      ([doc]) => doc === GET_NEXT_ELECTION,
+    );
+    expect(asked?.[1]).toMatchObject({ fetchPolicy: "network-only" });
+  });
+
+  it("says a deadline has passed once it has, without saying registration closed", () => {
+    jest.useFakeTimers({ now: new Date("2028-03-01T12:00:00") });
+    home();
+    answer({ election: ELECTION, seat: [] });
+    render(<CountyView fips="06097" />);
+    expect(
+      within(act()).getByText("The registration deadline was Feb 21, 2028"),
+    ).toBeInTheDocument();
+    expect(
+      within(act()).queryByText(/Register to vote by/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("puts the election after your board and before your legislators (§2.9)", () => {
+    home();
+    answer({ election: ELECTION, board: BOARD, seat: [] });
+    render(<CountyView fips="06097" />);
+    const headings = within(act())
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent ?? "");
+    const election = headings.indexOf("Next election");
+    expect(election).toBeGreaterThan(
+      headings.findIndex((h) => /board/i.test(h)),
+    );
+    const legislators = headings.findIndex((h) => /legislator/i.test(h));
+    if (legislators >= 0) expect(election).toBeLessThan(legislators);
+  });
+
+  it("marks a county special election, and counts one measure in the singular", () => {
+    home();
+    answer({ election: { ...ELECTION, countySpecial: true }, seat: [] });
+    render(<CountyView fips="06097" />);
+    expect(
+      within(act()).getByText(/county special election/),
+    ).toBeInTheDocument();
+    expect(
+      within(act()).getByText("1 county measure on this ballot"),
+    ).toBeInTheDocument();
+  });
+
+  it("reads in Spanish", async () => {
+    const i18n = (await import("@/lib/i18n")).default;
+    await i18n.changeLanguage("es");
+    try {
+      home();
+      answer({ election: ELECTION, seat: [] });
+      render(<CountyView fips="06097" />);
+      expect(screen.getByText("Próxima elección")).toBeInTheDocument();
+      expect(
+        screen.getByText(/Inscríbete para votar antes del/),
+      ).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage("en");
+    }
   });
 });

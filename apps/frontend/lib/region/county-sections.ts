@@ -28,6 +28,8 @@ export interface CountyFacts {
   /** A board roster is loaded for this county. */
   readonly boardLoaded: boolean;
   readonly hasNextMeeting: boolean;
+  /** The next election is on its calendar (your county's Act band, #1490). */
+  readonly hasNextElection: boolean;
   /** Your own supervisor resolved to one seat (your county only). */
   readonly hasOwnSeat: boolean;
   /** Your state legislators resolved (your county only). */
@@ -47,6 +49,7 @@ export interface CountyFacts {
 export function actHasContent(facts: CountyFacts): boolean {
   return (
     facts.hasNextMeeting ||
+    facts.hasNextElection ||
     facts.hasOwnSeat ||
     facts.boardLoaded ||
     facts.hasLegislators

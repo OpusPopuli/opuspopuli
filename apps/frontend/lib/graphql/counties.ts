@@ -240,3 +240,58 @@ export const GET_COUNTY_STATISTICS = gql`
     }
   }
 `;
+
+// ============================================
+// The next election (#1497, #1490)
+// ============================================
+
+/** A county measure on the next ballot. */
+export interface NextElectionMeasure {
+  id: string;
+  title: string;
+}
+
+/** The next election a county's voters face, with its stated deadlines. */
+export interface NextElection {
+  fips: string;
+  /** Election day, YYYY-MM-DD. */
+  date: string;
+  kind: string;
+  name: string;
+  /** The county's own special election, not a statewide one. */
+  countySpecial: boolean;
+  /** YYYY-MM-DD, where the source states it. */
+  registrationDeadline: string | null;
+  vbmRequestDeadline: string | null;
+  sourceUrl: string;
+  retrievedAt: string;
+  /** False: the county's measures aren't in the record, not that it has none. */
+  measuresLoaded: boolean;
+  measures: NextElectionMeasure[];
+}
+
+export interface NextElectionData {
+  nextElection: NextElection | null;
+}
+
+/** The next election for a county, for its Act band (#1490). Public. */
+export const GET_NEXT_ELECTION = gql`
+  query GetNextElection($fips: String!) {
+    nextElection(fips: $fips) {
+      fips
+      date
+      kind
+      name
+      countySpecial
+      registrationDeadline
+      vbmRequestDeadline
+      sourceUrl
+      retrievedAt
+      measuresLoaded
+      measures {
+        id
+        title
+      }
+    }
+  }
+`;

@@ -39,7 +39,18 @@
       "yourSupervisor": "Tu miembro de la junta",
       "yourBoard": "Tu junta: escribe a cualquier miembro",
       "legislators": "Tus legisladores estatales",
-      "seat": "{{chamber}}, distrito {{district}}"
+      "seat": "{{chamber}}, distrito {{district}}",
+      "nextElection": "Próxima elección",
+      "registerBy": "Inscríbete para votar antes del {{date}}",
+      "mailBallotBy": "Pide una boleta por correo antes del {{date}}",
+      "measures_one": "{{count}} medida del condado en esta boleta",
+      "measures_other": "{{count}} medidas del condado en esta boleta",
+      "noMeasures": "No hay medidas del condado en esta boleta.",
+      "electionSource": "Calendario electoral",
+      "electionFailed": "No se pudo cargar el calendario electoral en este momento.",
+      "registerPassed": "El plazo de inscripción fue el {{date}}",
+      "mailBallotPassed": "El plazo para pedir una boleta por correo fue el {{date}}",
+      "countySpecial": "elección especial del condado"
     },
     "leverage": {
       "title": "Donde tu esfuerzo cuenta",
