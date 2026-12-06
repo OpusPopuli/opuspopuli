@@ -106,8 +106,11 @@ function answer(body: Body | null): unknown {
     const fips = body?.variables?.fips ?? "";
     return {
       countyBoard: fips === "06097" ? SONOMA_BOARD : NO_BOARD(fips),
-      upcomingMeetings: fips === "06097" ? [NEXT_MEETING] : [],
     };
+  }
+  if (query.includes("upcomingMeetings(")) {
+    const fips = body?.variables?.fips ?? "";
+    return { upcomingMeetings: fips === "06097" ? [NEXT_MEETING] : [] };
   }
   if (query.includes("countyThresholds")) {
     return { countyThresholds: THRESHOLDS };

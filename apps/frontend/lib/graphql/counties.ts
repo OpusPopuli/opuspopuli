@@ -144,6 +144,19 @@ export interface CountyBoard {
   districtLinesLoaded: boolean;
 }
 
+/**
+ * How to give public comment at a meeting, word for word from its agenda
+ * (#1495). Paragraphs are separated by newlines.
+ */
+export interface MeetingPublicComment {
+  text: string;
+  /** The agenda it was read from. */
+  sourceUrl: string;
+  retrievedAt: string;
+  /** The agenda's language (BCP 47), to mark the passage with. */
+  language: string | null;
+}
+
 export interface CountyMeeting {
   id: string;
   title: string;
@@ -151,10 +164,15 @@ export interface CountyMeeting {
   scheduledAt: string;
   location?: string | null;
   agendaUrl?: string | null;
+  /** Null when the agenda hasn't been read or doesn't say. */
+  publicComment?: MeetingPublicComment | null;
 }
 
 export interface CountyViewData {
   countyBoard: CountyBoard;
+}
+
+export interface NextMeetingData {
   upcomingMeetings: CountyMeeting[];
 }
 
@@ -185,6 +203,17 @@ export const GET_COUNTY_VIEW = gql`
         }
       }
     }
+  }
+`;
+
+/**
+ * A county's next meeting, with how to comment at it (#1482, #1495). Its own
+ * query so it can always be read from the network: "next" moves with the
+ * date, and the instructions (a webinar link, an ID) change with each
+ * meeting, so a cached answer could show a past meeting's.
+ */
+export const GET_NEXT_MEETING = gql`
+  query GetNextMeeting($fips: String!) {
     upcomingMeetings(fips: $fips, take: 1) {
       id
       title
@@ -192,6 +221,12 @@ export const GET_COUNTY_VIEW = gql`
       scheduledAt
       location
       agendaUrl
+      publicComment {
+        text
+        sourceUrl
+        retrievedAt
+        language
+      }
     }
   }
 `;

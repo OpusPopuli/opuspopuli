@@ -50,7 +50,13 @@
       "electionFailed": "No se pudo cargar el calendario electoral en este momento.",
       "registerPassed": "El plazo de inscripción fue el {{date}}",
       "mailBallotPassed": "El plazo para pedir una boleta por correo fue el {{date}}",
-      "countySpecial": "elección especial del condado"
+      "countySpecial": "elección especial del condado",
+      "howToComment": "Cómo hacer un comentario público",
+      "commentFromAgenda": "En las palabras del propio condado, tomadas de la agenda de esta reunión:",
+      "commentSource": "Agenda de la reunión",
+      "meetingFailed": "No se pudo cargar la próxima reunión en este momento.",
+      "commentMore": "Mostrar las instrucciones completas de la agenda",
+      "commentLess": "Mostrar menos"
     },
     "leverage": {
       "title": "Donde tu esfuerzo cuenta",

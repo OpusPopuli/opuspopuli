@@ -457,10 +457,8 @@ const QUERY_MATCHERS: Array<[(q: string) => boolean, () => unknown]> = [
     (q) => q.includes("myCountySupervisors"),
     () => ({ myCountySupervisors: mockSupervisors }),
   ],
-  [
-    (q) => q.includes("countyBoard("),
-    () => ({ countyBoard: mockCountyBoard, upcomingMeetings: [] }),
-  ],
+  [(q) => q.includes("countyBoard("), () => ({ countyBoard: mockCountyBoard })],
+  [(q) => q.includes("upcomingMeetings("), () => ({ upcomingMeetings: [] })],
   [
     (q) => q.includes("countyThresholds"),
     () => ({ countyThresholds: mockCountyThresholds }),

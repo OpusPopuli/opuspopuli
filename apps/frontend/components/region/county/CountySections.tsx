@@ -14,6 +14,7 @@ import type { Representative } from "@/lib/graphql/region";
 import { residentsPerSeat } from "@/lib/region/county-sections";
 import { formatDate } from "@/lib/format";
 import { SourcedFigure } from "@/components/region/SourcedFigure";
+import { PublicComment } from "./PublicComment";
 
 /** A section's frame: a heading and its body. Rendered only with content. */
 function Section({
@@ -235,6 +236,7 @@ function MeetingLine({ meeting }: Readonly<{ meeting: CountyMeeting }>) {
  */
 export function ActBand({
   meeting,
+  meetingFailed = false,
   election,
   electionFailed = false,
   ownSeat,
@@ -242,6 +244,8 @@ export function ActBand({
   legislators,
 }: Readonly<{
   meeting: CountyMeeting | null;
+  /** The next meeting couldn't be read: said, rather than shown as none. */
+  meetingFailed?: boolean;
   /** The next election on the calendar, with its stated deadlines. */
   election: NextElection | null;
   /** The calendar couldn't be read: said, rather than shown as none. */
@@ -266,6 +270,19 @@ export function ActBand({
               {t("countyView.act.nextMeeting")}
             </h3>
             <MeetingLine meeting={meeting} />
+            {meeting.publicComment && (
+              <PublicComment comment={meeting.publicComment} />
+            )}
+          </div>
+        )}
+        {!meeting && meetingFailed && (
+          <div>
+            <h3 className="text-sm font-semibold text-content-dim">
+              {t("countyView.act.nextMeeting")}
+            </h3>
+            <p role="status" className="text-sm text-content-dim">
+              {t("countyView.act.meetingFailed")}
+            </p>
           </div>
         )}
         {ownSeat && (
@@ -456,9 +473,22 @@ export function MeasureLinks({
   );
 }
 
-/** Another county: the next meeting in one line (Q10). */
-export function ActLine({ meeting }: Readonly<{ meeting: CountyMeeting }>) {
+/**
+ * Another county: the next meeting in one line (Q10), or that it couldn't
+ * be read.
+ */
+export function ActLine({
+  meeting,
+  failed = false,
+}: Readonly<{ meeting: CountyMeeting | null; failed?: boolean }>) {
   const { t } = useTranslation("map");
+  if (!meeting) {
+    return failed ? (
+      <p role="status" className="text-sm text-content-dim">
+        {t("countyView.act.meetingFailed")}
+      </p>
+    ) : null;
+  }
   return (
     <p className="text-sm text-content-dim">
       {t("countyView.act.nextMeetingLine", {
