@@ -16,10 +16,17 @@ import { REGION_CACHE } from './region.tokens';
 const DATE_TAG = '$date';
 
 /**
- * Written before every entry. An entry without it is from before #1525, its
- * dates already strings, so it's treated as a miss and read afresh.
+ * The cache's format version, in both the key namespace and each entry.
+ *
+ * The namespace (`region:v2:`) keeps versions apart in both directions: a
+ * build from before #1525 parses entries with no guard and would throw on
+ * these, and these would read its date strings as strings. A rollback, or a
+ * deploy mid-TTL, then simply starts each version's cache empty.
  */
-const FORMAT = 'v2|';
+export const REGION_CACHE_VERSION = 'v2';
+
+/** Written before every entry, so an entry of any other format is a miss. */
+const FORMAT = `${REGION_CACHE_VERSION}|`;
 
 /** A result as the cache stores it, dates tagged; undefined isn't stored. */
 export function encodeCached(value: unknown): string | undefined {

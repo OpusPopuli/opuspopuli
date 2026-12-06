@@ -47,9 +47,8 @@ interface GovernmentRow {
  * the shapes builder does, leaving the stored geometry to address
  * placement as it is.
  *
- * Cached per county: the answer moves only when boundaries are reloaded,
- * and it holds no dates, so the cache's JSON round trip keeps it whole
- * (#1525). A reload shows within the cache's lifetime.
+ * Cached per county: the answer moves only when boundaries are reloaded.
+ * A reload shows within the cache's lifetime.
  *
  * Public records only.
  */

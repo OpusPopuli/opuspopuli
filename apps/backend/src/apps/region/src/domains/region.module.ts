@@ -34,7 +34,11 @@ import { LLMModule } from '@opuspopuli/llm-provider';
 import { OcrModule, OcrService } from '@opuspopuli/ocr-provider';
 import { PromptClientModule } from '@opuspopuli/prompt-client';
 import { RegionDomainService } from './region.service';
-import { RegionCacheService, regionCacheTtlMs } from './region-cache.service';
+import {
+  REGION_CACHE_VERSION,
+  RegionCacheService,
+  regionCacheTtlMs,
+} from './region-cache.service';
 import { RegionSyncService } from './region-sync.service';
 import { BillSummaryService } from './bill-summary.service';
 import { BillSummaryResolver } from './bill-summary.resolver';
@@ -378,14 +382,17 @@ const promptClientAsyncConfig = {
     {
       provide: REGION_CACHE,
       useFactory: () => {
+        const logger = new Logger('RegionCache');
         const ttlMs = regionCacheTtlMs(process.env, (message) =>
-          new Logger('RegionCache').warn(message),
+          logger.warn(message),
         );
 
         const config = CacheFactory.createConfigFromEnv();
         const primary = CacheFactory.createCache<string>({
           ...config,
-          keyPrefix: 'region:',
+          // Versioned, so builds that write different formats never read
+          // each other's entries (#1525).
+          keyPrefix: `region:${REGION_CACHE_VERSION}:`,
           cacheOptions: { ttlMs },
         });
         const fallback = new MemoryCache<string>({

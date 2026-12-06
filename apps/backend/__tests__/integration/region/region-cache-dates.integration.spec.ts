@@ -5,6 +5,7 @@
  * be dates the `DateTime` scalar serializes rather than nulls it rejects.
  */
 
+import { createHash } from 'node:crypto';
 import { GraphQLISODateTime } from '@nestjs/graphql';
 import { MemoryCache } from '@opuspopuli/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
@@ -76,6 +77,80 @@ describe('cached reads keep their dates (#1525, real DB)', () => {
     expect(serialize(cached.updatedAt)).not.toBeNull();
     // Before #1525 a nullable date came back null from the cache, silently.
     expect(serialize(cached.electionDate)).toBe('2026-11-03T00:00:00.000Z');
+  });
+
+  it("propositions: the archived source's fetchedAt, nested", async () => {
+    const content = Buffer.from('synthetic measure text', 'utf8');
+    const source = await db.sourceVersion.create({
+      data: {
+        contentHash: createHash('sha256').update(content).digest('hex'),
+        content,
+        byteSize: content.length,
+        sourceUrl: 'https://registrar.example.gov/measure-b.pdf',
+        fetchedAt: new Date('2026-10-01T08:00:00Z'),
+      },
+    });
+    const measure = await db.proposition.create({
+      data: {
+        externalId: 'example-measure-b',
+        title: 'Measure B',
+        summary: 'A synthetic measure.',
+        fullText: 'The full text of a synthetic measure.',
+        analysisSummary: 'A synthetic analysis.',
+        sourceVersionId: source.id,
+      },
+      select: { id: true, fullTextHash: true },
+    });
+    // The analysis read today's text (the database hashes it), so the
+    // measure's archived source is named, with when it was fetched.
+    await db.proposition.update({
+      where: { id: measure.id },
+      data: { analysisSourceTextHash: measure.fullTextHash },
+    });
+    const [, second] = await twice(() => query.getPropositions(0, 10));
+    const cached = second.items[0] as unknown as {
+      analysisProvenance: { sourceFetchedAt: unknown };
+    };
+    expect(serialize(cached.analysisProvenance.sourceFetchedAt)).toBe(
+      '2026-10-01T08:00:00.000Z',
+    );
+  });
+
+  it("a county's board: its members' createdAt and updatedAt", async () => {
+    await db.jurisdiction.create({
+      data: {
+        name: 'Example County',
+        type: 'COUNTY',
+        level: 'COUNTY',
+        stateCode: 'CA',
+        fipsCode: '06097',
+      },
+    });
+    await db.regionPlugin.create({
+      data: {
+        name: 'test-example',
+        displayName: 'test-example',
+        version: '1',
+        fipsCode: '06097',
+        enabled: true,
+      },
+    });
+    await db.representative.create({
+      data: {
+        externalId: 'test-example-sup-1',
+        regionId: 'test-example',
+        name: 'Example Member',
+        chamber: 'Board of Supervisors',
+        district: '1',
+      },
+    });
+    const [, second] = await twice(() => query.getCountyBoard('06097'));
+    const [member] = second.members as unknown as {
+      createdAt: unknown;
+      updatedAt: unknown;
+    }[];
+    expect(serialize(member.createdAt)).not.toBeNull();
+    expect(serialize(member.updatedAt)).not.toBeNull();
   });
 
   it('representatives: createdAt and updatedAt', async () => {
