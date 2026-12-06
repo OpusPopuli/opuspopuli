@@ -19,6 +19,7 @@ import type {
   DataSourceConfig,
   ExtractionResult,
   ILLMProvider,
+  Meeting,
   RawExtractionResult,
   StructuralAnalysisResult,
   StructuralManifest,
@@ -39,6 +40,7 @@ import { DomainMapperService } from "../mapping/domain-mapper.service.js";
 import { SelfHealingService } from "../healing/self-healing.service.js";
 import { BulkDownloadHandler } from "../handlers/bulk-download.handler.js";
 import { ApiIngestHandler } from "../handlers/api-ingest.handler.js";
+import { readPublicComment } from "../handlers/agenda-passage.js";
 import { PdfExtractHandler } from "../handlers/pdf-extract.handler.js";
 import { MinutesIngestHandler } from "../handlers/minutes-ingest.handler.js";
 import { DetailCrawlerService } from "../crawling/detail-crawler.service.js";
@@ -250,6 +252,50 @@ export class ScrapingPipelineService {
   }
 
   async execute<T>(
+    source: DataSourceConfig,
+    regionId: string,
+    onBatch?: BatchCallback<T>,
+    pipelineJobId?: string,
+    options?: PipelineExecuteOptions,
+  ): Promise<ExtractionResult<T>> {
+    const result = await this.route<T>(
+      source,
+      regionId,
+      onBatch,
+      pipelineJobId,
+      options,
+    );
+    return this.withPublicComment(source, regionId, result);
+  }
+
+  /**
+   * A meetings source that names a public-comment passage (#1495): each
+   * upcoming meeting's agenda is read for it, and anything that couldn't be
+   * read, or no longer holds it, is a warning on the run.
+   */
+  private async withPublicComment<T>(
+    source: DataSourceConfig,
+    regionId: string,
+    result: ExtractionResult<T>,
+  ): Promise<ExtractionResult<T>> {
+    const config = source.publicComment;
+    if (!config || source.dataType !== "meetings" || !result.success) {
+      return result;
+    }
+    const warnings = await readPublicComment(
+      result.items as unknown as Meeting[],
+      config,
+      this.extraction,
+      {
+        regionId,
+        ...(result.executionId && { executionId: result.executionId }),
+      },
+    );
+    for (const warning of warnings) this.logger.warn(warning);
+    return { ...result, warnings: [...result.warnings, ...warnings] };
+  }
+
+  private async route<T>(
     source: DataSourceConfig,
     regionId: string,
     onBatch?: BatchCallback<T>,

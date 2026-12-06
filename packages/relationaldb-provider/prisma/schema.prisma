@@ -1628,10 +1628,21 @@ model Meeting {
   pipelineExecution PipelineExecution?  @relation(fields: [pipelineExecutionId], references: [id], onDelete: SetNull)
   producingManifest StructuralManifest? @relation(fields: [manifestId], references: [id], onDelete: SetNull)
 
+  /// How to give public comment at this meeting, in its agenda's own words
+  /// (#1495): the passage the region config names, wrapped lines rejoined and
+  /// page furniture dropped. Null when the agenda hasn't been read.
+  publicComment                String?        @map("public_comment") @db.Text
+  /// When the agenda was read.
+  publicCommentRetrievedAt     DateTime?      @map("public_comment_retrieved_at") @db.Timestamptz
+  /// The archived agenda PDF the passage came from (#1276).
+  publicCommentSourceVersionId String?        @map("public_comment_source_version_id")
+  publicCommentSourceVersion   SourceVersion? @relation(fields: [publicCommentSourceVersionId], references: [id], onDelete: SetNull)
+
   @@index([body])
   @@index([scheduledAt])
   @@index([pipelineExecutionId])
   @@index([regionId, scheduledAt], map: "meetings_region_id_scheduled_at_idx")
+  @@index([publicCommentSourceVersionId])
   @@map("meetings")
 }
 
@@ -2613,6 +2624,7 @@ model SourceVersion {
   evidence        Evidence[]
   propositions    Proposition[]
   minutes         Minutes[]
+  meetings        Meeting[]
   civicsBlocks    CivicsBlock[]
   representatives Representative[]
 

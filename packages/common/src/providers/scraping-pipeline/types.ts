@@ -449,6 +449,29 @@ export interface StatisticMetricConfig {
   additive?: boolean;
 }
 
+/**
+ * Where a meeting's agenda says how to give public comment (#1495): a
+ * passage of the agenda's text, taken word for word. Labels are literal
+ * text, not patterns, so a config can't match more than it names.
+ */
+export interface PublicCommentConfig {
+  /** The label the passage starts with, kept: "PUBLIC COMMENT:". */
+  from: string;
+  /** The label of what follows it, not kept: "AGENDAS AND MATERIALS:". */
+  to: string;
+  /**
+   * The language the agendas are written in (BCP 47, e.g. "en"). The passage
+   * is shown word for word, so a page in another language marks it with this.
+   */
+  language: string;
+  /**
+   * Lines inside the passage that belong to the page, not the passage: a
+   * page footer or a running header. Each is a regular expression matched
+   * against a whole trimmed line.
+   */
+  dropLines?: string[];
+}
+
 /** A law as a reader sees it cited, with its official text. */
 export interface LegalBasisConfig {
   /** As a reader sees it cited, in the region's own words. */
@@ -481,6 +504,11 @@ export interface DataSourceConfig {
    * (#1485). The file layout stays in `bulk.csv` or `bulk.xlsx`.
    */
   statistics?: CountyStatisticsConfig;
+  /**
+   * Optional, on a `meetings` source: read each upcoming meeting's agenda
+   * for how to give public comment (#1495).
+   */
+  publicComment?: PublicCommentConfig;
   /** Optional: hints to help the AI find the right content */
   hints?: string[];
   /** Optional: override rate limit for this specific source */
