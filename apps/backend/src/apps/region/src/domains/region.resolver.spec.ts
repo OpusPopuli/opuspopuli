@@ -338,6 +338,21 @@ describe('RegionResolver', () => {
       expect(meetings[0].agendaUrl).toBe('https://county.example/agenda');
     });
 
+    it("returns a county's meetings count with its source (#1490)", async () => {
+      const since = new Date('2025-12-06');
+      const answer = {
+        fips: '06097',
+        since,
+        count: 48,
+        sourceUrl: 'https://county.example/events',
+        retrievedAt: new Date('2026-12-05'),
+      };
+      regionService.getMeetingsCount.mockResolvedValue(answer);
+      await expect(
+        resolver.meetingsCount({ fips: '06097', since }),
+      ).resolves.toBe(answer);
+    });
+
     it('passes a null count through: not in the record is not zero', async () => {
       regionService.getMeetingsCount.mockResolvedValue(null);
       const since = new Date('2026-01-01');

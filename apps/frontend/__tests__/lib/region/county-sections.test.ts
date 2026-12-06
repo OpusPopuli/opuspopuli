@@ -15,7 +15,7 @@ const NOTHING: CountyFacts = {
   hasNextElection: false,
   hasOwnSeat: false,
   hasLegislators: false,
-  hasStatistics: false,
+  hasKnow: false,
 };
 
 describe("county sections (#1477, plan §2.7, §3)", () => {
@@ -92,7 +92,7 @@ describe("Know your county's place (#1490)", () => {
       hasShape: true,
       boardLoaded: true,
       hasNextMeeting: true,
-      hasStatistics: true,
+      hasKnow: true,
     };
     expect(countySections(full).at(-1)).toBe("know");
     expect(countySections({ ...full, isHome: true }).at(-1)).toBe("know");

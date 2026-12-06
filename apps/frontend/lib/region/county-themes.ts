@@ -6,7 +6,12 @@
  * theme is listed only when the county has at least one of its figures, and
  * a figure only when it is loaded. Nothing here supplies a value.
  */
-import type { CountyStatistic } from "@/lib/graphql/counties";
+import type {
+  CountyActivityData,
+  CountyBallot,
+  CountyMeetingsCount,
+  CountyStatistic,
+} from "@/lib/graphql/counties";
 
 export type CountyTheme =
   | "power"
@@ -118,4 +123,60 @@ export function fromCensusApi(statistic: CountyStatistic): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The Civic activity theme's figures (#1490), or null when it has none.
+ *
+ * - the meetings held in the period, only with a source a reader can open
+ *   (§3): `SourceLink` links https alone, and a count beside a source that
+ *   can't be followed isn't shown;
+ * - the county's last two ballots that carried measures and have been
+ *   held, only when its measures are in the record. A ballot still to come
+ *   isn't "decided", and its measures are the Act band's next election.
+ *   With none on file, nothing is said: which ballots had none isn't known,
+ *   so "no measures" would be a guess.
+ */
+export interface CivicActivity {
+  readonly meetings: (CountyMeetingsCount & { sourceUrl: string }) | null;
+  readonly ballots: readonly CountyBallot[];
+}
+
+/** How many held ballots the theme shows. */
+const BALLOTS_SHOWN = 2;
+
+export function civicActivityOf(
+  data: CountyActivityData | undefined,
+  now: Date = new Date(),
+): CivicActivity | null {
+  const counted = data?.meetingsCount ?? null;
+  const meetings =
+    counted?.sourceUrl?.startsWith("https://") === true
+      ? { ...counted, sourceUrl: counted.sourceUrl }
+      : null;
+  const today = now.toISOString().slice(0, 10);
+  const measures = data?.countyMeasures;
+  const ballots = measures?.loaded
+    ? measures.elections
+        .filter(
+          (ballot) =>
+            ballot.measures.length > 0 &&
+            ballot.electionDate.slice(0, 10) < today,
+        )
+        .slice(0, BALLOTS_SHOWN)
+    : [];
+  if (meetings === null && ballots.length === 0) return null;
+  return { meetings, ballots };
+}
+
+/**
+ * The start of "the last 12 months": a year before today, as a UTC
+ * midnight. A day, not an instant, so the query's variables stay the same
+ * all day and its cached answer is reused rather than refetched each render.
+ */
+export function activitySince(now: Date = new Date()): string {
+  const day = new Date(
+    Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), now.getUTCDate()),
+  );
+  return day.toISOString();
 }

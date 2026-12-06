@@ -35,10 +35,11 @@ export interface CountyFacts {
   /** Your state legislators resolved (your county only). */
   readonly hasLegislators: boolean;
   /**
-   * At least one of the county's figures is in a theme, or their read
-   * failed, which the section says rather than showing none (#1490).
+   * "Know your county" has something to show: a figure in a theme, civic
+   * activity, or a read that failed, which the section says rather than
+   * showing none (#1490).
    */
-  readonly hasStatistics: boolean;
+  readonly hasKnow: boolean;
 }
 
 /**
@@ -73,7 +74,7 @@ export function countySections(facts: CountyFacts): CountySection[] {
     facts.boardLoaded && !boardInAct(facts) ? ["board"] : [];
 
   // Depth below the summary, wherever the county: the themes come last.
-  const know: CountySection[] = facts.hasStatistics ? ["know"] : [];
+  const know: CountySection[] = facts.hasKnow ? ["know"] : [];
 
   if (facts.isHome) {
     const act: CountySection[] = actHasContent(facts) ? ["act"] : [];

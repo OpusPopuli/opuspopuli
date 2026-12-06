@@ -430,20 +430,29 @@ function ElectionMeasures({ election }: Readonly<{ election: NextElection }>) {
       <p className="text-sm text-content-dim">
         {t("countyView.act.measures", { count: election.measures.length })}
       </p>
-      <ul className="mt-1 space-y-1">
-        {election.measures.map((measure) => (
-          <li key={measure.id}>
-            <Link
-              href={`/region/propositions/${encodeURIComponent(measure.id)}`}
-              prefetch={false}
-              className="font-semibold text-content underline-offset-2 hover:underline"
-            >
-              {measure.title}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <MeasureLinks measures={election.measures} />
     </div>
+  );
+}
+
+/** Measures, each linked to its page, where its source is cited. */
+export function MeasureLinks({
+  measures,
+}: Readonly<{ measures: readonly { id: string; title: string }[] }>) {
+  return (
+    <ul className="mt-1 space-y-1">
+      {measures.map((measure) => (
+        <li key={measure.id}>
+          <Link
+            href={`/region/propositions/${encodeURIComponent(measure.id)}`}
+            prefetch={false}
+            className="font-semibold text-content underline-offset-2 hover:underline"
+          >
+            {measure.title}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
