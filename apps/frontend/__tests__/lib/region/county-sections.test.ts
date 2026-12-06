@@ -14,6 +14,7 @@ const NOTHING: CountyFacts = {
   hasNextMeeting: false,
   hasOwnSeat: false,
   hasLegislators: false,
+  hasStatistics: false,
 };
 
 describe("county sections (#1477, plan §2.7, §3)", () => {
@@ -80,5 +81,23 @@ describe("county sections (#1477, plan §2.7, §3)", () => {
         expect(residentsPerSeat(pop, sourced, seats)).toBeNull();
       },
     );
+  });
+});
+
+describe("Know your county's place (#1490)", () => {
+  it("comes last, below everything else, in your county and another", () => {
+    const full = {
+      ...NOTHING,
+      hasShape: true,
+      boardLoaded: true,
+      hasNextMeeting: true,
+      hasStatistics: true,
+    };
+    expect(countySections(full).at(-1)).toBe("know");
+    expect(countySections({ ...full, isHome: true }).at(-1)).toBe("know");
+  });
+
+  it("isn't listed for a county without figures", () => {
+    expect(countySections(NOTHING)).not.toContain("know");
   });
 });

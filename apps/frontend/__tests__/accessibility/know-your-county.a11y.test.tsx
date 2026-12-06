@@ -50,7 +50,11 @@ describe("KnowYourCounty accessibility", () => {
     screenIs(true);
     const { container } = render(
       <main>
-        <KnowYourCounty statistics={FIGURES} countyName="Example County" />
+        <KnowYourCounty
+          statistics={FIGURES}
+          countyName="Example County"
+          countyFips="06001"
+        />
       </main>,
     );
     expect(await axe(container)).toHaveNoViolations();
@@ -60,12 +64,18 @@ describe("KnowYourCounty accessibility", () => {
     screenIs(false);
     const { container } = render(
       <main>
-        <KnowYourCounty statistics={FIGURES} countyName="Example County" />
+        <KnowYourCounty
+          statistics={FIGURES}
+          countyName="Example County"
+          countyFips="06001"
+        />
       </main>,
     );
     expect(await axe(container)).toHaveNoViolations();
-    for (const summary of container.querySelectorAll("summary")) {
-      fireEvent.click(summary);
+    for (const button of container.querySelectorAll(
+      "button[aria-expanded='false']",
+    )) {
+      fireEvent.click(button);
     }
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -73,7 +83,12 @@ describe("KnowYourCounty accessibility", () => {
   it("has no violations when the figures couldn't be read", async () => {
     const { container } = render(
       <main>
-        <KnowYourCounty statistics={[]} countyName="Example County" failed />
+        <KnowYourCounty
+          statistics={[]}
+          countyName="Example County"
+          countyFips="06001"
+          failed
+        />
       </main>,
     );
     expect(await axe(container)).toHaveNoViolations();

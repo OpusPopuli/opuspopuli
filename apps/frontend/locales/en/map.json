@@ -60,7 +60,7 @@
       "title": "Know your county",
       "lead": "{{name}}, by its sourced figures. Each says why it matters and where it comes from.",
       "failed": "This county's figures couldn't be loaded just now.",
-      "state": "California: {{value}}",
+      "state": "{{state}}: {{value}}",
       "margin": "± {{margin}}",
       "censusNotice": "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.",
       "themes": {
@@ -134,7 +134,9 @@
           "label": "of renters pay 30% or more of income on rent",
           "why": "The common measure of housing stress."
         }
-      }
+      },
+      "provenance": "{{vintage}}, retrieved {{date}}",
+      "sourceFor": "(source of: {{figure}})"
     }
   },
   "countiesTitle": "All counties",

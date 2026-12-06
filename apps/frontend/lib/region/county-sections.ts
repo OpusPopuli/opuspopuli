@@ -36,7 +36,7 @@ export interface CountyFacts {
    * At least one of the county's figures is in a theme, or their read
    * failed, which the section says rather than showing none (#1490).
    */
-  readonly hasStatistics?: boolean;
+  readonly hasStatistics: boolean;
 }
 
 /**

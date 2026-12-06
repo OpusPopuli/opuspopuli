@@ -56,7 +56,13 @@ describe("KnowYourCounty", () => {
   beforeEach(() => screenIs(true));
 
   it("shows each theme with figures as a card, with an h3, in order", () => {
-    render(<KnowYourCounty statistics={FIGURES} countyName="Example County" />);
+    render(
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="06001"
+      />,
+    );
     expect(
       screen.getByRole("heading", { level: 2, name: "Know your county" }),
     ).toBeInTheDocument();
@@ -66,7 +72,13 @@ describe("KnowYourCounty", () => {
   });
 
   it("gives each figure why it matters, the state's value, and its source", () => {
-    render(<KnowYourCounty statistics={FIGURES} countyName="Example County" />);
+    render(
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="06001"
+      />,
+    );
     const income = document.querySelector(
       '[data-metric="median_household_income"]',
     ) as HTMLElement;
@@ -88,7 +100,13 @@ describe("KnowYourCounty", () => {
   });
 
   it("shows a margin of error only where it changes what a figure says", () => {
-    render(<KnowYourCounty statistics={FIGURES} countyName="Example County" />);
+    render(
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="06001"
+      />,
+    );
     const burden = document.querySelector(
       '[data-metric="rent_burden"]',
     ) as HTMLElement;
@@ -100,7 +118,13 @@ describe("KnowYourCounty", () => {
   });
 
   it("names the fiscal year beside the county's spending", () => {
-    render(<KnowYourCounty statistics={FIGURES} countyName="Example County" />);
+    render(
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="06001"
+      />,
+    );
     expect(
       screen.getByText("spent by the county, FY 2023–24"),
     ).toBeInTheDocument();
@@ -109,13 +133,21 @@ describe("KnowYourCounty", () => {
 
   it("carries the Census API's notice only where its figures are shown", () => {
     const { rerender } = render(
-      <KnowYourCounty statistics={FIGURES} countyName="Example County" />,
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="06001"
+      />,
     );
     expect(
       screen.getByText(/uses the Census Bureau Data API/),
     ).toBeInTheDocument();
     rerender(
-      <KnowYourCounty statistics={[FIGURES[0]]} countyName="Example County" />,
+      <KnowYourCounty
+        statistics={[FIGURES[0]]}
+        countyName="Example County"
+        countyFips="06001"
+      />,
     );
     expect(
       screen.queryByText(/uses the Census Bureau Data API/),
@@ -127,6 +159,7 @@ describe("KnowYourCounty", () => {
       <KnowYourCounty
         statistics={[figure("population", 1000)]}
         countyName="Example County"
+        countyFips="06001"
       />,
     );
     expect(container).toBeEmptyDOMElement();
@@ -134,26 +167,74 @@ describe("KnowYourCounty", () => {
 
   it("says when the figures couldn't be read, rather than showing none", () => {
     render(
-      <KnowYourCounty statistics={[]} countyName="Example County" failed />,
+      <KnowYourCounty
+        statistics={[]}
+        countyName="Example County"
+        countyFips="06001"
+        failed
+      />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(
       "This county's figures couldn't be loaded just now.",
     );
   });
 
-  it("collapses each theme on a phone, its h3 in the summary", () => {
+  it("collapses each theme on a phone, a button in its h3, Power open first", () => {
     screenIs(false);
-    render(<KnowYourCounty statistics={FIGURES} countyName="Example County" />);
-    const power = document.querySelector(
-      'details[data-theme="power"]',
-    ) as HTMLDetailsElement;
-    expect(power).not.toHaveAttribute("open");
-    const summary = power.querySelector("summary") as HTMLElement;
+    render(
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="06001"
+      />,
+    );
+    const power = screen.getByRole("button", { name: "Power" });
+    expect(power).toHaveAttribute("aria-expanded", "true");
+    expect(power.closest("h3")).not.toBeNull();
+    const money = screen.getByRole("button", { name: "Money" });
+    expect(money).toHaveAttribute("aria-expanded", "false");
+    const panel = document.getElementById(
+      money.getAttribute("aria-controls") as string,
+    );
+    expect(panel).not.toBeVisible();
+    fireEvent.click(money);
+    expect(money).toHaveAttribute("aria-expanded", "true");
+    expect(panel).toBeVisible();
+  });
+
+  it("names the state from the county's code, and leaves the comparison out where it can't", () => {
+    const { rerender } = render(
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="06001"
+      />,
+    );
+    expect(screen.getByText("California: $99,122")).toBeInTheDocument();
+    rerender(
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="98001"
+      />,
+    );
+    expect(screen.queryByText(/: \$99,122/)).not.toBeInTheDocument();
+  });
+
+  it("gives the date each figure was retrieved", () => {
+    render(
+      <KnowYourCounty
+        statistics={FIGURES}
+        countyName="Example County"
+        countyFips="06001"
+      />,
+    );
+    const income = document.querySelector(
+      '[data-metric="median_household_income"]',
+    ) as HTMLElement;
     expect(
-      within(summary).getByRole("heading", { level: 3, name: "Power" }),
+      within(income).getByText(/2020–2024 survey, retrieved/),
     ).toBeInTheDocument();
-    fireEvent.click(summary);
-    expect(power).toHaveAttribute("open");
   });
 
   it("writes figures in Spanish for a Spanish reader", async () => {
@@ -161,7 +242,11 @@ describe("KnowYourCounty", () => {
     await i18n.changeLanguage("es");
     try {
       render(
-        <KnowYourCounty statistics={FIGURES} countyName="Condado de Ejemplo" />,
+        <KnowYourCounty
+          statistics={FIGURES}
+          countyName="Condado de Ejemplo"
+          countyFips="06001"
+        />,
       );
       expect(
         screen.getByRole("heading", { level: 2, name: "Conoce tu condado" }),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { CountyStatistic } from "@/lib/graphql/counties";
 import {
@@ -12,10 +12,14 @@ import {
   type ThemeFigure,
   type ThemeGroup,
 } from "@/lib/region/county-themes";
-import { SourceLink } from "@/components/map/ShapeSources";
+import { stateOfCounty } from "@/lib/region/state-fips";
+import { retrievedOn, SourceLink } from "@/components/map/ShapeSources";
 
 /** Where the themes become a grid of cards rather than collapsed sections. */
 const WIDE = "(min-width: 1000px)";
+
+/** The theme a phone shows open: who decides, first (plan Q4). */
+const OPEN_FIRST = "power";
 
 /**
  * Whether the screen is wide. Read on the client only: the county page
@@ -34,53 +38,68 @@ function useWide(): boolean {
   );
 }
 
-/** A figure's value as a reader reads it, in their language. */
+/**
+ * A figure's value as a reader reads it. The figures are American, so
+ * money and grouping follow US conventions in either language ($104,674,
+ * not 104.674 US$), with the reader's language for the words.
+ */
 function useFormat(): (value: number, format: FigureFormat) => string {
   const { i18n } = useTranslation("map");
   return useMemo(() => {
-    const lang = i18n.language;
+    const locale = i18n.language.startsWith("es") ? "es-US" : "en-US";
     const formats: Record<FigureFormat, Intl.NumberFormat> = {
-      percent: new Intl.NumberFormat(lang, {
+      percent: new Intl.NumberFormat(locale, {
         style: "percent",
         maximumFractionDigits: 1,
       }),
-      usd: new Intl.NumberFormat(lang, {
+      usd: new Intl.NumberFormat(locale, {
         style: "currency",
         currency: "USD",
         maximumFractionDigits: 0,
       }),
-      usdCompact: new Intl.NumberFormat(lang, {
+      usdCompact: new Intl.NumberFormat(locale, {
         style: "currency",
         currency: "USD",
         notation: "compact",
         maximumFractionDigits: 2,
       }),
-      number: new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }),
-      years: new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }),
+      number: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
+      years: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
     };
     return (value, format) =>
       formats[format].format(format === "percent" ? value / 100 : value);
   }, [i18n.language]);
 }
 
+/** The name of the state a county is in, in the reader's language, or null. */
+function useStateName(countyFips: string): string | null {
+  const { t, i18n } = useTranslation("common");
+  const code = stateOfCounty(countyFips);
+  if (!code || !i18n.exists(`common:states.${code}`)) return null;
+  return t(`states.${code}`);
+}
+
 /**
  * "Know your county" (#1490): the county's sourced figures in themes, each
- * with why it matters, the state's value where given, and its source one
- * click away (§3). A theme appears only with at least one figure for this
- * county; with none at all, the section isn't rendered.
+ * with why it matters, its state's value where that says something, and its
+ * source one click away (§3). A theme appears only with at least one figure
+ * for this county; with none at all, the section isn't rendered.
  */
 export function KnowYourCounty({
   statistics,
   countyName,
+  countyFips,
   failed = false,
 }: Readonly<{
   statistics: readonly CountyStatistic[];
   countyName: string;
+  countyFips: string;
   /** The figures couldn't be read: said, rather than shown as none. */
   failed?: boolean;
 }>) {
   const { t } = useTranslation("map");
   const wide = useWide();
+  const stateName = useStateName(countyFips);
   const themes = themesOf(statistics);
   if (failed) {
     return (
@@ -95,7 +114,10 @@ export function KnowYourCounty({
     );
   }
   if (themes.length === 0) return null;
-  const census = statistics.some(fromCensusApi);
+  // The notice goes with the Census figures actually shown.
+  const census = themes
+    .flatMap((group) => group.figures)
+    .some((figure) => fromCensusApi(figure.statistic));
 
   return (
     <section aria-labelledby="county-know">
@@ -112,9 +134,13 @@ export function KnowYourCounty({
       >
         {themes.map((group) =>
           wide ? (
-            <ThemeCard key={group.theme} group={group} />
+            <ThemeCard key={group.theme} group={group} stateName={stateName} />
           ) : (
-            <ThemeDisclosure key={group.theme} group={group} />
+            <ThemeDisclosure
+              key={group.theme}
+              group={group}
+              stateName={stateName}
+            />
           ),
         )}
       </div>
@@ -127,54 +153,73 @@ export function KnowYourCounty({
   );
 }
 
+interface ThemeProps {
+  readonly group: ThemeGroup;
+  readonly stateName: string | null;
+}
+
 /** A theme as a card, on a wide screen. */
-function ThemeCard({ group }: Readonly<{ group: ThemeGroup }>) {
+function ThemeCard({ group, stateName }: ThemeProps) {
   const { t } = useTranslation("map");
-  const id = `county-know-${group.theme}`;
   return (
-    <section aria-labelledby={id} data-theme={group.theme}>
-      <h3 id={id} className="font-serif text-lg text-content">
+    <div data-theme={group.theme}>
+      <h3 className="font-serif text-lg text-content">
         {t(`countyView.know.themes.${group.theme}.name`)}
       </h3>
       <p className="text-sm text-content-dim">
         {t(`countyView.know.themes.${group.theme}.teaser`)}
       </p>
-      <Figures group={group} />
-    </section>
+      <Figures group={group} stateName={stateName} />
+    </div>
   );
 }
 
-/** A theme as a collapsed section, on a phone. */
-function ThemeDisclosure({ group }: Readonly<{ group: ThemeGroup }>) {
+/**
+ * A theme as a collapsed section, on a phone: the WAI-ARIA disclosure
+ * pattern, a button inside the h3, so the theme stays in a screen reader's
+ * heading list (a heading inside `<summary>` is flattened by some) and the
+ * button's name is the theme alone. Power is open to start (plan Q4).
+ */
+function ThemeDisclosure({ group, stateName }: ThemeProps) {
   const { t } = useTranslation("map");
+  const [open, setOpen] = useState(group.theme === OPEN_FIRST);
+  const panel = useId();
   return (
-    <details data-theme={group.theme} className="group py-3">
-      <summary className="cursor-pointer list-none">
-        {/* The marker is removed, so a chevron says it opens; a screen
-            reader already hears the disclosure and its state. */}
-        <span
-          aria-hidden="true"
-          className="mr-2 inline-block text-content-dim transition-transform group-open:rotate-90 motion-reduce:transition-none"
+    <div data-theme={group.theme} className="py-3">
+      <h3 className="font-serif text-lg text-content">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panel}
+          onClick={() => setOpen((was) => !was)}
+          className="flex w-full items-baseline gap-2 text-left"
         >
-          ›
-        </span>
-        <h3 className="inline font-serif text-lg text-content">
+          <span
+            aria-hidden="true"
+            className={`inline-block text-content-dim transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+          >
+            ›
+          </span>
           {t(`countyView.know.themes.${group.theme}.name`)}
-        </h3>
-        <span className="block text-sm text-content-dim">
-          {t(`countyView.know.themes.${group.theme}.teaser`)}
-        </span>
-      </summary>
-      <Figures group={group} />
-    </details>
+        </button>
+      </h3>
+      <p className="text-sm text-content-dim">
+        {t(`countyView.know.themes.${group.theme}.teaser`)}
+      </p>
+      <div id={panel} hidden={!open}>
+        <Figures group={group} stateName={stateName} />
+      </div>
+    </div>
   );
 }
 
-function Figures({ group }: Readonly<{ group: ThemeGroup }>) {
+function Figures({ group, stateName }: ThemeProps) {
   return (
     <dl className="mt-3 space-y-5">
+      {/* One figure per metric: the API returns each metric's latest
+          vintage only, so the metric is a stable key. */}
       {group.figures.map((figure) => (
-        <Figure key={figure.metric} figure={figure} />
+        <Figure key={figure.metric} figure={figure} stateName={stateName} />
       ))}
     </dl>
   );
@@ -182,9 +227,12 @@ function Figures({ group }: Readonly<{ group: ThemeGroup }>) {
 
 /**
  * One figure: its value (with its margin of error when that changes what it
- * says), what it is, why it matters, the state's value, and its source.
+ * says), what it is, why it matters, its state's value, and its source.
  */
-function Figure({ figure }: Readonly<{ figure: ThemeFigure }>) {
+function Figure({
+  figure,
+  stateName,
+}: Readonly<{ figure: ThemeFigure; stateName: string | null }>) {
   const { t } = useTranslation("map");
   const format = useFormat();
   const s = figure.statistic;
@@ -196,6 +244,8 @@ function Figure({ figure }: Readonly<{ figure: ThemeFigure }>) {
         margin: format(s.marginOfError as number, figure.format),
       })
     : null;
+  const compare =
+    s.stateValue !== null && comparable(figure.format) && stateName !== null;
   return (
     <div data-metric={figure.metric}>
       <dt className="text-sm text-content">{label}</dt>
@@ -208,25 +258,33 @@ function Figure({ figure }: Readonly<{ figure: ThemeFigure }>) {
       <dd className="text-sm text-content-dim">
         {t(`countyView.know.figures.${figure.metric}.why`)}
       </dd>
-      {s.stateValue !== null && comparable(figure.format) && (
+      {compare && (
         <dd className="text-sm text-content-dim">
           {t("countyView.know.state", {
-            value: format(s.stateValue, figure.format),
+            state: stateName,
+            value: format(s.stateValue as number, figure.format),
           })}
         </dd>
       )}
       <dd className="text-xs text-content-dim">
         <SourceLink
-          source={{ name: s.sourceName, url: s.sourceUrl, retrievedAt: "" }}
+          source={{
+            name: s.sourceName,
+            url: s.sourceUrl,
+            retrievedAt: s.retrievedAt,
+          }}
         >
           {s.sourceName}
           <span className="sr-only">
             {" "}
-            {t("preview.sourceFor", { figure: label })}
+            {t("countyView.know.sourceFor", { figure: label })}
           </span>
         </SourceLink>
         {", "}
-        {s.vintage}
+        {t("countyView.know.provenance", {
+          vintage: s.vintage,
+          date: retrievedOn(s.retrievedAt),
+        })}
       </dd>
     </div>
   );

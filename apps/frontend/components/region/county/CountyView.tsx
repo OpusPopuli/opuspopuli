@@ -186,6 +186,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       <KnowYourCounty
         statistics={statistics}
         countyName={name}
+        countyFips={county.fips}
         failed={Boolean(stats.error)}
       />
     ),

@@ -60,7 +60,7 @@
       "title": "Conoce tu condado",
       "lead": "{{name}}, según sus cifras con fuente. Cada una dice por qué importa y de dónde viene.",
       "failed": "No se pudieron cargar las cifras de este condado en este momento.",
-      "state": "California: {{value}}",
+      "state": "{{state}}: {{value}}",
       "margin": "± {{margin}}",
       "censusNotice": "Este producto usa la API de datos de la Oficina del Censo, pero la Oficina del Censo no lo respalda ni lo certifica.",
       "themes": {
@@ -134,7 +134,9 @@
           "label": "de los inquilinos paga el 30 % o más de sus ingresos en alquiler",
           "why": "La medida habitual de la presión por vivienda."
         }
-      }
+      },
+      "provenance": "{{vintage}}, consultado el {{date}}",
+      "sourceFor": "(fuente de: {{figure}})"
     }
   },
   "countiesTitle": "Todos los condados",
