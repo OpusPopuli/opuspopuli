@@ -529,7 +529,8 @@ How it reads:
 
 - after the source's meetings are mapped, the agenda of each upcoming meeting that has an `agendaUrl` (at most 10 a run, soonest first) is fetched, archived and parsed, as minutes PDFs are;
 - the passage runs from `from` to `to`. Lines matching `dropLines`, and the extractor's page markers, are dropped, and lines the PDF layout wrapped are rejoined. The words are never changed;
-- **when an agenda no longer holds the passage**, the meeting's instructions are cleared and the run logs a warning, so changed instructions are never shown as current. **When an agenda can't be fetched**, the meeting keeps what it had and the run logs a warning;
+- **when an agenda no longer holds the passage, or can't be fetched**, the meeting's instructions are cleared and the run logs a warning. Instructions that this meeting's agenda doesn't confirm are never shown, since last week's webinar ID cited to this week's agenda would be wrong. A `dropLines` pattern that doesn't compile is one warning, and that run reads no agendas;
+- once a meeting has begun, its instructions are no longer served;
 - the county page shows the passage under the next meeting, quoted, with its links and email addresses followable, and cites the agenda and the day it was read. With no passage, there's no comment line.
 
 To find the labels, extract an agenda's text with the platform's PDF extractor (the regions repo's `sonoma-agenda-public-comment.spec.ts` shows how) and look for the heading that opens the instructions and the one after them. Record that text as a fixture beside a test, as Sonoma's is.

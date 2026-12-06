@@ -25,7 +25,7 @@ export function PublicComment({
   const [first, ...rest] = agendaParagraphs(comment.text);
   return (
     <div className="mt-3" data-testid="public-comment">
-      <h4 className="text-sm font-semibold text-content">
+      <h4 className="mt-1 text-sm font-semibold text-content-dim">
         {t("countyView.act.howToComment")}
       </h4>
       <p className="text-xs text-content-dim">

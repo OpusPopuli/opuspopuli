@@ -132,27 +132,38 @@ import { toPublicContribution } from './region-query.service';
 import { committeeCandidateFields } from './committee-candidate-display';
 
 /** A meeting row as the API serves it: absent rather than null fields. */
-export function toMeetingModel(row: MeetingRow): MeetingModel {
+export function toMeetingModel(
+  row: MeetingRow,
+  now: Date = new Date(),
+): MeetingModel {
   return {
     ...row,
     location: row.location ?? undefined,
     agendaUrl: row.agendaUrl ?? undefined,
     videoUrl: row.videoUrl ?? undefined,
-    publicComment: publicCommentOf(row),
+    publicComment: publicCommentOf(row, now),
   };
 }
 
 /**
  * A meeting's public-comment passage (#1495), cited to its agenda. Null
- * without the passage, or without the agenda it would be cited to.
+ * without the passage, without the agenda it would be cited to, or once the
+ * meeting has begun: instructions for taking part (a webinar ID, a password)
+ * are for a meeting still to come. Rows may come through the region cache,
+ * so dates are read whether they're dates or strings.
  */
-export function publicCommentOf(row: MeetingRow): PublicCommentModel | null {
+export function publicCommentOf(
+  row: MeetingRow,
+  now: Date = new Date(),
+): PublicCommentModel | null {
   const { publicComment, publicCommentRetrievedAt, agendaUrl } = row;
-  if (!publicComment || !publicCommentRetrievedAt || !agendaUrl) return null;
+  if (typeof publicComment !== 'string' || publicComment === '') return null;
+  if (!publicCommentRetrievedAt || !agendaUrl) return null;
+  if (new Date(row.scheduledAt) < now) return null;
   return {
     text: publicComment,
     sourceUrl: agendaUrl,
-    retrievedAt: publicCommentRetrievedAt,
+    retrievedAt: new Date(publicCommentRetrievedAt),
     language: row.publicCommentLanguage ?? null,
   };
 }
@@ -162,10 +173,11 @@ type MeetingRow = Omit<
   MeetingModel,
   'location' | 'agendaUrl' | 'videoUrl' | 'publicComment'
 > & {
-  location: string | null;
-  agendaUrl: string | null;
-  videoUrl: string | null;
-  publicComment?: string | null;
+  location?: string | null;
+  agendaUrl?: string | null;
+  videoUrl?: string | null;
+  // A row's column; `getMeetings` is typed as models while it returns rows.
+  publicComment?: string | PublicCommentModel | null;
   publicCommentRetrievedAt?: Date | null;
   /** From the region's config, where the query knows the county (#1495). */
   publicCommentLanguage?: string | null;
@@ -518,7 +530,8 @@ export class RegionResolver {
     @Args() { skip, take }: PaginationArgs,
     @Args({ name: 'body', type: () => String, nullable: true }) body?: string,
   ): Promise<PaginatedMeetings> {
-    return this.regionService.getMeetings(skip, take, body);
+    const page = await this.regionService.getMeetings(skip, take, body);
+    return { ...page, items: page.items.map((row) => toMeetingModel(row)) };
   }
 
   /**
@@ -1293,7 +1306,7 @@ export class RegionResolver {
     @Args() { fips, take }: UpcomingMeetingsArgs,
   ): Promise<MeetingModel[]> {
     const meetings = await this.regionService.getUpcomingMeetings(fips, take);
-    return meetings.map(toMeetingModel);
+    return meetings.map((row) => toMeetingModel(row));
   }
 
   /**

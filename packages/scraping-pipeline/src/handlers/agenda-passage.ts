@@ -1,5 +1,7 @@
 import type {
   AgendaPassage,
+  DataSourceConfig,
+  ExtractionResult,
   Meeting,
   PublicCommentConfig,
 } from "@opuspopuli/common";
@@ -31,17 +33,36 @@ const WRAPPED_WIDTH = 0.7;
 /** At most this many upcoming meetings' agendas are read in one run. */
 export const MAX_AGENDAS_PER_RUN = 10;
 
-/** A numbered item starts its own line: "2. LISTEN AND PARTICIPATE". */
-const LIST_ITEM = /^\d+\.\s/;
+/**
+ * A numbered or lettered item starts its own line: "2. LISTEN AND
+ * PARTICIPATE", "a. By email".
+ */
+const LIST_ITEM = /^(?:\d+|[a-z])\.\s/;
 
 /** A line that ends a sentence or introduces what follows. */
 const ENDS_A_LINE = /[.:]$/;
 
-/** A line ending with a link: a link isn't continued on the next line. */
+/** A line ending with a link. */
 const ENDS_WITH_LINK = /https?:\/\/\S+$/;
+
+/** A line that holds a link: not the width a paragraph wraps at. */
+const HAS_LINK = /https?:\/\//;
 
 /** A line starting in lower case continues a sentence, unless it's a link. */
 const CONTINUES = /^(?!https?:\/\/)[a-z]/;
+
+/** One unbroken run: the rest of a link the layout wrapped. */
+const LINK_TAIL = /^\S+$/;
+
+/**
+ * The patterns of lines to drop. Throws on one that doesn't compile, which
+ * the caller reports once for the run.
+ */
+export function dropPatterns(config: PublicCommentConfig): RegExp[] {
+  return (config.dropLines ?? []).map(
+    (pattern) => new RegExp(`^(?:${pattern})$`),
+  );
+}
 
 /**
  * The passage between `from` (kept) and `to` (not kept), or null when
@@ -51,14 +72,12 @@ const CONTINUES = /^(?!https?:\/\/)[a-z]/;
 export function agendaPassage(
   text: string,
   config: PublicCommentConfig,
+  drop: readonly RegExp[] = dropPatterns(config),
 ): string | null {
   const start = text.indexOf(config.from);
   if (start < 0) return null;
   const end = text.indexOf(config.to, start + config.from.length);
   if (end < 0) return null;
-  const drop = (config.dropLines ?? []).map(
-    (pattern) => new RegExp(`^(?:${pattern})$`),
-  );
   const lines = text
     .slice(start, end)
     .split(/[\n\f]/)
@@ -75,35 +94,48 @@ export function agendaPassage(
 }
 
 /**
- * The passage's paragraphs. A line joins the one before it when it starts
- * in lower case (a sentence carried over), or when the one before ran the
- * width of the page and ended mid-sentence, and this one isn't a numbered
- * item. A line ending with a link is never continued.
+ * The passage's paragraphs. A line joins the one before it when:
+ *
+ * - the one before ended with a link and this is one unbroken run, the
+ *   rest of that link (joined with no space);
+ * - it starts in lower case, a sentence carried over;
+ * - the one before ran the width of the page and ended mid-sentence.
+ *
+ * A numbered or lettered item always starts its own line. The width is the
+ * longest line without a link, since a link runs as long as it runs.
  */
 export function rejoin(lines: readonly string[]): string[] {
-  const width = Math.max(0, ...lines.map((line) => line.length));
+  const width = Math.max(
+    0,
+    ...lines.filter((line) => !HAS_LINK.test(line)).map((l) => l.length),
+  );
   const paragraphs: string[] = [];
   let previous = "";
   for (const line of lines) {
-    if (paragraphs.length > 0 && wraps(previous, line, width)) {
-      paragraphs[paragraphs.length - 1] += ` ${line}`;
-    } else {
+    const join = paragraphs.length > 0 ? joinOf(previous, line, width) : null;
+    if (join === null) {
       paragraphs.push(line);
+    } else {
+      paragraphs[paragraphs.length - 1] += `${join}${line}`;
     }
     previous = line;
   }
   return paragraphs;
 }
 
-/** Whether `line` carries on from `previous`, which the layout wrapped. */
-function wraps(previous: string, line: string, width: number): boolean {
-  if (ENDS_WITH_LINK.test(previous)) return false;
-  if (CONTINUES.test(line)) return true;
-  return (
-    previous.length >= width * WRAPPED_WIDTH &&
-    !ENDS_A_LINE.test(previous) &&
-    !LIST_ITEM.test(line)
-  );
+/**
+ * How `line` carries on from `previous`: "" for the rest of a link, " " for
+ * a wrapped sentence, or null when it starts a paragraph of its own.
+ */
+function joinOf(previous: string, line: string, width: number): string | null {
+  if (LIST_ITEM.test(line)) return null;
+  if (ENDS_WITH_LINK.test(previous)) {
+    return LINK_TAIL.test(line) && !ENDS_A_LINE.test(line) ? "" : null;
+  }
+  if (CONTINUES.test(line)) return " ";
+  const wrapped =
+    previous.length >= width * WRAPPED_WIDTH && !ENDS_A_LINE.test(previous);
+  return wrapped ? " " : null;
 }
 
 /** What reading the agendas needs: the archived PDF fetch. */
@@ -116,22 +148,66 @@ export interface AgendaReader {
   ): Promise<{ text: string; sourceVersionId?: string }>;
 }
 
+interface ReadContext {
+  regionId: string;
+  executionId?: string;
+  now?: Date;
+}
+
+/**
+ * A meetings source's result with each upcoming meeting's public-comment
+ * passage read from its agenda (#1495), and a warning on the run for each
+ * agenda that couldn't be read or no longer holds the passage. Any other
+ * source, or a run that failed, is returned as it was.
+ */
+export async function withPublicComment<T>(
+  source: DataSourceConfig,
+  result: ExtractionResult<T>,
+  reader: AgendaReader,
+  context: ReadContext,
+): Promise<ExtractionResult<T>> {
+  const config = source.publicComment;
+  if (!config || source.dataType !== "meetings" || !result.success) {
+    return result;
+  }
+  const warnings = await readPublicComment(
+    result.items as unknown as Meeting[],
+    config,
+    reader,
+    {
+      ...context,
+      ...(result.executionId && { executionId: result.executionId }),
+    },
+  );
+  return { ...result, warnings: [...result.warnings, ...warnings] };
+}
+
 /**
  * Read each upcoming meeting's agenda for its public-comment passage, in
- * place. Returns a warning for each agenda that couldn't be read or no
- * longer holds the passage, so a change is reported rather than served:
+ * place, returning a warning for each that couldn't be shown:
  *
  * - read, with the passage: `publicComment` is set;
- * - read, without it: `publicComment` is null, so instructions that were
- *   there before aren't kept as if current;
- * - not read (a failed fetch): left unset, and the meeting keeps what it had.
+ * - read without it, or not readable: `publicComment` is null. Instructions
+ *   that can't be confirmed from this meeting's agenda aren't kept, since
+ *   last week's webinar ID cited to this week's agenda would be wrong;
+ * - not upcoming, or no agenda: left unset.
+ *
+ * A drop pattern that doesn't compile is one warning, and no agenda is read.
  */
 export async function readPublicComment(
   meetings: Meeting[],
   config: PublicCommentConfig,
   reader: AgendaReader,
-  context: { regionId: string; executionId?: string; now?: Date },
+  context: ReadContext,
 ): Promise<string[]> {
+  let drop: RegExp[];
+  try {
+    drop = dropPatterns(config);
+  } catch (error) {
+    return [
+      `Public comment: a dropLines pattern doesn't compile (${(error as Error).message}); no agendas were read`,
+    ];
+  }
   const now = context.now ?? new Date();
   const upcoming = meetings
     .filter(
@@ -147,18 +223,22 @@ export async function readPublicComment(
     .slice(0, MAX_AGENDAS_PER_RUN);
   const warnings: string[] = [];
   for (const meeting of upcoming) {
-    const warning = await readOne(meeting, config, reader, context);
+    const warning = await readOne(meeting, config, drop, reader, {
+      ...context,
+      now,
+    });
     if (warning) warnings.push(warning);
   }
   return warnings;
 }
 
-/** One meeting's agenda: its passage set, or a warning. */
+/** One meeting's agenda: its passage set, or cleared with a warning. */
 async function readOne(
   meeting: Meeting,
   config: PublicCommentConfig,
+  drop: readonly RegExp[],
   reader: AgendaReader,
-  context: { regionId: string; executionId?: string },
+  context: ReadContext & { now: Date },
 ): Promise<string | null> {
   let fetched: { text: string; sourceVersionId?: string };
   try {
@@ -170,16 +250,17 @@ async function readOne(
       },
     });
   } catch (error) {
-    return `Public comment: the agenda for "${meeting.title}" couldn't be read (${(error as Error).message}); its instructions are unchanged`;
+    meeting.publicComment = null;
+    return `Public comment: the agenda for "${meeting.title}" couldn't be read (${(error as Error).message}); no instructions are shown for it`;
   }
-  const text = agendaPassage(fetched.text, config);
+  const text = agendaPassage(fetched.text, config, drop);
   if (text === null) {
     meeting.publicComment = null;
     return `Public comment: the agenda for "${meeting.title}" has no "${config.from}" … "${config.to}" passage; no instructions are shown for it`;
   }
   const passage: AgendaPassage = {
     text,
-    retrievedAt: new Date(),
+    retrievedAt: context.now,
     ...(fetched.sourceVersionId && {
       sourceVersionId: fetched.sourceVersionId,
     }),
