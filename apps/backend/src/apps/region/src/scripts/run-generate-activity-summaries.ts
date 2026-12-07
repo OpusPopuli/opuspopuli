@@ -55,11 +55,20 @@ async function main(): Promise<void> {
     logger.log(
       `Done. repsUpdated=${result.repsUpdated} committeesUpdated=${result.committeesUpdated}`,
     );
-    // The served lists hold the old summaries until cleared (#1545).
+    // The served lists hold the old summaries until cleared (#1545). A
+    // failed clear is a warning: the summaries are written, and the cache
+    // expires on its own. Without REDIS_CACHE_URL this clears only the
+    // script's own in-memory cache, not the service's.
     if (result.repsUpdated > 0) {
-      await app
-        .get(RegionCacheService, { strict: false })
-        .invalidateCache('representatives:');
+      try {
+        await app
+          .get(RegionCacheService, { strict: false })
+          .invalidateCache('representatives:');
+      } catch (error) {
+        logger.warn(
+          `Could not clear the cached representatives: ${(error as Error).message}`,
+        );
+      }
     }
   } finally {
     await app.close();

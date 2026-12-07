@@ -1007,22 +1007,34 @@ describe('representatives sync — the archived page (Phase B §2)', () => {
 
 /**
  * #1545: the AI phases write to representatives after the roster's upsert
- * cleared the cache, so the sync clears it once more when they wrote
- * anything, and only then.
+ * cleared the cache, so the sync clears it again after each phase that had
+ * representatives to work on.
  */
 describe('representatives sync — the cached lists after the AI phases', () => {
+  const pending = [
+    { entityType: 'representative', id: 'rep-1', key: null },
+    { entityType: 'representative', id: 'rep-2', key: null },
+  ];
+
   const run = async (
-    outcome: string,
     cache: { invalidateCache: jest.Mock },
+    {
+      outcome = 'updated',
+      activityTargets = pending,
+      bioTargets = [] as { id: string; key: string | null }[],
+    } = {},
   ): Promise<void> => {
     const activity = {
-      selectStale: jest.fn().mockResolvedValue({
-        pending: [
-          { entityType: 'representative', id: 'rep-1', key: null },
-          { entityType: 'representative', id: 'rep-2', key: null },
-        ],
-        current: 0,
-      }),
+      selectStale: jest
+        .fn()
+        .mockResolvedValue({ pending: activityTargets, current: 0 }),
+      generateOne: jest.fn().mockResolvedValue(outcome),
+    };
+    const bios = {
+      resolveScope: jest.fn().mockReturnValue('california'),
+      selectStale: jest
+        .fn()
+        .mockResolvedValue({ pending: bioTargets, current: 0 }),
       generateOne: jest.fn().mockResolvedValue(outcome),
     };
     const service = new RepresentativesSyncService(
@@ -1032,7 +1044,7 @@ describe('representatives sync — the cached lists after the AI phases', () => 
           count: jest.fn().mockResolvedValue(1),
         },
       } as never,
-      undefined, // bioGenerator
+      bios as never,
       undefined, // committeeSummaryGenerator
       undefined, // legislativeCommitteeLinker
       undefined, // legislativeCommitteeDescriptions
@@ -1057,15 +1069,40 @@ describe('representatives sync — the cached lists after the AI phases', () => 
     );
   };
 
-  it('clears them once when outputs were written, not once per row', async () => {
-    const cache = { invalidateCache: jest.fn().mockResolvedValue(undefined) };
-    await run('updated', cache);
+  const cleared = () => ({
+    invalidateCache: jest.fn().mockResolvedValue(undefined),
+  });
+
+  it('clears them once for a phase, not once per row', async () => {
+    const cache = cleared();
+    await run(cache);
     expect(cache.invalidateCache.mock.calls).toEqual([['representatives:']]);
   });
 
-  it('leaves them when nothing was written', async () => {
-    const cache = { invalidateCache: jest.fn().mockResolvedValue(undefined) };
-    await run('unchanged', cache);
+  it('clears them after the bios and again after the summaries', async () => {
+    const cache = cleared();
+    await run(cache, { bioTargets: [{ id: 'rep-1', key: null }] });
+    expect(cache.invalidateCache.mock.calls).toEqual([
+      ['representatives:'],
+      ['representatives:'],
+    ]);
+  });
+
+  it("clears them after a vacant seat's decline, which counts as skipped", async () => {
+    // A decline clears the last member's bio, so the cached list would show
+    // it on the vacant seat.
+    const cache = cleared();
+    await run(cache, {
+      outcome: 'skipped',
+      activityTargets: [],
+      bioTargets: [{ id: 'rep-1', key: null }],
+    });
+    expect(cache.invalidateCache.mock.calls).toEqual([['representatives:']]);
+  });
+
+  it('leaves them when no phase had anything to do', async () => {
+    const cache = cleared();
+    await run(cache, { activityTargets: [] });
     expect(cache.invalidateCache).not.toHaveBeenCalled();
   });
 
@@ -1077,7 +1114,7 @@ describe('representatives sync — the cached lists after the AI phases', () => 
       const cache = {
         invalidateCache: jest.fn().mockRejectedValue(new Error('redis down')),
       };
-      await expect(run('created', cache)).resolves.toBeUndefined();
+      await expect(run(cache, { outcome: 'created' })).resolves.toBeUndefined();
       expect(
         warn.mock.calls.some(
           ([m]) =>

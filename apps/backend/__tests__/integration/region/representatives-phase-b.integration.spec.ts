@@ -248,27 +248,22 @@ describe('representatives Phase B (real database)', () => {
    * bio waited out the cache's lifetime, 4 hours in production.
    */
   describe('the cached lists after a sync writes bios', () => {
-    it('serves the new bio on the next read', async () => {
-      await db.representative.create({
-        data: {
-          externalId: 'ca-assembly-5',
-          regionId: 'california',
-          name: 'Test Member',
-          chamber: 'Assembly',
-          district: '5',
-          party: 'Democratic',
-        },
-      });
-      const cache = new RegionCacheService(
-        new MemoryCache<string>({ ttlMs: 60_000, maxSize: 50 }),
-      );
-      const query = new RegionQueryService(db, cache);
+    /**
+     * A sync of the one rep whose bio the model answers with `answer`, with
+     * a visitor's read of the list between the roster and the bios; returns
+     * what that read served.
+     */
+    const syncWithReadBetween = async (
+      answer: string,
+      query: RegionQueryService,
+      cache: RegionCacheService,
+      name = 'Test Member',
+    ) => {
+      let during: string | null | undefined;
       const bios = new BioGeneratorService(
         undefined,
         promptClient(),
-        llm(
-          '{ "bio": "Test Member represents Assembly District 5.", "wordCount": 6, "claims": [] }',
-        ),
+        llm(answer),
         db,
       );
       const sync = new RepresentativesSyncService(
@@ -283,13 +278,12 @@ describe('representatives Phase B (real database)', () => {
         undefined, // pipelineJobs
         cache,
       );
-
       await sync.sync(
         {
           fetchRepresentatives: async () => [
             {
               externalId: 'ca-assembly-5',
-              name: 'Test Member',
+              name,
               chamber: 'Assembly',
               district: '5',
               party: 'Democratic',
@@ -309,17 +303,73 @@ describe('representatives Phase B (real database)', () => {
         async (items, _find, map) => {
           await db.$transaction(map(items) as never);
           await cache.invalidateCache('representatives:');
-          const during = await query.getRepresentatives(0, 10);
-          expect(during.items[0].bio ?? null).toBeNull();
+          during = (await query.getRepresentatives(0, 10)).items[0].bio;
           return { processed: items.length, created: 0, updated: 1 };
         },
         () => '5',
       );
+      return during;
+    };
 
+    const fresh = () => {
+      const cache = new RegionCacheService(
+        new MemoryCache<string>({ ttlMs: 60_000, maxSize: 50 }),
+      );
+      return { cache, query: new RegionQueryService(db, cache) };
+    };
+
+    const createRep = (data: Record<string, unknown> = {}) =>
+      db.representative.create({
+        data: {
+          externalId: 'ca-assembly-5',
+          regionId: 'california',
+          name: 'Test Member',
+          chamber: 'Assembly',
+          district: '5',
+          party: 'Democratic',
+          ...data,
+        },
+      });
+
+    it('serves the new bio on the next read', async () => {
+      await createRep();
+      const { cache, query } = fresh();
+
+      const during = await syncWithReadBetween(
+        '{ "bio": "Test Member represents Assembly District 5.", "wordCount": 6, "claims": [] }',
+        query,
+        cache,
+      );
+
+      expect(during ?? null).toBeNull();
       const after = await query.getRepresentatives(0, 10);
       expect(after.items[0].bio).toBe(
         'Test Member represents Assembly District 5.',
       );
+    });
+
+    it("stops serving the last member's bio once a vacant seat declines it", async () => {
+      // The roster now names the seat vacant. The decline clears the bio and
+      // counts as skipped, not written.
+      await createRep({
+        name: 'Member Vacant',
+        bio: 'Jane Smith represented District 5.',
+        bioSource: 'ai-generated',
+        bioPromptHash: 'older-prompt',
+        bioLlmDigest: DIGEST,
+      });
+      const { cache, query } = fresh();
+
+      const during = await syncWithReadBetween(
+        '{ "bio": "", "wordCount": 0, "claims": [] }',
+        query,
+        cache,
+        'Member Vacant',
+      );
+
+      expect(during).toBe('Jane Smith represented District 5.');
+      const after = await query.getRepresentatives(0, 10);
+      expect(after.items[0].bio ?? null).toBeNull();
     });
   });
 });
