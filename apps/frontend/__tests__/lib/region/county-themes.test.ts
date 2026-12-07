@@ -69,17 +69,49 @@ describe("largestSpendingArea (#1536)", () => {
       }),
     );
 
-  it("names the largest, with its share of all of them", () => {
-    const largest = largestSpendingArea(
-      areas({
+  const total = (value: number, vintage = "FY 2023–24") =>
+    figure("total_spending", value, { unit: "usd", vintage });
+
+  it("names the largest, with its share of the county's total spending", () => {
+    const largest = largestSpendingArea([
+      ...areas({
         spending_public_protection: 300,
         spending_health_sanitation: 494,
       }),
-    );
+      total(1000),
+    ]);
     expect(largest?.largest?.area).toBe("spending_health_sanitation");
     expect(largest?.statistic.value).toBe(494);
-    // 494 of 300 + 494 + six areas of 1.
-    expect(largest?.largest?.share).toBeCloseTo(494 / 800);
+    // Of the total the theme shows above it, not of the areas' sum.
+    expect(largest?.largest?.share).toBeCloseTo(0.494);
+    expect(largest?.largest?.runnerUp).toBeNull();
+  });
+
+  it("gives no share without a total for the same year", () => {
+    expect(
+      largestSpendingArea([...areas({}), total(1000, "FY 2022–23")])?.largest
+        ?.share,
+    ).toBeNull();
+    expect(largestSpendingArea(areas({}))?.largest?.share).toBeNull();
+  });
+
+  it("names the runner-up when it is within 5% of the largest", () => {
+    const close = largestSpendingArea(
+      areas({
+        spending_public_assistance: 186,
+        spending_public_protection: 184,
+      }),
+    );
+    expect(close?.largest?.area).toBe("spending_public_assistance");
+    expect(close?.largest?.runnerUp?.area).toBe("spending_public_protection");
+    expect(close?.largest?.runnerUp?.statistic.value).toBe(184);
+    const clear = largestSpendingArea(
+      areas({
+        spending_public_assistance: 186,
+        spending_public_protection: 170,
+      }),
+    );
+    expect(clear?.largest?.runnerUp).toBeNull();
   });
 
   it("is in the money theme, after spending per resident, and the areas aren't shown one by one", () => {

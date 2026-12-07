@@ -437,6 +437,8 @@ describe("KnowYourCounty: the largest spending area (#1536)", () => {
     ["spending_education", 40_290_102],
     ["spending_recreation_culture", 1_060_809],
     ["spending_debt_service", 126_971_022],
+    // Alameda's, FY 2023–24, with the Controller's total for the county.
+    ["total_spending", 4_244_700_272],
   ].map(([metric, value]) =>
     figure(metric as string, value as number, {
       unit: "usd",
@@ -452,7 +454,7 @@ describe("KnowYourCounty: the largest spending area (#1536)", () => {
       '[data-metric="largest_spending_area"]',
     ) as HTMLElement;
 
-  it("names it, with what was spent on it, its share and the fiscal year", () => {
+  it("names it, with what was spent on it, its share of the total, the close runner-up and the fiscal year", () => {
     render(
       <KnowYourCounty
         statistics={AREAS}
@@ -464,11 +466,14 @@ describe("KnowYourCounty: the largest spending area (#1536)", () => {
     expect(
       block.getByText("largest area of spending, FY 2023–24"),
     ).toBeInTheDocument();
-    expect(block.getByText("Public protection")).toBeInTheDocument();
+    expect(block.getByText("Public safety and justice")).toBeInTheDocument();
+    // $1,204,775,005 of $4,244,700,272.
     expect(
-      block.getByText(
-        "$1.2B, 31.4% of what the county spent across all its areas",
-      ),
+      block.getByText("$1.2B, 28.4% of all the county's spending"),
+    ).toBeInTheDocument();
+    // Health is 3.3% behind it.
+    expect(
+      block.getByText("Close behind: Health and sanitation, $1.16B"),
     ).toBeInTheDocument();
     expect(
       block.getByRole("link", { name: /Example Controller/ }),
@@ -494,11 +499,14 @@ describe("KnowYourCounty: the largest spending area (#1536)", () => {
         />,
       );
       const block = within(largest());
-      expect(block.getByText("Protección pública")).toBeInTheDocument();
       expect(
-        block.getByText(
-          /el 31.4% de lo que el condado gastó en todas sus áreas/,
-        ),
+        block.getByText("Seguridad pública y justicia"),
+      ).toBeInTheDocument();
+      expect(
+        block.getByText(/el 28.4% de todo el gasto del condado/),
+      ).toBeInTheDocument();
+      expect(
+        block.getByText(/^Muy cerca: Salud y saneamiento/),
       ).toBeInTheDocument();
     } finally {
       await i18n.changeLanguage("en");

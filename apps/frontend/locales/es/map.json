@@ -129,7 +129,7 @@
         },
         "largest_spending_area": {
           "label": "área con más gasto, {{vintage}}",
-          "why": "Donde la junta pone más dinero. Las obras cuentan para lo que sirven, y los hospitales del condado, para la salud."
+          "why": "Donde el condado gasta más."
         },
         "median_household_income": {
           "label": "ingreso familiar mediano",
@@ -177,11 +177,12 @@
       "retrieved": "consultado el {{date}}",
       "ballot_one": "{{date}}, {{count}} medida",
       "ballot_other": "{{date}}, {{count}} medidas",
-      "largestArea": "{{amount}}, el {{share}} de lo que el condado gastó en todas sus áreas",
+      "largestArea": "{{amount}}, el {{share}} de todo el gasto del condado",
+      "closeBehind": "Muy cerca: {{area}}, {{amount}}",
       "areas": {
         "spending_general_government": "Gobierno general",
-        "spending_public_protection": "Protección pública",
-        "spending_public_ways": "Carreteras y obras públicas",
+        "spending_public_protection": "Seguridad pública y justicia",
+        "spending_public_ways": "Carreteras y transporte",
         "spending_health_sanitation": "Salud y saneamiento",
         "spending_public_assistance": "Asistencia pública",
         "spending_education": "Educación",

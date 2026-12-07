@@ -129,7 +129,7 @@
         },
         "largest_spending_area": {
           "label": "largest area of spending, {{vintage}}",
-          "why": "Where the board puts the most money. Building projects count toward what they're for, and county hospitals toward health."
+          "why": "Where the county spends the most."
         },
         "median_household_income": {
           "label": "median household income",
@@ -177,11 +177,12 @@
       "retrieved": "retrieved {{date}}",
       "ballot_one": "{{date}}, {{count}} measure",
       "ballot_other": "{{date}}, {{count}} measures",
-      "largestArea": "{{amount}}, {{share}} of what the county spent across all its areas",
+      "largestArea": "{{amount}}, {{share}} of all the county's spending",
+      "closeBehind": "Close behind: {{area}}, {{amount}}",
       "areas": {
         "spending_general_government": "General government",
-        "spending_public_protection": "Public protection",
-        "spending_public_ways": "Roads and public works",
+        "spending_public_protection": "Public safety and justice",
+        "spending_public_ways": "Roads and transportation",
         "spending_health_sanitation": "Health and sanitation",
         "spending_public_assistance": "Public assistance",
         "spending_education": "Education",

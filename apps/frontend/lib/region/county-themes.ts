@@ -49,6 +49,23 @@ export type SpendingArea = (typeof SPENDING_AREAS)[number];
 /** The money theme's figure naming the largest of SPENDING_AREAS. */
 export const LARGEST_SPENDING_AREA = "largest_spending_area";
 
+/**
+ * How close the runner-up must be to be named beside the largest: within 5%
+ * of it. A definition choice (what counts toward an area) could swap two
+ * areas that close, so the page says both.
+ */
+const CLOSE_BEHIND = 0.05;
+
+export interface LargestArea {
+  readonly area: SpendingArea;
+  /** Of `total_spending`, as a fraction; null without it for the same year. */
+  readonly share: number | null;
+  readonly runnerUp: {
+    readonly area: SpendingArea;
+    readonly statistic: CountyStatistic;
+  } | null;
+}
+
 interface FigureSpec {
   readonly theme: CountyTheme;
   readonly format: FigureFormat;
@@ -90,10 +107,11 @@ export interface ThemeFigure {
   readonly format: FigureFormat;
   readonly statistic: CountyStatistic;
   /**
-   * For LARGEST_SPENDING_AREA: which area, and its share of what the county
-   * spends across all of them. The statistic is that area's.
+   * For LARGEST_SPENDING_AREA: which area; its share of the county's total
+   * spending, when that total is there for the same year; and the runner-up,
+   * when it is close. The statistic is the largest area's.
    */
-  readonly largest?: { readonly area: SpendingArea; readonly share: number };
+  readonly largest?: LargestArea;
 }
 
 export interface ThemeGroup {
@@ -121,10 +139,13 @@ export function themesOf(statistics: readonly CountyStatistic[]): ThemeGroup[] {
 }
 
 /**
- * The county's largest spending area (#1536), with its share of all of
- * them. Only when every area is there, for one fiscal year: a missing area
- * might be the largest, and areas from two years don't rank against each
- * other. No source, no display (§3).
+ * The county's largest spending area (#1536). Only when every area is
+ * there, for one fiscal year: a missing area might be the largest, and areas
+ * from two years don't rank against each other. No source, no display (§3).
+ *
+ * Its share is of the county's total spending, the figure the theme shows
+ * above it, so a reader can check it; only when that total is for the same
+ * year.
  */
 export function largestSpendingArea(
   statistics: readonly CountyStatistic[],
@@ -133,16 +154,27 @@ export function largestSpendingArea(
     statistics.find((s) => s.metric === area),
   );
   if (areas.some((s) => s === undefined)) return null;
-  const present = areas as CountyStatistic[];
-  if (new Set(present.map((s) => s.vintage)).size !== 1) return null;
-  const total = present.reduce((sum, s) => sum + s.value, 0);
-  if (total <= 0) return null;
-  const top = present.reduce((a, b) => (b.value > a.value ? b : a));
+  const ranked = [...(areas as CountyStatistic[])].sort(
+    (a, b) => b.value - a.value,
+  );
+  const [top, next] = ranked;
+  if (new Set(ranked.map((s) => s.vintage)).size !== 1) return null;
+  if (top.value <= 0) return null;
+  const total = statistics.find(
+    (s) => s.metric === "total_spending" && s.vintage === top.vintage,
+  );
+  const close = top.value - next.value < top.value * CLOSE_BEHIND;
   return {
     metric: LARGEST_SPENDING_AREA,
     format: FIGURES[LARGEST_SPENDING_AREA].format,
     statistic: top,
-    largest: { area: top.metric as SpendingArea, share: top.value / total },
+    largest: {
+      area: top.metric as SpendingArea,
+      share: total && total.value > 0 ? top.value / total.value : null,
+      runnerUp: close
+        ? { area: next.metric as SpendingArea, statistic: next }
+        : null,
+    },
   };
 }
 

@@ -16,6 +16,7 @@ import {
   marginWorthShowing,
   themesOf,
   type FigureFormat,
+  type LargestArea as LargestAreaOf,
   type ThemeFigure,
   type ThemeGroup,
 } from "@/lib/region/county-themes";
@@ -281,7 +282,7 @@ function Figure({
     <div data-metric={figure.metric}>
       <dt className="text-sm text-content">{label}</dt>
       {figure.largest ? (
-        <LargestArea figure={figure} />
+        <LargestArea figure={figure} largest={figure.largest} />
       ) : (
         <dd className="font-serif text-2xl tabular-nums text-content">
           {format(s.value, figure.format)}
@@ -326,24 +327,39 @@ function Figure({
 }
 
 /**
- * The largest spending area (#1536): its name, then what the county spent
- * on it and its share of everything the county spent across its areas.
+ * The largest spending area (#1536): its name, what the county spent on it
+ * with its share of the county's total spending, and the runner-up when it
+ * is close behind.
  */
-function LargestArea({ figure }: Readonly<{ figure: ThemeFigure }>) {
+function LargestArea({
+  figure,
+  largest,
+}: Readonly<{ figure: ThemeFigure; largest: LargestAreaOf }>) {
   const { t } = useTranslation("map");
   const format = useFormat();
-  const { area, share } = figure.largest as NonNullable<ThemeFigure["largest"]>;
+  const amount = format(figure.statistic.value, "usdCompact");
+  const { runnerUp } = largest;
   return (
     <>
       <dd className="font-serif text-2xl text-content">
-        {t(`countyView.know.areas.${area}`)}
+        {t(`countyView.know.areas.${largest.area}`)}
       </dd>
       <dd className="text-sm tabular-nums text-content">
-        {t("countyView.know.largestArea", {
-          amount: format(figure.statistic.value, "usdCompact"),
-          share: format(share * 100, "percent"),
-        })}
+        {largest.share === null
+          ? amount
+          : t("countyView.know.largestArea", {
+              amount,
+              share: format(largest.share * 100, "percent"),
+            })}
       </dd>
+      {runnerUp && (
+        <dd className="text-sm tabular-nums text-content-dim">
+          {t("countyView.know.closeBehind", {
+            area: t(`countyView.know.areas.${runnerUp.area}`),
+            amount: format(runnerUp.statistic.value, "usdCompact"),
+          })}
+        </dd>
+      )}
     </>
   );
 }
