@@ -24,6 +24,7 @@ import { installStructuredLogger } from '../../../../common/logging/logging-conf
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { EntityActivitySummaryGeneratorService } from '../domains/entity-activity-summary-generator.service';
+import { RegionCacheService } from '../domains/region-cache.service';
 
 async function main(): Promise<void> {
   installStructuredLogger('run-generate-activity-summaries');
@@ -54,6 +55,21 @@ async function main(): Promise<void> {
     logger.log(
       `Done. repsUpdated=${result.repsUpdated} committeesUpdated=${result.committeesUpdated}`,
     );
+    // The served lists hold the old summaries until cleared (#1545). A
+    // failed clear is a warning: the summaries are written, and the cache
+    // expires on its own. Without REDIS_CACHE_URL this clears only the
+    // script's own in-memory cache, not the service's.
+    if (result.repsUpdated > 0) {
+      try {
+        await app
+          .get(RegionCacheService, { strict: false })
+          .invalidateCache('representatives:');
+      } catch (error) {
+        logger.warn(
+          `Could not clear the cached representatives: ${(error as Error).message}`,
+        );
+      }
+    }
   } finally {
     await app.close();
   }

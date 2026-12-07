@@ -27,6 +27,7 @@ import {
 } from '@opuspopuli/queue-provider';
 import { ChildJobQueues } from 'src/common/child-jobs/child-job-queues';
 import { PipelineJobService } from './pipeline-job.service';
+import { RegionCacheService } from './region-cache.service';
 import {
   cancellationOf,
   runOutputLane,
@@ -316,6 +317,8 @@ export class RepresentativesSyncService {
     @Optional() private readonly childQueues?: ChildJobQueues,
     /** Read for an operator's cancel while the run waits on its outputs. */
     @Optional() private readonly pipelineJobs?: PipelineJobService,
+    /** Cleared once the AI phases have written to representatives (#1545). */
+    @Optional() private readonly cacheService?: RegionCacheService,
   ) {}
 
   async sync(
@@ -475,16 +478,22 @@ export class RepresentativesSyncService {
     detailCrawlTracker.complete();
 
     // ─── Phase 4/6 — bio_generation ────────────────────────────────
-    await this.generateBios(
+    const bioTargets = await this.generateBios(
       reps,
       pluginContext.regionName,
       resolvedRegionId,
       maxReps,
       lane,
     );
+    await this.clearCachedRepresentatives(bioTargets);
 
     // ─── Phase 5/6 — summaries ─────────────────────────────────────
-    await this.runSummaries(resolvedRegionId, maxReps, lane);
+    const summaryTargets = await this.runSummaries(
+      resolvedRegionId,
+      maxReps,
+      lane,
+    );
+    await this.clearCachedRepresentatives(summaryTargets);
 
     // ─── Phase 6/6 — prune_stale ───────────────────────────────────
     // Stale-rep pruning isn't currently wired (reps don't go inactive
@@ -548,7 +557,7 @@ export class RepresentativesSyncService {
     regionId: string,
     maxReps: number | undefined,
     lane: OutputLaneDeps,
-  ): Promise<void> {
+  ): Promise<number> {
     const generator = this.bioGenerator;
     const stale = generator
       ? await this.selectSafely('bio', () =>
@@ -577,6 +586,36 @@ export class RepresentativesSyncService {
       : NO_LANE);
     // Not "complete" after an abort: the abort line is the phase's last word.
     if (!result.aborted) tracker.complete();
+    return generator ? stale.pending.length : 0;
+  }
+
+  /**
+   * The cached representative lists and county boards, cleared after an AI
+   * phase that had representatives to work on (#1545). Its outputs are
+   * written row by row, on the worker's queues, after the roster's upsert
+   * cleared the cache, so without this a new bio waited out the cache's
+   * lifetime (4 hours in production). Once per phase, not per row.
+   *
+   * Keyed to the phase's targets, not its outputs counted as written: a
+   * vacant seat's decline clears the last member's bio and counts as
+   * skipped, and jobs still running when a lane aborts write uncounted.
+   * Either would leave a stale row served. A clear that removes nothing
+   * costs one key scan.
+   *
+   * A failure is logged, not thrown: the outputs are written, and the cache
+   * expires on its own.
+   *
+   * @param targets - Rows the phase set out to write, on representatives
+   */
+  private async clearCachedRepresentatives(targets: number): Promise<void> {
+    if (targets === 0 || !this.cacheService) return;
+    try {
+      await this.cacheService.invalidateCache('representatives:');
+    } catch (error) {
+      this.logger.warn(
+        `Could not clear the cached representatives: ${(error as Error).message}`,
+      );
+    }
   }
 
   /**
@@ -595,7 +634,7 @@ export class RepresentativesSyncService {
     regionId: string,
     maxReps: number | undefined,
     lane: OutputLaneDeps,
-  ): Promise<void> {
+  ): Promise<number> {
     // Before the descriptions are selected: it creates the committees they
     // describe.
     await this.linkCommittees();
@@ -627,6 +666,10 @@ export class RepresentativesSyncService {
     if (![summarised, described, activityLane].some((r) => r.aborted)) {
       tracker.complete();
     }
+    // The rows that could have changed on a representative: committee
+    // summaries, and activity summaries (some a committee's, which only
+    // costs a clear). Committee descriptions are on committees, not cached.
+    return summaries.pending.length + activity.pending.length;
   }
 
   private async linkCommittees(): Promise<void> {

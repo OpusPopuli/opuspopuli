@@ -23,6 +23,9 @@ import type { ILLMProvider } from '@opuspopuli/common';
 import type { PromptClientService } from '@opuspopuli/prompt-client';
 import { BioGeneratorService } from '../../../src/apps/region/src/domains/bio-generator.service';
 import { RepresentativesSyncService } from '../../../src/apps/region/src/domains/representatives-sync.service';
+import { RegionCacheService } from '../../../src/apps/region/src/domains/region-cache.service';
+import { RegionQueryService } from '../../../src/apps/region/src/domains/region-query.service';
+import { MemoryCache } from '@opuspopuli/common';
 import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
 
 const PROMPT_HASH = 'phase-b-it-prompt-hash';
@@ -235,6 +238,138 @@ describe('representatives Phase B (real database)', () => {
       const second = await service.selectStale('California', 'california');
       expect([second.pending.length, second.current]).toEqual([0, 1]);
       expect(model.generate).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * #1545: the roster's upsert clears the cached lists, then the AI bios are
+   * written row by row. A visitor who reads the list in between caches it
+   * without the new bio, and before this the sync never cleared it again: the
+   * bio waited out the cache's lifetime, 4 hours in production.
+   */
+  describe('the cached lists after a sync writes bios', () => {
+    /**
+     * A sync of the one rep whose bio the model answers with `answer`, with
+     * a visitor's read of the list between the roster and the bios; returns
+     * what that read served.
+     */
+    const syncWithReadBetween = async (
+      answer: string,
+      query: RegionQueryService,
+      cache: RegionCacheService,
+      name = 'Test Member',
+    ) => {
+      let during: string | null | undefined;
+      const bios = new BioGeneratorService(
+        undefined,
+        promptClient(),
+        llm(answer),
+        db,
+      );
+      const sync = new RepresentativesSyncService(
+        db,
+        bios,
+        undefined, // committeeSummaryGenerator
+        undefined, // legislativeCommitteeLinker
+        undefined, // legislativeCommitteeDescriptions
+        undefined, // entityActivitySummaries
+        undefined, // metrics
+        undefined, // childQueues: the bios run in this process
+        undefined, // pipelineJobs
+        cache,
+      );
+      await sync.sync(
+        {
+          fetchRepresentatives: async () => [
+            {
+              externalId: 'ca-assembly-5',
+              name,
+              chamber: 'Assembly',
+              district: '5',
+              party: 'Democratic',
+            },
+          ],
+        },
+        undefined,
+        'california',
+        {
+          regionName: 'California',
+          normalizeDistrict: false,
+          bioNoisePatterns: [],
+          bioTrimPatterns: [],
+        },
+        // As the orchestrator's upsert does: write, then clear the cache.
+        // Then a visitor reads the list before the bios are written.
+        async (items, _find, map) => {
+          await db.$transaction(map(items) as never);
+          await cache.invalidateCache('representatives:');
+          during = (await query.getRepresentatives(0, 10)).items[0].bio;
+          return { processed: items.length, created: 0, updated: 1 };
+        },
+        () => '5',
+      );
+      return during;
+    };
+
+    const fresh = () => {
+      const cache = new RegionCacheService(
+        new MemoryCache<string>({ ttlMs: 60_000, maxSize: 50 }),
+      );
+      return { cache, query: new RegionQueryService(db, cache) };
+    };
+
+    const createRep = (data: Record<string, unknown> = {}) =>
+      db.representative.create({
+        data: {
+          externalId: 'ca-assembly-5',
+          regionId: 'california',
+          name: 'Test Member',
+          chamber: 'Assembly',
+          district: '5',
+          party: 'Democratic',
+          ...data,
+        },
+      });
+
+    it('serves the new bio on the next read', async () => {
+      await createRep();
+      const { cache, query } = fresh();
+
+      const during = await syncWithReadBetween(
+        '{ "bio": "Test Member represents Assembly District 5.", "wordCount": 6, "claims": [] }',
+        query,
+        cache,
+      );
+
+      expect(during ?? null).toBeNull();
+      const after = await query.getRepresentatives(0, 10);
+      expect(after.items[0].bio).toBe(
+        'Test Member represents Assembly District 5.',
+      );
+    });
+
+    it("stops serving the last member's bio once a vacant seat declines it", async () => {
+      // The roster now names the seat vacant. The decline clears the bio and
+      // counts as skipped, not written.
+      await createRep({
+        name: 'Member Vacant',
+        bio: 'Jane Smith represented District 5.',
+        bioSource: 'ai-generated',
+        bioPromptHash: 'older-prompt',
+        bioLlmDigest: DIGEST,
+      });
+      const { cache, query } = fresh();
+
+      const during = await syncWithReadBetween(
+        '{ "bio": "", "wordCount": 0, "claims": [] }',
+        query,
+        cache,
+        'Member Vacant',
+      );
+
+      expect(during).toBe('Jane Smith represented District 5.');
+      const after = await query.getRepresentatives(0, 10);
+      expect(after.items[0].bio ?? null).toBeNull();
     });
   });
 });
