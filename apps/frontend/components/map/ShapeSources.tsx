@@ -2,7 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import type { ShapeSource } from "@/lib/shapes";
-import { formatDate } from "@/lib/format";
+import { useDates } from "@/lib/use-dates";
 
 /** Each distinct source once, in the order given. */
 export function distinctSources(
@@ -15,18 +15,6 @@ export function distinctSources(
   return Array.from(seen.values());
 }
 
-/**
- * The retrieval day in UTC. These lines are drawn on the server and again in
- * the browser; a timestamp formatted in each one's own zone can land on
- * different days and make React discard the server's drawing.
- */
-export function retrievedOn(retrievedAt: string): string {
-  const when = new Date(retrievedAt);
-  return Number.isNaN(when.getTime())
-    ? retrievedAt
-    : formatDate(when.toISOString().slice(0, 10));
-}
-
 /** "Lines: <source>, <date>", one per source a map's lines come from. */
 export function ShapeSources({
   sources,
@@ -34,6 +22,7 @@ export function ShapeSources({
   readonly sources: readonly ShapeSource[];
 }) {
   const { t } = useTranslation("region");
+  const { retrievedOn } = useDates();
   return (
     <>
       {sources.map((source) => (

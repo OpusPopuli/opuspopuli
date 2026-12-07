@@ -20,9 +20,10 @@ import {
   type ThemeGroup,
 } from "@/lib/region/county-themes";
 import { stateOfCounty } from "@/lib/region/state-fips";
-import { retrievedOn, SourceLink } from "@/components/map/ShapeSources";
-import { formatDate } from "@/lib/format";
+import { SourceLink } from "@/components/map/ShapeSources";
 import { MeasureLinks } from "./CountySections";
+import { useDates } from "@/lib/use-dates";
+import { localeOf } from "@/lib/format";
 
 /** Where the themes become a grid of cards rather than collapsed sections. */
 const WIDE = "(min-width: 1000px)";
@@ -58,7 +59,7 @@ function useWide(): boolean {
 function useFormat(): (value: number, format: FigureFormat) => string {
   const { i18n } = useTranslation("map");
   return useMemo(() => {
-    const locale = i18n.language.startsWith("es") ? "es-US" : "en-US";
+    const locale = localeOf(i18n.language);
     const formats: Record<FigureFormat, Intl.NumberFormat> = {
       percent: new Intl.NumberFormat(locale, {
         style: "percent",
@@ -262,6 +263,7 @@ function Figure({
   figure,
   stateName,
 }: Readonly<{ figure: ThemeFigure; stateName: string | null }>) {
+  const { retrievedOn } = useDates();
   const { t } = useTranslation("map");
   const format = useFormat();
   const s = figure.statistic;
@@ -328,6 +330,7 @@ function CivicFigures({
   activity,
   failed,
 }: Readonly<{ activity: CivicActivity | null; failed: boolean }>) {
+  const { formatDate, retrievedOn } = useDates();
   const { t } = useTranslation("map");
   const format = useFormat();
   if (failed || activity === null) {

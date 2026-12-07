@@ -189,10 +189,8 @@ describe("PropositionsPage", () => {
     it("should render election dates", () => {
       render(<PropositionsPage />);
 
-      // Use flexible regex to handle timezone differences (Nov 4 or 5 depending on TZ)
-      expect(
-        screen.getByText(/Election: November \d+, 2024/),
-      ).toBeInTheDocument();
+      // Its own day, west of UTC too (#1167): the 5th, not the 4th.
+      expect(screen.getByText("Election: Nov 5, 2024")).toBeInTheDocument();
     });
   });
 

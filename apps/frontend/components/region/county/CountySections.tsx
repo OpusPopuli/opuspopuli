@@ -9,12 +9,12 @@ import type {
   CountyThreshold,
   NextElection,
 } from "@/lib/graphql/counties";
-import { retrievedOn, SourceLink } from "@/components/map/ShapeSources";
+import { SourceLink } from "@/components/map/ShapeSources";
 import type { Representative } from "@/lib/graphql/region";
 import { residentsPerSeat } from "@/lib/region/county-sections";
-import { formatDate } from "@/lib/format";
 import { SourcedFigure } from "@/components/region/SourcedFigure";
 import { PublicComment } from "./PublicComment";
+import { useDates } from "@/lib/use-dates";
 
 /** A section's frame: a heading and its body. Rendered only with content. */
 function Section({
@@ -205,6 +205,7 @@ export function BoardSection({
 }
 
 function MeetingLine({ meeting }: Readonly<{ meeting: CountyMeeting }>) {
+  const { formatDate } = useDates();
   const { t } = useTranslation("map");
   return (
     <p>
@@ -351,6 +352,7 @@ export function ActBand({
  * when the county's measures are in the record; otherwise nothing is.
  */
 function ElectionBlock({ election }: Readonly<{ election: NextElection }>) {
+  const { formatDate, retrievedOn } = useDates();
   const { t } = useTranslation("map");
   return (
     <div>
@@ -427,6 +429,7 @@ function Deadline({
   upcoming,
   passed,
 }: Readonly<{ day: string; upcoming: string; passed: string }>) {
+  const { formatDate } = useDates();
   const { t } = useTranslation("map");
   return <>{t(day < today() ? passed : upcoming, { date: formatDate(day) })}</>;
 }
@@ -481,6 +484,7 @@ export function ActLine({
   meeting,
   failed = false,
 }: Readonly<{ meeting: CountyMeeting | null; failed?: boolean }>) {
+  const { formatDate } = useDates();
   const { t } = useTranslation("map");
   if (!meeting) {
     return failed ? (

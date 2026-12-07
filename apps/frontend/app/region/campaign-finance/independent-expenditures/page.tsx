@@ -9,7 +9,7 @@ import {
   IndependentExpendituresData,
   IndependentExpenditure,
 } from "@/lib/graphql/region";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { RegionPageHeader } from "@/components/region/RegionPageHeader";
 import { Pagination } from "@/components/region/Pagination";
 import { SupportOpposeBadge } from "@/components/region/SupportOpposeBadge";
@@ -19,12 +19,14 @@ import {
   EmptyState,
 } from "@/components/region/ListStates";
 import { FinanceDisclaimer } from "@/components/region/FinanceDisclaimer";
+import { useDates } from "@/lib/use-dates";
 
 const PAGE_SIZE = 10;
 
 function IndependentExpenditureCard({
   ie,
 }: Readonly<{ ie: IndependentExpenditure }>) {
+  const { formatDate } = useDates();
   const target = ie.candidateName || ie.propositionTitle;
 
   return (

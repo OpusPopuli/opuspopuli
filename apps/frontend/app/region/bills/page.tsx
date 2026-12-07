@@ -24,7 +24,7 @@ import { ListSearchInput } from "@/components/region/ListSearchInput";
 import { NoSearchResults } from "@/components/region/NoSearchResults";
 import { SearchEverythingHint } from "@/components/region/SearchEverythingHint";
 import { useCivics } from "@/components/civics/CivicsContext";
-import { formatDate } from "@/lib/format";
+import { useDates } from "@/lib/use-dates";
 
 const PAGE_SIZE = 20;
 
@@ -64,6 +64,7 @@ function LifecycleOption({
 }
 
 function BillCard({ bill }: Readonly<{ bill: Bill }>) {
+  const { formatDate } = useDates();
   return (
     <Link
       href={`/region/bills/${bill.id}`}

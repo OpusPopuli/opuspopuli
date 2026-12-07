@@ -22,6 +22,7 @@ import {
   ErrorState,
   EmptyState,
 } from "@/components/region/ListStates";
+import { useDates } from "@/lib/use-dates";
 
 const PAGE_SIZE = 10;
 
@@ -50,12 +51,11 @@ function pickDescription(proposition: Proposition): string | null {
 function PropositionCard({
   proposition,
 }: Readonly<{ proposition: Proposition }>) {
+  const { formatDate } = useDates();
+  // Through formatDate, which keeps an election on its own day west of UTC
+  // (#1167) and reads it in the reader's language (#1541).
   const electionDate = proposition.electionDate
-    ? new Date(proposition.electionDate).toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
+    ? formatDate(proposition.electionDate)
     : null;
   const description = pickDescription(proposition);
 

@@ -198,5 +198,15 @@
     "links": "Links between people, money and measures are matched automatically. They may be wrong, and they are not an allegation of wrongdoing.",
     "more": "How this site works",
     "dismiss": "Got it"
+  },
+  "activitySummary": {
+    "label": "Recent activity summary",
+    "heading": "Recent activity at a glance",
+    "generatedOn": "Generated {{date}}.",
+    "generatedOnOver_one": "Generated {{date}} over the last day.",
+    "generatedOnOver_other": "Generated {{date}} over the last {{count}} days.",
+    "generatedOver_one": "Generated over the last day.",
+    "generatedOver_other": "Generated over the last {{count}} days.",
+    "caution": "May contain inaccuracies — verify against source records before citing."
   }
 }

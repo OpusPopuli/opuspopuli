@@ -198,5 +198,15 @@
     "links": "Los vínculos entre personas, dinero y medidas se establecen automáticamente. Pueden ser incorrectos y no constituyen una acusación de conducta indebida.",
     "more": "Cómo funciona este sitio",
     "dismiss": "Entendido"
+  },
+  "activitySummary": {
+    "label": "Resumen de la actividad reciente",
+    "heading": "La actividad reciente de un vistazo",
+    "generatedOn": "Generado el {{date}}.",
+    "generatedOnOver_one": "Generado el {{date}} con el último día.",
+    "generatedOnOver_other": "Generado el {{date}} con los últimos {{count}} días.",
+    "generatedOver_one": "Generado con el último día.",
+    "generatedOver_other": "Generado con los últimos {{count}} días.",
+    "caution": "Puede contener imprecisiones: verifícalo con los registros originales antes de citarlo."
   }
 }

@@ -274,3 +274,35 @@ describe("MeetingsPage", () => {
     });
   });
 });
+
+describe("MeetingsPage in Spanish (#1541)", () => {
+  beforeEach(() => {
+    mockQueryResult = {
+      data: { meetings: mockMeetings },
+      loading: false,
+      error: null,
+    };
+  });
+
+  it("names each meeting's day and month in Spanish", async () => {
+    const i18n = (await import("@/lib/i18n")).default;
+    await i18n.changeLanguage("es");
+    try {
+      render(<MeetingsPage />);
+      const day = futureDate.toLocaleDateString("es-US", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      });
+      expect(screen.getByText(new RegExp(day))).toBeInTheDocument();
+      expect(
+        screen.queryByText(
+          /(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),/,
+        ),
+      ).not.toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+  });
+});

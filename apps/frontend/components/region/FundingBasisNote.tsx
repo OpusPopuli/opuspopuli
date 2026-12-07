@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
 import { type FundingBasis } from "@/lib/graphql/region";
+import { retrievedOn } from "@/lib/format";
 
 /**
  * States what a funding total rests on (#991).
@@ -101,8 +102,11 @@ export function FundingBasisNote({
     // number belongs beside it rather than in a changelog.
     t("fundingBasis.spendBasis"),
     t("fundingBasis.scope"),
+    // The export's `last-modified` as its UTC calendar day, not the reader's:
+    // `Mon, 12 Oct 2026 02:00:00 GMT` is Oct 12's snapshot, though it is
+    // Oct 11 in California, and a provenance date has to be exact.
     basis.asOfSource
-      ? t("fundingBasis.source", { date: formatSourceDate(basis.asOfSource) })
+      ? t("fundingBasis.source", { date: retrievedOn(basis.asOfSource, lang) })
       : t("fundingBasis.sourceUnknown"),
   ];
 
@@ -247,22 +251,4 @@ function shareSuffix(amount: number, total: number): string {
   // dollar figures beside it remain exact.
   if (amount > total) return "";
   return ` (${((amount / total) * 100).toFixed(1)}%)`;
-}
-
-/**
- * The source export's `last-modified`, rendered as the UTC calendar date.
- *
- * NOT the shared `formatDate`: that converts a genuine instant into the
- * viewer's zone, which is right for a meeting time and wrong here. A
- * `last-modified` of `Mon, 12 Oct 2026 02:00:00 GMT` would render as
- * "Oct 11, 2026" for every US reader — the wrong snapshot date on a
- * provenance claim, which is the one claim that has to be exact.
- */
-function formatSourceDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
 }

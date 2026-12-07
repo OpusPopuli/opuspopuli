@@ -1,11 +1,11 @@
 "use client";
 
 import type { LegislativeAction } from "@/lib/graphql/region";
-import { formatDate } from "@/lib/format";
 import {
   formatActionTypeLabel,
   actionTypeAccentClass,
 } from "@/lib/format-action";
+import { useDates } from "@/lib/use-dates";
 
 /**
  * Renders a run of consecutive same-day-same-verdict actions as a
@@ -33,6 +33,7 @@ export function GroupedBillBatch({
   readonly actions: readonly LegislativeAction[];
   readonly onSeePassage?: (actionId: string) => void;
 }) {
+  const { formatDate } = useDates();
   const typeLabel = formatActionTypeLabel(actionType);
   const accent = actionTypeAccentClass(actionType);
   // Title-case the verdict for display since we lowercased it for hashing.

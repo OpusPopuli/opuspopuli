@@ -8,10 +8,11 @@ import {
   type PropositionIdVars,
   type SidedFunding,
 } from "@/lib/graphql/region";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { SectionTitle } from "@/components/region/SectionTitle";
 import { FinanceDisclaimer } from "@/components/region/FinanceDisclaimer";
 import { FundingBasisNote } from "@/components/region/FundingBasisNote";
+import { useDates } from "@/lib/use-dates";
 
 /**
  * "Who's Funding This" section for the proposition detail page (Layer 2).
@@ -31,6 +32,7 @@ export function PropositionFundingSection({
 }: {
   readonly propositionId: string;
 }) {
+  const { formatDate } = useDates();
   const { data, loading, error } = useQuery<
     PropositionFundingData,
     PropositionIdVars

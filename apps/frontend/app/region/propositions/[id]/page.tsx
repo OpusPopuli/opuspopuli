@@ -37,7 +37,7 @@ import { CitizenActionCallout } from "@/components/civics/CitizenActionCallout";
 import { LifecycleProgressBar } from "@/components/civics/LifecycleProgressBar";
 import { useCivics } from "@/components/civics/CivicsContext";
 import { PropositionStatusBadge } from "@/components/region/PropositionStatusBadge";
-import { formatDate } from "@/lib/format";
+import { useDates } from "@/lib/use-dates";
 
 const LAYERS = [
   { n: 1, label: "Quick View" },
@@ -169,6 +169,7 @@ function LinkedPetitionScans({
 }: {
   readonly propositionId: string;
 }) {
+  const { formatDate } = useDates();
   const { data, loading } = useQuery<PetitionDocumentsForPropositionData>(
     GET_PETITION_DOCUMENTS_FOR_PROPOSITION,
     { variables: { propositionId } },
@@ -466,6 +467,7 @@ function DeepDive({
 }
 
 export default function PropositionDetailPage() {
+  const { formatDate } = useDates();
   const { t } = useTranslation("region");
   const { id } = useParams<{ id: string }>();
   const [layer, setLayer] = useState(1);

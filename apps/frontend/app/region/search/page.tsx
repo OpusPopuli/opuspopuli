@@ -21,7 +21,7 @@ import { LoadingSkeleton } from "@/components/region/ListStates";
 import { PropositionStatusBadge } from "@/components/region/PropositionStatusBadge";
 import { BillCardHeader } from "@/components/region/BillCardHeader";
 import { SnippetText } from "@/components/search/SnippetText";
-import { formatDate } from "@/lib/format";
+import { useDates } from "@/lib/use-dates";
 
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 150;
@@ -35,6 +35,7 @@ function BillResultCard({
   readonly bill: SearchBillResult;
   readonly snippet?: string | null;
 }) {
+  const { formatDate } = useDates();
   return (
     <Link
       href={`/region/bills/${bill.id}`}
@@ -66,6 +67,7 @@ function PropositionResultCard({
   readonly proposition: SearchPropositionResult;
   readonly snippet?: string | null;
 }) {
+  const { formatDate } = useDates();
   const { t } = useTranslation("region");
   return (
     <Link

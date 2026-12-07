@@ -4,11 +4,38 @@ export const formatCurrency = (amount: number) =>
     currency: "USD",
   }).format(amount);
 
-const DISPLAY_OPTIONS: Intl.DateTimeFormatOptions = {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
+/**
+ * How a date reads in each of the site's languages (#1541): English as
+ * "Feb 21, 2028", Spanish as "21 de febrero de 2028". Spanish spells the
+ * month out, as Spanish prose does; "21 feb 2028" reads as a form field.
+ * Any other language reads as English, as the rest of the page does.
+ */
+const DATE_STYLES: Readonly<
+  Record<"en" | "es", { locale: string; options: Intl.DateTimeFormatOptions }>
+> = {
+  en: {
+    locale: "en-US",
+    options: { year: "numeric", month: "short", day: "numeric" },
+  },
+  es: {
+    locale: "es-US",
+    options: { year: "numeric", month: "long", day: "numeric" },
+  },
 };
+
+/** Whether a reader's language is Spanish: "es", "es-MX", "es_ES". */
+const isSpanish = (language: string) => /^es(?:$|[-_])/i.test(language);
+
+const dateStyleOf = (language: string) =>
+  isSpanish(language) ? DATE_STYLES.es : DATE_STYLES.en;
+
+/**
+ * The locale to format a date, a time or a number in for a reader's
+ * language: US conventions, in the reader's words. For the places that need
+ * a shape `formatDate` doesn't give (a weekday, a time, a figure).
+ */
+export const localeOf = (language: string): string =>
+  dateStyleOf(language).locale;
 
 /** A bare calendar date, e.g. "2026-08-28". */
 const DATE_ONLY = /^(\d{4}-\d{2}-\d{2})$/;
@@ -23,8 +50,9 @@ const DATE_ONLY = /^(\d{4}-\d{2}-\d{2})$/;
 const UTC_MIDNIGHT = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.0{1,3})?(?:Z|\+00:00)$/;
 
 /**
- * Formats a date for display, without moving date-only values across a
- * timezone boundary.
+ * Formats a date for display in the reader's language (pass
+ * `i18n.language`), without moving date-only values across a timezone
+ * boundary.
  *
  * ── The bug this fixes (#1167) ───────────────────────────────────────────
  *
@@ -53,7 +81,8 @@ const UTC_MIDNIGHT = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.0{1,3})?(?:Z|\+00:00)$/;
  * If a real UTC-midnight instant ever needs localising, give it its own
  * formatter rather than removing this branch.
  */
-export const formatDate = (dateStr: string) => {
+export const formatDate = (dateStr: string, language: string) => {
+  const { locale, options } = dateStyleOf(language);
   const calendarDate =
     DATE_ONLY.exec(dateStr)?.[1] ?? UTC_MIDNIGHT.exec(dateStr)?.[1];
 
@@ -61,11 +90,24 @@ export const formatDate = (dateStr: string) => {
     const [year, month, day] = calendarDate.split("-").map(Number);
     // Built in UTC and rendered in UTC, so the calendar parts survive
     // untouched regardless of where the reader is.
-    return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(
-      "en-US",
-      { ...DISPLAY_OPTIONS, timeZone: "UTC" },
-    );
+    return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(locale, {
+      ...options,
+      timeZone: "UTC",
+    });
   }
 
-  return new Date(dateStr).toLocaleDateString("en-US", DISPLAY_OPTIONS);
+  return new Date(dateStr).toLocaleDateString(locale, options);
 };
+
+/**
+ * The day a source was retrieved, in the reader's language. Taken in UTC:
+ * these lines are drawn on the server and again in the browser, and a
+ * timestamp formatted in each one's own zone can land on different days and
+ * make React discard the server's drawing.
+ */
+export function retrievedOn(retrievedAt: string, language: string): string {
+  const when = new Date(retrievedAt);
+  return Number.isNaN(when.getTime())
+    ? retrievedAt
+    : formatDate(when.toISOString().slice(0, 10), language);
+}

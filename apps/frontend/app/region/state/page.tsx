@@ -24,11 +24,11 @@ import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { findState } from "@/lib/region-stack";
 import { useStateLegislators } from "@/lib/hooks/useStateLegislators";
-import { formatDate } from "@/lib/format";
 import { useRegionShapesFileState } from "@/lib/shapes/use-shape-file";
 import { Shapes } from "@/components/map/Shapes";
 import { ShapeSources, distinctSources } from "@/components/map/ShapeSources";
 import { LevelNav } from "@/components/region/LevelNav";
+import { useDates } from "@/lib/use-dates";
 
 const RECENT_LIMIT = 5;
 
@@ -41,6 +41,7 @@ const RECENT_LIMIT = 5;
  * pretending California is the container the reader lives in.
  */
 export default function StateLayerPage() {
+  const { formatDate } = useDates();
   const { t, i18n } = useTranslation("region");
 
   const { jurisdictions, loading, error, source } = useJurisdictions();
