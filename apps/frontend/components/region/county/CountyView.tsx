@@ -98,9 +98,13 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     skip: !valid,
   });
   // Its own read, so a failure here can't take the board and meetings with it.
+  // Checked with the network on every visit: the cache is persisted with no
+  // expiry, so cache-first would keep a returning reader on last year's
+  // figures, and without a figure added since (#1536).
   const stats = useQuery<CountyStatisticsData>(GET_COUNTY_STATISTICS, {
     variables: { fips },
     skip: !valid,
+    fetchPolicy: "cache-and-network",
   });
   // The next meeting: always from the network, as the election is. "Next"
   // moves with the date and its comment instructions change each meeting,

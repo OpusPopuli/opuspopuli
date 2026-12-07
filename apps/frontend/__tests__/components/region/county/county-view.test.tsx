@@ -674,6 +674,15 @@ describe("CountyView: Know your county (#1490)", () => {
     ).toBeInTheDocument();
   });
 
+  it("checks the figures with the network on every visit, since the cache is kept (#1536)", () => {
+    answer({ statistics: [SHARE] });
+    render(<CountyView fips="06097" />);
+    const asked = mockUseQuery.mock.calls.find(
+      ([doc]) => doc === GET_COUNTY_STATISTICS,
+    );
+    expect(asked?.[1]).toMatchObject({ fetchPolicy: "cache-and-network" });
+  });
+
   it("has no themes, and no heading, for a county with no figures (§3)", () => {
     answer();
     render(<CountyView fips="06097" />);
