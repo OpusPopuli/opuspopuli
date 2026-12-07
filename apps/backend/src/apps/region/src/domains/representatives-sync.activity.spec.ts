@@ -1004,3 +1004,89 @@ describe('representatives sync — the archived page (Phase B §2)', () => {
     expect(update.sourceVersion).toBeUndefined();
   });
 });
+
+/**
+ * #1545: the AI phases write to representatives after the roster's upsert
+ * cleared the cache, so the sync clears it once more when they wrote
+ * anything, and only then.
+ */
+describe('representatives sync — the cached lists after the AI phases', () => {
+  const run = async (
+    outcome: string,
+    cache: { invalidateCache: jest.Mock },
+  ): Promise<void> => {
+    const activity = {
+      selectStale: jest.fn().mockResolvedValue({
+        pending: [
+          { entityType: 'representative', id: 'rep-1', key: null },
+          { entityType: 'representative', id: 'rep-2', key: null },
+        ],
+        current: 0,
+      }),
+      generateOne: jest.fn().mockResolvedValue(outcome),
+    };
+    const service = new RepresentativesSyncService(
+      {
+        representative: {
+          findMany: jest.fn().mockResolvedValue([]),
+          count: jest.fn().mockResolvedValue(1),
+        },
+      } as never,
+      undefined, // bioGenerator
+      undefined, // committeeSummaryGenerator
+      undefined, // legislativeCommitteeLinker
+      undefined, // legislativeCommitteeDescriptions
+      activity as never,
+      undefined, // metrics
+      undefined, // childQueues
+      undefined, // pipelineJobs
+      cache as never,
+    );
+    await service.sync(
+      {
+        fetchRepresentatives: jest.fn().mockResolvedValue([]),
+        getName: jest.fn().mockReturnValue('california'),
+      } as never,
+      undefined,
+      'california',
+      { regionName: 'California', regionId: 'california' } as never,
+      jest
+        .fn()
+        .mockResolvedValue({ processed: 0, created: 0, updated: 0 }) as never,
+      () => '1',
+    );
+  };
+
+  it('clears them once when outputs were written, not once per row', async () => {
+    const cache = { invalidateCache: jest.fn().mockResolvedValue(undefined) };
+    await run('updated', cache);
+    expect(cache.invalidateCache.mock.calls).toEqual([['representatives:']]);
+  });
+
+  it('leaves them when nothing was written', async () => {
+    const cache = { invalidateCache: jest.fn().mockResolvedValue(undefined) };
+    await run('unchanged', cache);
+    expect(cache.invalidateCache).not.toHaveBeenCalled();
+  });
+
+  it('logs a failed clear rather than failing a sync whose outputs are written', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+    try {
+      const cache = {
+        invalidateCache: jest.fn().mockRejectedValue(new Error('redis down')),
+      };
+      await expect(run('created', cache)).resolves.toBeUndefined();
+      expect(
+        warn.mock.calls.some(
+          ([m]) =>
+            typeof m === 'string' &&
+            m.includes('Could not clear the cached representatives'),
+        ),
+      ).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});

@@ -27,6 +27,7 @@ import {
 } from '@opuspopuli/queue-provider';
 import { ChildJobQueues } from 'src/common/child-jobs/child-job-queues';
 import { PipelineJobService } from './pipeline-job.service';
+import { RegionCacheService } from './region-cache.service';
 import {
   cancellationOf,
   runOutputLane,
@@ -316,6 +317,8 @@ export class RepresentativesSyncService {
     @Optional() private readonly childQueues?: ChildJobQueues,
     /** Read for an operator's cancel while the run waits on its outputs. */
     @Optional() private readonly pipelineJobs?: PipelineJobService,
+    /** Cleared once the AI phases have written to representatives (#1545). */
+    @Optional() private readonly cacheService?: RegionCacheService,
   ) {}
 
   async sync(
@@ -475,7 +478,7 @@ export class RepresentativesSyncService {
     detailCrawlTracker.complete();
 
     // ─── Phase 4/6 — bio_generation ────────────────────────────────
-    await this.generateBios(
+    const bios = await this.generateBios(
       reps,
       pluginContext.regionName,
       resolvedRegionId,
@@ -484,7 +487,8 @@ export class RepresentativesSyncService {
     );
 
     // ─── Phase 5/6 — summaries ─────────────────────────────────────
-    await this.runSummaries(resolvedRegionId, maxReps, lane);
+    const summaries = await this.runSummaries(resolvedRegionId, maxReps, lane);
+    await this.clearCachedRepresentatives(bios + summaries);
 
     // ─── Phase 6/6 — prune_stale ───────────────────────────────────
     // Stale-rep pruning isn't currently wired (reps don't go inactive
@@ -548,7 +552,7 @@ export class RepresentativesSyncService {
     regionId: string,
     maxReps: number | undefined,
     lane: OutputLaneDeps,
-  ): Promise<void> {
+  ): Promise<number> {
     const generator = this.bioGenerator;
     const stale = generator
       ? await this.selectSafely('bio', () =>
@@ -577,6 +581,29 @@ export class RepresentativesSyncService {
       : NO_LANE);
     // Not "complete" after an abort: the abort line is the phase's last word.
     if (!result.aborted) tracker.complete();
+    return result.written;
+  }
+
+  /**
+   * The cached representative lists and county boards, cleared once the AI
+   * phases have written a bio or summary to a representative (#1545): the
+   * outputs are written row by row, on the worker's queues, after the
+   * roster's upsert cleared the cache, so without this a new bio waited out
+   * the cache's lifetime (4 hours in production). Once per sync, not per
+   * row. A failure is logged, not thrown: the outputs are written, and the
+   * cache expires on its own.
+   *
+   * @param written - Outputs the AI phases wrote to representatives
+   */
+  private async clearCachedRepresentatives(written: number): Promise<void> {
+    if (written === 0 || !this.cacheService) return;
+    try {
+      await this.cacheService.invalidateCache('representatives:');
+    } catch (error) {
+      this.logger.warn(
+        `Could not clear the cached representatives: ${(error as Error).message}`,
+      );
+    }
   }
 
   /**
@@ -595,7 +622,7 @@ export class RepresentativesSyncService {
     regionId: string,
     maxReps: number | undefined,
     lane: OutputLaneDeps,
-  ): Promise<void> {
+  ): Promise<number> {
     // Before the descriptions are selected: it creates the committees they
     // describe.
     await this.linkCommittees();
@@ -627,6 +654,10 @@ export class RepresentativesSyncService {
     if (![summarised, described, activityLane].some((r) => r.aborted)) {
       tracker.complete();
     }
+    // What reached a representative's row: committee summaries, and activity
+    // summaries (some of them a committee's, which only over-counts a
+    // cache clear). Committee descriptions are on committees, not cached.
+    return summarised.written + activityLane.written;
   }
 
   private async linkCommittees(): Promise<void> {

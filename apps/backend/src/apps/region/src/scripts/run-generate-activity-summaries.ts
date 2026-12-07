@@ -24,6 +24,7 @@ import { installStructuredLogger } from '../../../../common/logging/logging-conf
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { EntityActivitySummaryGeneratorService } from '../domains/entity-activity-summary-generator.service';
+import { RegionCacheService } from '../domains/region-cache.service';
 
 async function main(): Promise<void> {
   installStructuredLogger('run-generate-activity-summaries');
@@ -54,6 +55,12 @@ async function main(): Promise<void> {
     logger.log(
       `Done. repsUpdated=${result.repsUpdated} committeesUpdated=${result.committeesUpdated}`,
     );
+    // The served lists hold the old summaries until cleared (#1545).
+    if (result.repsUpdated > 0) {
+      await app
+        .get(RegionCacheService, { strict: false })
+        .invalidateCache('representatives:');
+    }
   } finally {
     await app.close();
   }
