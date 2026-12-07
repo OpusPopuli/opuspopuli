@@ -18,6 +18,47 @@ const ai: AiProvenance = {
 };
 
 describe("ActivitySummary", () => {
+  it("says when and over how long it was made", () => {
+    render(
+      <ActivitySummary
+        summary="Voted on 12 bills."
+        generatedAt="2026-12-05T18:00:00.000Z"
+        windowDays={30}
+        provenance={ai}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Generated Dec 5, 2026 over the last 30 days. May contain inaccuracies — verify against source records before citing.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says it in Spanish for a Spanish reader (#1541)", async () => {
+    const i18n = (await import("@/lib/i18n")).default;
+    await i18n.changeLanguage("es");
+    try {
+      render(
+        <ActivitySummary
+          summary="Voted on 12 bills."
+          generatedAt="2026-12-05T18:00:00.000Z"
+          windowDays={30}
+          provenance={ai}
+        />,
+      );
+      expect(
+        screen.getByText(
+          /^Generado el 5 de diciembre de 2026 con los últimos 30 días\./,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("La actividad reciente de un vistazo"),
+      ).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+  });
+
   it("carries its receipt, saying it was made from our records", () => {
     render(<ActivitySummary summary="Voted on 12 bills." provenance={ai} />);
     expect(screen.getByText("How this was made")).toBeInTheDocument();

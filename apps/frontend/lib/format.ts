@@ -23,15 +23,18 @@ const DATE_STYLES: Readonly<
   },
 };
 
-/** The style for a reader's language: "es", "es-MX" and the like are Spanish. */
+/** Whether a reader's language is Spanish: "es", "es-MX", "es_ES". */
+const isSpanish = (language: string) => /^es(?:$|[-_])/i.test(language);
+
 const dateStyleOf = (language: string) =>
-  /^es\b/i.test(language) ? DATE_STYLES.es : DATE_STYLES.en;
+  isSpanish(language) ? DATE_STYLES.es : DATE_STYLES.en;
 
 /**
- * The locale to format a date or time in for a reader's language, for the
- * few places that need a shape `formatDate` doesn't give (a weekday, a time).
+ * The locale to format a date, a time or a number in for a reader's
+ * language: US conventions, in the reader's words. For the places that need
+ * a shape `formatDate` doesn't give (a weekday, a time, a figure).
  */
-export const dateLocaleOf = (language: string): string =>
+export const localeOf = (language: string): string =>
   dateStyleOf(language).locale;
 
 /** A bare calendar date, e.g. "2026-08-28". */

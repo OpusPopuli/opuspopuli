@@ -13,7 +13,7 @@
  * failed in CI.
  */
 import {
-  dateLocaleOf,
+  localeOf,
   formatCurrency,
   formatDate,
   retrievedOn,
@@ -90,17 +90,19 @@ describe("formatDate in the reader's language (#1541)", () => {
 
   it("takes a regional Spanish tag as Spanish", () => {
     expect(formatDate("2028-02-21", "es-MX")).toBe("21 de febrero de 2028");
+    expect(formatDate("2028-02-21", "es_ES")).toBe("21 de febrero de 2028");
   });
 
   it("reads any other language as English, as the page does", () => {
     expect(formatDate("2028-02-21", "en-US")).toBe("Feb 21, 2028");
     expect(formatDate("2028-02-21", "fr")).toBe("Feb 21, 2028");
+    expect(formatDate("2028-02-21", "est")).toBe("Feb 21, 2028");
     expect(formatDate("2028-02-21", "")).toBe("Feb 21, 2028");
   });
 
   it("names the locale for a weekday or a time", () => {
-    expect(dateLocaleOf("es")).toBe("es-US");
-    expect(dateLocaleOf("en")).toBe("en-US");
+    expect(localeOf("es")).toBe("es-US");
+    expect(localeOf("en")).toBe("en-US");
   });
 });
 

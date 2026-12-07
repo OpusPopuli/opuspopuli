@@ -18,7 +18,9 @@ const clean: FundingBasis = {
   unattributedCount: 0,
   unitemizedAmount: 0,
   reconciledFilings: 12,
-  asOfSource: "2026-10-12T08:52:56Z",
+  // 02:00 UTC on Oct 12 is still Oct 11 in California: the snapshot's day
+  // is its UTC day, the 12th.
+  asOfSource: "2026-10-12T02:00:00Z",
   measured: true,
 };
 
@@ -159,6 +161,17 @@ describe("FundingBasisNote (#991)", () => {
   it("dates the figures to the source export", () => {
     renderNote(clean);
     expect(noteText()).toContain("Oct 12, 2026");
+  });
+
+  it("dates the figures in Spanish for a Spanish reader, on the same UTC day (#1541)", async () => {
+    const i18n = (await import("@/lib/i18n")).default;
+    await i18n.changeLanguage("es");
+    try {
+      renderNote(clean);
+      expect(noteText()).toContain("12 de octubre de 2026");
+    } finally {
+      await i18n.changeLanguage("en");
+    }
   });
 
   it("says the export is unrecorded rather than inventing a date", () => {

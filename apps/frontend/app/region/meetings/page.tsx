@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { useState } from "react";
 import { useQuery } from "@apollo/client/react";
-import { dateLocaleOf } from "@/lib/format";
+import { localeOf } from "@/lib/format";
 import { GET_MEETINGS, MeetingsData, Meeting } from "@/lib/graphql/region";
 import { RegionPageHeader } from "@/components/region/RegionPageHeader";
 import { Pagination } from "@/components/region/Pagination";
@@ -18,7 +18,7 @@ const PAGE_SIZE = 10;
 
 function MeetingCard({ meeting }: Readonly<{ meeting: Meeting }>) {
   const { i18n } = useTranslation();
-  const locale = dateLocaleOf(i18n.language);
+  const locale = localeOf(i18n.language);
   const scheduledAt = new Date(meeting.scheduledAt);
   const isPast = scheduledAt < new Date();
 
