@@ -127,6 +127,10 @@
           "label": "spent per resident, {{vintage}}",
           "why": "What the county spends on each person it serves."
         },
+        "largest_spending_area": {
+          "label": "largest area of spending, {{vintage}}",
+          "why": "Where the board puts the most money. Building projects count toward what they're for, and county hospitals toward health."
+        },
         "median_household_income": {
           "label": "median household income",
           "why": "Shapes what residents need from county services."
@@ -172,7 +176,18 @@
       "meetingRecord": "Meeting record",
       "retrieved": "retrieved {{date}}",
       "ballot_one": "{{date}}, {{count}} measure",
-      "ballot_other": "{{date}}, {{count}} measures"
+      "ballot_other": "{{date}}, {{count}} measures",
+      "largestArea": "{{amount}}, {{share}} of what the county spent across all its areas",
+      "areas": {
+        "spending_general_government": "General government",
+        "spending_public_protection": "Public protection",
+        "spending_public_ways": "Roads and public works",
+        "spending_health_sanitation": "Health and sanitation",
+        "spending_public_assistance": "Public assistance",
+        "spending_education": "Education",
+        "spending_recreation_culture": "Recreation and culture",
+        "spending_debt_service": "Debt payments"
+      }
     }
   },
   "countiesTitle": "All counties",

@@ -28,6 +28,27 @@ export type FigureFormat =
   | "number"
   | "years";
 
+/**
+ * What a county spends on each of its functions (#1536), as its source
+ * defines them: in California, the County Budget Act's, from the State
+ * Controller. Not shown one by one: the money theme names the largest.
+ */
+export const SPENDING_AREAS = [
+  "spending_general_government",
+  "spending_public_protection",
+  "spending_public_ways",
+  "spending_health_sanitation",
+  "spending_public_assistance",
+  "spending_education",
+  "spending_recreation_culture",
+  "spending_debt_service",
+] as const;
+
+export type SpendingArea = (typeof SPENDING_AREAS)[number];
+
+/** The money theme's figure naming the largest of SPENDING_AREAS. */
+export const LARGEST_SPENDING_AREA = "largest_spending_area";
+
 interface FigureSpec {
   readonly theme: CountyTheme;
   readonly format: FigureFormat;
@@ -45,6 +66,8 @@ const FIGURES: Readonly<Record<string, FigureSpec>> = {
   turnout_registered: { theme: "elections", format: "percent" },
   total_spending: { theme: "money", format: "usdCompact" },
   spending_per_resident: { theme: "money", format: "usd" },
+  // Derived from SPENDING_AREAS, not a metric of its own.
+  [LARGEST_SPENDING_AREA]: { theme: "money", format: "usdCompact" },
   median_household_income: { theme: "people", format: "usd" },
   median_age: { theme: "people", format: "years" },
   language_other_than_english: { theme: "people", format: "percent" },
@@ -66,6 +89,11 @@ export interface ThemeFigure {
   readonly metric: string;
   readonly format: FigureFormat;
   readonly statistic: CountyStatistic;
+  /**
+   * For LARGEST_SPENDING_AREA: which area, and its share of what the county
+   * spends across all of them. The statistic is that area's.
+   */
+  readonly largest?: { readonly area: SpendingArea; readonly share: number };
 }
 
 export interface ThemeGroup {
@@ -76,19 +104,46 @@ export interface ThemeGroup {
 /** The county's themes, each with its figures, empty themes left out. */
 export function themesOf(statistics: readonly CountyStatistic[]): ThemeGroup[] {
   const order = Object.keys(FIGURES);
-  const known = statistics
+  const figures: ThemeFigure[] = statistics
     .filter((s) => s.metric in FIGURES)
-    .sort((a, b) => order.indexOf(a.metric) - order.indexOf(b.metric));
+    .map((s) => ({
+      metric: s.metric,
+      format: FIGURES[s.metric].format,
+      statistic: s,
+    }));
+  const largest = largestSpendingArea(statistics);
+  if (largest) figures.push(largest);
+  figures.sort((a, b) => order.indexOf(a.metric) - order.indexOf(b.metric));
   return THEMES.map((theme) => ({
     theme,
-    figures: known
-      .filter((s) => FIGURES[s.metric].theme === theme)
-      .map((s) => ({
-        metric: s.metric,
-        format: FIGURES[s.metric].format,
-        statistic: s,
-      })),
+    figures: figures.filter((f) => FIGURES[f.metric].theme === theme),
   })).filter((group) => group.figures.length > 0);
+}
+
+/**
+ * The county's largest spending area (#1536), with its share of all of
+ * them. Only when every area is there, for one fiscal year: a missing area
+ * might be the largest, and areas from two years don't rank against each
+ * other. No source, no display (§3).
+ */
+export function largestSpendingArea(
+  statistics: readonly CountyStatistic[],
+): ThemeFigure | null {
+  const areas = SPENDING_AREAS.map((area) =>
+    statistics.find((s) => s.metric === area),
+  );
+  if (areas.some((s) => s === undefined)) return null;
+  const present = areas as CountyStatistic[];
+  if (new Set(present.map((s) => s.vintage)).size !== 1) return null;
+  const total = present.reduce((sum, s) => sum + s.value, 0);
+  if (total <= 0) return null;
+  const top = present.reduce((a, b) => (b.value > a.value ? b : a));
+  return {
+    metric: LARGEST_SPENDING_AREA,
+    format: FIGURES[LARGEST_SPENDING_AREA].format,
+    statistic: top,
+    largest: { area: top.metric as SpendingArea, share: top.value / total },
+  };
 }
 
 /**

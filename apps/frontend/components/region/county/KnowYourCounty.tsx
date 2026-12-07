@@ -280,12 +280,16 @@ function Figure({
   return (
     <div data-metric={figure.metric}>
       <dt className="text-sm text-content">{label}</dt>
-      <dd className="font-serif text-2xl tabular-nums text-content">
-        {format(s.value, figure.format)}
-        {margin && (
-          <span className="ml-2 text-sm text-content-dim">{margin}</span>
-        )}
-      </dd>
+      {figure.largest ? (
+        <LargestArea figure={figure} />
+      ) : (
+        <dd className="font-serif text-2xl tabular-nums text-content">
+          {format(s.value, figure.format)}
+          {margin && (
+            <span className="ml-2 text-sm text-content-dim">{margin}</span>
+          )}
+        </dd>
+      )}
       <dd className="text-sm text-content-dim">
         {t(`countyView.know.figures.${figure.metric}.why`)}
       </dd>
@@ -318,6 +322,29 @@ function Figure({
         })}
       </dd>
     </div>
+  );
+}
+
+/**
+ * The largest spending area (#1536): its name, then what the county spent
+ * on it and its share of everything the county spent across its areas.
+ */
+function LargestArea({ figure }: Readonly<{ figure: ThemeFigure }>) {
+  const { t } = useTranslation("map");
+  const format = useFormat();
+  const { area, share } = figure.largest as NonNullable<ThemeFigure["largest"]>;
+  return (
+    <>
+      <dd className="font-serif text-2xl text-content">
+        {t(`countyView.know.areas.${area}`)}
+      </dd>
+      <dd className="text-sm tabular-nums text-content">
+        {t("countyView.know.largestArea", {
+          amount: format(figure.statistic.value, "usdCompact"),
+          share: format(share * 100, "percent"),
+        })}
+      </dd>
+    </>
   );
 }
 

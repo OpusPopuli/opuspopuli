@@ -7,7 +7,9 @@ import {
   civicActivityOf,
   comparable,
   fromCensusApi,
+  largestSpendingArea,
   marginWorthShowing,
+  SPENDING_AREAS,
   themesOf,
 } from "@/lib/region/county-themes";
 
@@ -50,6 +52,71 @@ describe("themesOf", () => {
     expect(
       themesOf([figure("population", 1000), figure("something_new", 1)]),
     ).toEqual([]);
+  });
+});
+
+describe("largestSpendingArea (#1536)", () => {
+  /** Every area, at the amounts given by name, the rest at 1. */
+  const areas = (
+    amounts: Partial<Record<string, number>>,
+    more: Partial<CountyStatistic> = {},
+  ) =>
+    SPENDING_AREAS.map((area) =>
+      figure(area, amounts[area] ?? 1, {
+        unit: "usd",
+        vintage: "FY 2023–24",
+        ...more,
+      }),
+    );
+
+  it("names the largest, with its share of all of them", () => {
+    const largest = largestSpendingArea(
+      areas({
+        spending_public_protection: 300,
+        spending_health_sanitation: 494,
+      }),
+    );
+    expect(largest?.largest?.area).toBe("spending_health_sanitation");
+    expect(largest?.statistic.value).toBe(494);
+    // 494 of 300 + 494 + six areas of 1.
+    expect(largest?.largest?.share).toBeCloseTo(494 / 800);
+  });
+
+  it("is in the money theme, after spending per resident, and the areas aren't shown one by one", () => {
+    const themes = themesOf([
+      ...areas({ spending_public_protection: 9 }),
+      figure("spending_per_resident", 2585, { unit: "usd" }),
+      figure("total_spending", 4_244_700_272, { unit: "usd" }),
+    ]);
+    expect(themes.map((t) => t.theme)).toEqual(["money"]);
+    expect(themes[0].figures.map((f) => f.metric)).toEqual([
+      "total_spending",
+      "spending_per_resident",
+      "largest_spending_area",
+    ]);
+  });
+
+  it("names none when an area is missing, which might have been the largest", () => {
+    expect(
+      largestSpendingArea(
+        areas({}).filter((s) => s.metric !== "spending_education"),
+      ),
+    ).toBeNull();
+    expect(themesOf(areas({}).slice(1))).toEqual([]);
+  });
+
+  it("names none when the areas are from different years", () => {
+    const mixed = areas({});
+    mixed[0] = { ...mixed[0], vintage: "FY 2022–23" };
+    expect(largestSpendingArea(mixed)).toBeNull();
+  });
+
+  it("names none when nothing was spent", () => {
+    expect(
+      largestSpendingArea(
+        SPENDING_AREAS.map((area) => figure(area, 0, { unit: "usd" })),
+      ),
+    ).toBeNull();
   });
 });
 
