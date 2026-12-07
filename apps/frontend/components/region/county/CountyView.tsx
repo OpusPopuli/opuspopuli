@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@apollo/client/react";
+import { useApolloClient, useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import {
   GET_COUNTY_ACTIVITY,
@@ -15,6 +15,7 @@ import {
   type NextElectionData,
   type CountyActivityData,
   type NextMeetingData,
+  type CountyStatistic,
   type CountyStatisticsData,
   type CountyThresholdsData,
   type CountyViewData,
@@ -106,6 +107,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     skip: !valid,
     fetchPolicy: "cache-and-network",
   });
+  const storedStatistics = useStoredStatistics(fips, Boolean(stats.error));
   // The next meeting: always from the network, as the election is. "Next"
   // moves with the date and its comment instructions change each meeting,
   // and the cache is persisted, so a cached answer could show a past one.
@@ -191,7 +193,10 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       ? supervisors[0]
       : null;
 
-  const statistics = stats.data?.countyStatistics ?? [];
+  // A refresh that fails clears the read's data, so offline the figures this
+  // device already holds are read from the cache instead of called missing.
+  const statistics = stats.data?.countyStatistics ?? storedStatistics ?? [];
+  const statisticsFailed = Boolean(stats.error) && !storedStatistics;
   const activity = civicActivityOf(activityRead.data);
   const activityFailed = Boolean(activityRead.error);
   const facts: CountyFacts = {
@@ -240,7 +245,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         statistics={statistics}
         countyName={name}
         countyFips={county.fips}
-        failed={Boolean(stats.error)}
+        failed={statisticsFailed}
         activity={activity}
         activityFailed={activityFailed}
       />
@@ -372,4 +377,22 @@ function CountyNotFound() {
       </p>
     </div>
   );
+}
+
+/**
+ * The figures this device last stored for one county, once a refresh of them
+ * has failed: read for exactly this `fips`, so another county's can't stand
+ * in. Null when there are none, or nothing has failed.
+ */
+function useStoredStatistics(
+  fips: string,
+  failed: boolean,
+): CountyStatistic[] | null {
+  const client = useApolloClient();
+  if (!failed) return null;
+  const stored = client.readQuery<CountyStatisticsData>({
+    query: GET_COUNTY_STATISTICS,
+    variables: { fips },
+  });
+  return stored?.countyStatistics ?? null;
 }
