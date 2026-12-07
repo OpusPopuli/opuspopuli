@@ -9,7 +9,7 @@ import {
   ContributionsData,
   Contribution,
 } from "@/lib/graphql/region";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { RegionPageHeader } from "@/components/region/RegionPageHeader";
 import { FinanceDisclaimer } from "@/components/region/FinanceDisclaimer";
 import { Pagination } from "@/components/region/Pagination";
@@ -18,6 +18,7 @@ import {
   ErrorState,
   EmptyState,
 } from "@/components/region/ListStates";
+import { useDates } from "@/lib/use-dates";
 
 const PAGE_SIZE = 10;
 
@@ -41,6 +42,7 @@ function DonorTypeBadge({ type }: { readonly type: string }) {
 function ContributionCard({
   contribution,
 }: Readonly<{ contribution: Contribution }>) {
+  const { formatDate } = useDates();
   return (
     <div className="bg-surface rounded-lg p-6 transition-shadow">
       <div className="flex items-start justify-between gap-4">

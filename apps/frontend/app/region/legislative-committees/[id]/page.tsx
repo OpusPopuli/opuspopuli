@@ -33,7 +33,7 @@ import { AiReceipt } from "@/components/ai/AiReceipt";
 import { CivicTerm } from "@/components/civics/CivicTerm";
 import { BillsList } from "@/components/region/BillListItem";
 import { ChamberBadge } from "@/components/region/ChamberBadge";
-import { formatDate } from "@/lib/format";
+import { useDates } from "@/lib/use-dates";
 
 const LAYERS = [
   { n: 1, label: "Snapshot" },
@@ -207,6 +207,7 @@ function HearingRow({
 }: {
   readonly hearing: LegislativeCommitteeHearing;
 }) {
+  const { formatDate } = useDates();
   return (
     <li className="bg-surface rounded-lg border border-line p-4">
       <div className="flex items-start justify-between gap-4">
@@ -344,6 +345,7 @@ function DeepDive({
   readonly committee: LegislativeCommitteeDetail;
   readonly onBack: () => void;
 }) {
+  const { formatDate } = useDates();
   return (
     <div className="animate-layer-enter">
       <SectionTitle>Sources</SectionTitle>

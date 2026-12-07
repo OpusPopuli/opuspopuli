@@ -12,38 +12,47 @@
  * this file passed locally (where TZ was exported on the command line) and
  * failed in CI.
  */
-import { formatCurrency, formatDate } from "@/lib/format";
+import {
+  dateLocaleOf,
+  formatCurrency,
+  formatDate,
+  retrievedOn,
+} from "@/lib/format";
 
 describe("formatDate", () => {
   describe("date-only values keep their calendar date (#1167)", () => {
     // How a Prisma @db.Date column arrives after the GraphQL DateTime
     // scalar — this is the real wire shape, verified against the API.
     it("renders a UTC-midnight timestamp as that date, not the day before", () => {
-      expect(formatDate("2026-06-10T00:00:00.000Z")).toBe("Jun 10, 2026");
+      expect(formatDate("2026-06-10T00:00:00.000Z", "en")).toBe("Jun 10, 2026");
     });
 
     it("handles the no-milliseconds spelling", () => {
-      expect(formatDate("2026-11-03T00:00:00Z")).toBe("Nov 3, 2026");
+      expect(formatDate("2026-11-03T00:00:00Z", "en")).toBe("Nov 3, 2026");
     });
 
     it("handles the +00:00 offset spelling of the same instant", () => {
-      expect(formatDate("2026-06-10T00:00:00.000+00:00")).toBe("Jun 10, 2026");
+      expect(formatDate("2026-06-10T00:00:00.000+00:00", "en")).toBe(
+        "Jun 10, 2026",
+      );
     });
 
     it("handles a bare calendar date", () => {
-      expect(formatDate("2026-08-28")).toBe("Aug 28, 2026");
+      expect(formatDate("2026-08-28", "en")).toBe("Aug 28, 2026");
     });
 
     // An election is on the 3rd everywhere; shifting it by the reader's
     // offset is the specific harm this guards against.
     it("does not shift an election date backwards in a westward zone", () => {
-      expect(formatDate("2026-11-03T00:00:00.000Z")).not.toBe("Nov 2, 2026");
+      expect(formatDate("2026-11-03T00:00:00.000Z", "en")).not.toBe(
+        "Nov 2, 2026",
+      );
     });
 
     it("keeps the year and month correct across a year boundary", () => {
       // The worst case: UTC midnight on Jan 1 renders as Dec 31 of the
       // PREVIOUS year when converted westward.
-      expect(formatDate("2026-01-01T00:00:00.000Z")).toBe("Jan 1, 2026");
+      expect(formatDate("2026-01-01T00:00:00.000Z", "en")).toBe("Jan 1, 2026");
     });
   });
 
@@ -52,14 +61,61 @@ describe("formatDate", () => {
     // same calendar day. A meeting time must localise; only date-only
     // values are exempt.
     it("renders a mid-day UTC timestamp on its local calendar day", () => {
-      expect(formatDate("2026-09-15T15:30:00.000Z")).toBe("Sep 15, 2026");
+      expect(formatDate("2026-09-15T15:30:00.000Z", "en")).toBe("Sep 15, 2026");
     });
 
     // Late-evening UTC genuinely IS the previous day in Pacific, and
     // should render that way — the fix must not over-correct.
     it("still moves a late-UTC instant back a day when that is correct", () => {
-      expect(formatDate("2026-09-15T03:00:00.000Z")).toBe("Sep 14, 2026");
+      expect(formatDate("2026-09-15T03:00:00.000Z", "en")).toBe("Sep 14, 2026");
     });
+  });
+});
+
+describe("formatDate in the reader's language (#1541)", () => {
+  // West of UTC (see the top of this file), so a day slip would show.
+  it("reads a date-only value in Spanish, on its own day", () => {
+    expect(formatDate("2028-02-21T00:00:00.000Z", "es")).toBe(
+      "21 de febrero de 2028",
+    );
+    expect(formatDate("2026-01-01", "es")).toBe("1 de enero de 2026");
+  });
+
+  it("reads a real instant in Spanish, on its local day", () => {
+    // 03:00 UTC on the 15th is the 14th in California.
+    expect(formatDate("2026-09-15T03:00:00.000Z", "es")).toBe(
+      "14 de septiembre de 2026",
+    );
+  });
+
+  it("takes a regional Spanish tag as Spanish", () => {
+    expect(formatDate("2028-02-21", "es-MX")).toBe("21 de febrero de 2028");
+  });
+
+  it("reads any other language as English, as the page does", () => {
+    expect(formatDate("2028-02-21", "en-US")).toBe("Feb 21, 2028");
+    expect(formatDate("2028-02-21", "fr")).toBe("Feb 21, 2028");
+    expect(formatDate("2028-02-21", "")).toBe("Feb 21, 2028");
+  });
+
+  it("names the locale for a weekday or a time", () => {
+    expect(dateLocaleOf("es")).toBe("es-US");
+    expect(dateLocaleOf("en")).toBe("en-US");
+  });
+});
+
+describe("retrievedOn", () => {
+  it("is the UTC day, in the reader's language", () => {
+    // 02:00 UTC on Oct 12 is still Oct 11 in California; the source's day
+    // is the 12th.
+    expect(retrievedOn("2026-10-12T02:00:00.000Z", "es")).toBe(
+      "12 de octubre de 2026",
+    );
+    expect(retrievedOn("2026-10-12T02:00:00.000Z", "en")).toBe("Oct 12, 2026");
+  });
+
+  it("leaves text that isn't a date as it is", () => {
+    expect(retrievedOn("not a date", "es")).toBe("not a date");
   });
 });
 

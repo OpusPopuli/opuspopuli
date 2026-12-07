@@ -4,7 +4,10 @@ import { CountyShape } from "@/components/map/CountyShape";
 import type { CountyShapes, MapShape } from "@/lib/shapes";
 
 jest.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en" },
+  }),
 }));
 
 const shape = (

@@ -1,7 +1,8 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { retrievedOn, SourceLink } from "@/components/map/ShapeSources";
+import { SourceLink } from "@/components/map/ShapeSources";
+import { useDates } from "@/lib/use-dates";
 
 export interface FigureSource {
   readonly url: string;
@@ -26,6 +27,7 @@ export function SourcedFigure({
   value: string;
   source: FigureSource;
 }>) {
+  const { retrievedOn } = useDates();
   const { t } = useTranslation("map");
   return (
     // A dt with two dd's: the value, and where it comes from.

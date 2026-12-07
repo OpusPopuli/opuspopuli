@@ -1,13 +1,13 @@
 "use client";
 
 import type { LegislativeAction } from "@/lib/graphql/region";
-import { formatDate } from "@/lib/format";
 import {
   formatActionTitle,
   formatActionTypeLabel,
   actionTypeAccentClass,
 } from "@/lib/format-action";
 import { MinutesDisclosure } from "./MinutesDisclosure";
+import { useDates } from "@/lib/use-dates";
 
 /**
  * One activity-feed row. Renders a type-coded badge, the date,
@@ -34,6 +34,7 @@ export function ActionCard({
    *  where the batch header already shows them. */
   readonly compact?: boolean;
 }) {
+  const { formatDate } = useDates();
   const title = formatActionTitle(action);
   const typeLabel = formatActionTypeLabel(action.actionType);
   const accent = actionTypeAccentClass(action.actionType);

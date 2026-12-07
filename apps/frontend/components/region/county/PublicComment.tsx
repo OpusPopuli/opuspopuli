@@ -4,7 +4,8 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPublicComment } from "@/lib/graphql/counties";
 import { agendaParagraphs, agendaParts } from "@/lib/region/agenda-links";
-import { retrievedOn, SourceLink } from "@/components/map/ShapeSources";
+import { SourceLink } from "@/components/map/ShapeSources";
+import { useDates } from "@/lib/use-dates";
 
 /**
  * How to give public comment at the next meeting (#1495), in the agenda's
@@ -19,6 +20,7 @@ import { retrievedOn, SourceLink } from "@/components/map/ShapeSources";
 export function PublicComment({
   comment,
 }: Readonly<{ comment: MeetingPublicComment }>) {
+  const { retrievedOn } = useDates();
   const { t } = useTranslation("map");
   const [open, setOpen] = useState(false);
   const more = useId();

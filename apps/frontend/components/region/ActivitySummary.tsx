@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { AiGeneratedBadge } from "@/components/ai/AiGeneratedBadge";
 import { AiReceipt } from "@/components/ai/AiReceipt";
 import type { AiProvenance } from "@/lib/graphql/region";
+import { useDates } from "@/lib/use-dates";
 
 interface Props {
   readonly summary?: string;
@@ -34,15 +35,10 @@ export function ActivitySummary({
   provenance,
 }: Props) {
   const { t } = useTranslation("common");
+  const { formatDate } = useDates();
   if (!summary || summary.trim().length === 0) return null;
 
-  const generatedLabel = generatedAt
-    ? new Date(generatedAt).toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      })
-    : null;
+  const generatedLabel = generatedAt ? formatDate(generatedAt) : null;
 
   return (
     <section

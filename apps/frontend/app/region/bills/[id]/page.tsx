@@ -27,9 +27,9 @@ import { LifecycleProgressBar } from "@/components/civics/LifecycleProgressBar";
 import { useCivics } from "@/components/civics/CivicsContext";
 import { BillActivityFeed } from "@/components/region/BillActivityFeed";
 import { BillSummarySection } from "@/components/region/BillSummarySection";
-import { formatDate } from "@/lib/format";
 import { MEASURE_TYPE_STYLES } from "@/lib/bill-styles";
 import { useState, useMemo } from "react";
+import { useDates } from "@/lib/use-dates";
 
 const LAYERS = [
   { n: 1, label: "Snapshot" },
@@ -93,6 +93,7 @@ function InactiveBillBanner({
   readonly status?: string;
   readonly lastActionDate?: string;
 }) {
+  const { formatDate } = useDates();
   const finalAction = [
     status,
     lastActionDate ? formatDate(lastActionDate) : null,
@@ -260,6 +261,7 @@ function Snapshot({
   readonly lifecycleStages: CivicsLifecycleStage[];
   readonly onNext: () => void;
 }) {
+  const { formatDate } = useDates();
   return (
     <div className="animate-layer-enter">
       {/* Plain-English AI summary, and getting one when missing or stale (D7) */}
@@ -484,6 +486,7 @@ function Sources({
   readonly bill: NonNullable<BillData["bill"]>;
   readonly onBack: () => void;
 }) {
+  const { formatDate } = useDates();
   // `||` (not `??`) so an empty-string summary still falls back to the
   // legacy column; the LLM contract says summary is non-empty but we don't
   // want a stray "" to render an empty paragraph.
