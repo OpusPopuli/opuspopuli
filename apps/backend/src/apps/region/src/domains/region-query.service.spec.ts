@@ -9,7 +9,7 @@ import {
   publicCommentLanguageOf,
   recentElectionDays,
 } from './region-query.service';
-import { RegionCacheService } from './region-cache.service';
+import { encodeCached, RegionCacheService } from './region-cache.service';
 import { REGION_CACHE } from './region.tokens';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import {
@@ -66,7 +66,7 @@ describe('RegionQueryService — caching', () => {
       total: 1,
       hasMore: false,
     };
-    mockCache.get.mockResolvedValueOnce(JSON.stringify(cachedData));
+    mockCache.get.mockResolvedValueOnce(encodeCached(cachedData));
 
     const result = await service.getPropositions(0, 10);
 
@@ -137,7 +137,7 @@ describe('RegionQueryService — caching', () => {
       total: 1,
       hasMore: false,
     };
-    mockCache.get.mockResolvedValueOnce(JSON.stringify(cachedData));
+    mockCache.get.mockResolvedValueOnce(encodeCached(cachedData));
 
     const result = await service.getMeetings(0, 10);
 
@@ -151,7 +151,7 @@ describe('RegionQueryService — caching', () => {
       total: 1,
       hasMore: false,
     };
-    mockCache.get.mockResolvedValueOnce(JSON.stringify(cachedData));
+    mockCache.get.mockResolvedValueOnce(encodeCached(cachedData));
 
     const result = await service.getRepresentatives(0, 10);
 

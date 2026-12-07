@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RegionModule } from '@opuspopuli/region-provider';
 import {
@@ -34,7 +34,11 @@ import { LLMModule } from '@opuspopuli/llm-provider';
 import { OcrModule, OcrService } from '@opuspopuli/ocr-provider';
 import { PromptClientModule } from '@opuspopuli/prompt-client';
 import { RegionDomainService } from './region.service';
-import { RegionCacheService } from './region-cache.service';
+import {
+  REGION_CACHE_VERSION,
+  RegionCacheService,
+  regionCacheTtlMs,
+} from './region-cache.service';
 import { RegionSyncService } from './region-sync.service';
 import { BillSummaryService } from './bill-summary.service';
 import { BillSummaryResolver } from './bill-summary.resolver';
@@ -374,17 +378,21 @@ const promptClientAsyncConfig = {
       useExisting: ScrapingPipelineService,
     },
     // Redis-backed cache with in-memory fallback for region reference data (#459)
-    // Disabled in test to prevent stale cached data between E2E test cases
+    // Off under NODE_ENV=test unless REGION_CACHE_TTL_MS says otherwise (#1525)
     {
       provide: REGION_CACHE,
       useFactory: () => {
-        const isTest = process.env.NODE_ENV === 'test';
-        const ttlMs = isTest ? 0 : 4 * 60 * 60 * 1000; // disabled in test, 4h in prod
+        const logger = new Logger('RegionCache');
+        const ttlMs = regionCacheTtlMs(process.env, (message) =>
+          logger.warn(message),
+        );
 
         const config = CacheFactory.createConfigFromEnv();
         const primary = CacheFactory.createCache<string>({
           ...config,
-          keyPrefix: 'region:',
+          // Versioned, so builds that write different formats never read
+          // each other's entries (#1525).
+          keyPrefix: `region:${REGION_CACHE_VERSION}:`,
           cacheOptions: { ttlMs },
         });
         const fallback = new MemoryCache<string>({

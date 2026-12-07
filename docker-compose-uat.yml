@@ -26,6 +26,11 @@ include:
 
 x-backend-env: &backend-env
   NODE_ENV: test
+  # The region cache stays on in UAT, briefly, as it is in production
+  # (#1525): NODE_ENV=test alone turns it off, and with it off UAT never
+  # served a cached read, so a cached read that failed in production
+  # couldn't show up here.
+  REGION_CACHE_TTL_MS: "300000"
   PROJECT: opuspopuli
   VERSION: 1.0.0
   OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
