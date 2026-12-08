@@ -66,7 +66,12 @@ const COUNTY = {
   },
 } as CountyThreshold;
 
-const HOME: DecisionReader = { isHome: true, ownSeat: null, homeHref: null };
+const HOME: DecisionReader = {
+  isHome: true,
+  ownSeat: null,
+  boardContacts: true,
+  homeHref: null,
+};
 
 const SEAT = {
   id: "rep-3",
@@ -128,7 +133,7 @@ describe("Decisions (#1553)", () => {
     ).toBeInTheDocument();
     expect(
       within(decision("What goes on the ballot")).getByText(
-        "The signatures needed, divided into the registered voters and into the ballots cast.",
+        "The registered voters divided by the signatures needed, and the signatures as a share of the ballots cast.",
       ),
     ).toBeInTheDocument();
   });
@@ -177,11 +182,8 @@ describe("Decisions (#1553)", () => {
     // The figure, and again in its bar.
     expect(within(ballot).getAllByText("19,746")).toHaveLength(2);
     expect(
-      within(ballot).getByText("Any time, by petition"),
-    ).toBeInTheDocument();
-    expect(
       within(ballot).getByText(
-        "That is 1 in 16 registered voters, or about 11 of every 100 people who voted in the June 2, 2026 primary.",
+        "That is one signature for every 16 registered voters, or about 11 for every 100 people who voted in the June 2, 2026 primary.",
       ),
     ).toBeInTheDocument();
     expect(
@@ -204,7 +206,7 @@ describe("Decisions (#1553)", () => {
     const ballot = decision("What goes on the ballot");
     expect(within(ballot).getByText("19,746")).toBeInTheDocument();
     expect(within(ballot).queryByTestId("electorate")).not.toBeInTheDocument();
-    expect(within(ballot).queryByText(/1 in/)).not.toBeInTheDocument();
+    expect(within(ballot).queryByText(/one signature/)).not.toBeInTheDocument();
   });
 
   it("asks the reader to write to their own supervisor when their seat is known", () => {
@@ -231,15 +233,61 @@ describe("Decisions (#1553)", () => {
     ).toHaveAttribute("href", "#county-act");
   });
 
-  it("offers a petition scan and how a measure starts", () => {
+  it("offers a petition scan, and says it needs an account", () => {
     render(<Decisions county={COUNTY} statistics={SONOMA} reader={HOME} />);
     const ballot = decision("What goes on the ballot");
     expect(
       within(ballot).getByRole("link", { name: "Scan a petition" }),
     ).toHaveAttribute("href", "/petition/capture");
     expect(
-      within(ballot).getByRole("link", { name: "How it works" }),
-    ).toHaveAttribute("href", "/region/how-it-works");
+      within(ballot).getByText("A minute to scan, with an account"),
+    ).toBeInTheDocument();
+  });
+
+  it("gives the money no move when there's no one on the page to write to (R4)", () => {
+    render(
+      <Decisions
+        county={COUNTY}
+        statistics={SONOMA}
+        reader={{ ...HOME, boardContacts: false }}
+      />,
+    );
+    const money = decision("Where $1.57B goes");
+    expect(within(money).queryByText("Your move")).not.toBeInTheDocument();
+    expect(
+      within(money).queryByRole("link", { name: /Contact|Write/ }),
+    ).toBeNull();
+  });
+
+  it("names a close runner-up beside the largest area", () => {
+    const close = SONOMA.map((s) =>
+      s.metric === "spending_public_assistance"
+        ? { ...s, value: 410_000_000 }
+        : s,
+    );
+    render(<Decisions county={COUNTY} statistics={close} reader={HOME} />);
+    expect(
+      screen.getByText(
+        "Public assistance is close behind, at $410M. What counts toward each area is a definition, which could swap two this close.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the total and per resident when the split can't be drawn", () => {
+    render(
+      <Decisions
+        county={COUNTY}
+        statistics={SONOMA.filter((s) => s.metric !== "spending_education")}
+        reader={HOME}
+      />,
+    );
+    const money = decision("Where $1.57B goes");
+    expect(
+      within(money).getByText(
+        "That is $3,282 for every resident, in FY 2023–24.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(money).queryByTestId("money-shares")).not.toBeInTheDocument();
   });
 
   it("keeps the moves with the reader's own county when they're visiting", () => {
@@ -250,6 +298,7 @@ describe("Decisions (#1553)", () => {
         reader={{
           isHome: false,
           ownSeat: null,
+          boardContacts: false,
           homeHref: "/region/county/06001",
         }}
       />,
@@ -266,7 +315,12 @@ describe("Decisions (#1553)", () => {
       <Decisions
         county={COUNTY}
         statistics={SONOMA}
-        reader={{ isHome: false, ownSeat: null, homeHref: null }}
+        reader={{
+          isHome: false,
+          ownSeat: null,
+          boardContacts: false,
+          homeHref: null,
+        }}
       />,
     );
     expect(

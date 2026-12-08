@@ -73,6 +73,7 @@ describe("Decisions accessibility (#1553)", () => {
         reader={{
           isHome: true,
           ownSeat: { id: "rep-3", name: "Chris Coursey" } as Representative,
+          boardContacts: false,
           homeHref: null,
         }}
       />,
@@ -86,7 +87,12 @@ describe("Decisions accessibility (#1553)", () => {
         county={COUNTY}
         statistics={FIGURES}
         thresholdsSaved
-        reader={{ isHome: false, ownSeat: null, homeHref: null }}
+        reader={{
+          isHome: false,
+          ownSeat: null,
+          boardContacts: false,
+          homeHref: null,
+        }}
       />,
     );
     expect(await axe(container)).toHaveNoViolations();
@@ -97,7 +103,12 @@ describe("Decisions accessibility (#1553)", () => {
       <Decisions
         county={COUNTY}
         statistics={[]}
-        reader={{ isHome: true, ownSeat: null, homeHref: null }}
+        reader={{
+          isHome: true,
+          ownSeat: null,
+          boardContacts: true,
+          homeHref: null,
+        }}
       />,
     );
     expect(await axe(container)).toHaveNoViolations();

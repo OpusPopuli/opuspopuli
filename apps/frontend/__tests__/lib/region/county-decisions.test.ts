@@ -56,12 +56,16 @@ describe("apportion", () => {
   it("gives nothing of nothing", () => {
     expect(apportion([0, 0], 100)).toEqual([0, 0]);
   });
+
+  it("breaks a tie in remainders by order, so the result is stable", () => {
+    expect(apportion([1, 1], 3)).toEqual([2, 1]);
+  });
 });
 
 describe("moneyStakeOf (#1553)", () => {
   it("splits every $100 by area, largest first, with what's outside them last", () => {
     const stake = moneyStakeOf(SONOMA_SPENDING);
-    expect(stake?.shares.map((s) => [s.area, s.dollars])).toEqual([
+    expect(stake?.split?.shares.map((s) => [s.area, s.dollars])).toEqual([
       ["spending_public_protection", 27],
       ["spending_public_assistance", 19],
       ["spending_health_sanitation", 17],
@@ -72,14 +76,27 @@ describe("moneyStakeOf (#1553)", () => {
       ["spending_education", 0],
       ["outside", 13],
     ]);
-    expect(stake?.shares.reduce((sum, s) => sum + s.dollars, 0)).toBe(100);
-    expect(stake?.largest.metric).toBe("spending_public_protection");
+    expect(stake?.split?.shares.reduce((sum, s) => sum + s.dollars, 0)).toBe(
+      100,
+    );
+    expect(stake?.split?.closeBehind).toBeNull();
     expect(stake?.perResident?.value).toBe(3282);
   });
 
   it("keeps every figure it is built from, for their sources", () => {
     const stake = moneyStakeOf(SONOMA_SPENDING);
     expect(stake?.sources).toHaveLength(SPENDING_AREAS.length + 2);
+  });
+
+  it("names the runner-up when it is within 5% of the largest", () => {
+    const close = SONOMA_SPENDING.map((s) =>
+      s.metric === "spending_public_assistance"
+        ? { ...s, value: 410_000_000 }
+        : s,
+    );
+    expect(moneyStakeOf(close)?.split?.closeBehind?.area).toBe(
+      "spending_public_assistance",
+    );
   });
 
   it("shows nothing without the total, which every share is of", () => {
@@ -90,26 +107,37 @@ describe("moneyStakeOf (#1553)", () => {
     ).toBeNull();
   });
 
-  it("shows nothing when an area is missing, which might be the largest", () => {
-    expect(
-      moneyStakeOf(
-        SONOMA_SPENDING.filter((s) => s.metric !== "spending_education"),
-      ),
-    ).toBeNull();
+  it("draws no split when an area is missing, which might be the largest, and keeps the total", () => {
+    const stake = moneyStakeOf(
+      SONOMA_SPENDING.filter((s) => s.metric !== "spending_education"),
+    );
+    expect(stake?.split).toBeNull();
+    expect(stake?.total.value).toBe(1_569_097_870);
+    expect(stake?.perResident?.value).toBe(3282);
+    expect(stake?.sources).toHaveLength(2);
   });
 
-  it("shows nothing when an area is for another year", () => {
+  it("draws no split when nothing was spent on any area", () => {
+    const none = SONOMA_SPENDING.map((s) =>
+      s.metric.startsWith("spending_") && s.metric !== "spending_per_resident"
+        ? { ...s, value: 0 }
+        : s,
+    );
+    expect(moneyStakeOf(none)?.split).toBeNull();
+  });
+
+  it("draws no split when an area is for another year", () => {
     const mixed = SONOMA_SPENDING.map((s) =>
       s.metric === "spending_public_ways" ? { ...s, vintage: "FY 2022–23" } : s,
     );
-    expect(moneyStakeOf(mixed)).toBeNull();
+    expect(moneyStakeOf(mixed)?.split).toBeNull();
   });
 
-  it("shows nothing when the areas add to more than the total: they don't agree", () => {
+  it("draws no split when the areas add to more than the total: they don't agree", () => {
     const over = SONOMA_SPENDING.map((s) =>
       s.metric === "total_spending" ? { ...s, value: 1_000_000_000 } : s,
     );
-    expect(moneyStakeOf(over)).toBeNull();
+    expect(moneyStakeOf(over)?.split).toBeNull();
   });
 
   it("leaves spending per resident out when it is for another year", () => {
@@ -143,6 +171,25 @@ describe("ballotStakeOf (#1553)", () => {
     expect(stake.ballots).toBeNull();
     expect(stake.perHundredVoted).toBeNull();
     expect(stake.oneIn).toBe(16);
+  });
+
+  it("says nothing per hundred voters when the signatures outnumber the ballots", () => {
+    const few = { ...ballots, value: 15_000 };
+    expect(ballotStakeOf(COUNTY, [registered, few]).perHundredVoted).toBeNull();
+  });
+
+  it("says nothing of shares when there are fewer registered voters than signatures", () => {
+    const small = { ...registered, value: 10_000 };
+    expect(ballotStakeOf(COUNTY, [small, ballots]).oneIn).toBeNull();
+  });
+
+  it("says nothing of shares with no signatures required", () => {
+    const stake = ballotStakeOf({ ...COUNTY, signaturesRequired: 0 }, [
+      registered,
+      ballots,
+    ]);
+    expect(stake.oneIn).toBeNull();
+    expect(stake.perHundredVoted).toBeNull();
   });
 
   it("is the signatures alone without the electorate's figures", () => {

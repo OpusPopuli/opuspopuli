@@ -86,39 +86,37 @@
         "eyebrow": "The board votes on every dollar",
         "title": "Where {{amount}} goes",
         "perResident": "That is {{amount}} for every resident, in {{vintage}}.",
-        "lead": "Much of it is required by the state, but the board sets the rest each year, and hears the public before it does.",
         "chart": "For every $100 the county spent, {{vintage}}",
         "outside": "Outside these areas",
         "largest": "{{area}} is the largest area, at {{amount}}.",
         "working": "Each area's spending divided by the county's total of {{total}}, in whole dollars that add up to $100.",
         "move": {
           "title": "Tell your supervisor what matters",
-          "body": "Write before the board adopts next year's budget. You can also speak during public comment at any meeting.",
+          "body": "Tell them what you would have the county spend more, or less, on. You can also speak during public comment at a board meeting.",
           "effort": "About 10 minutes",
           "writeTo": "Write to {{name}}",
           "writeBoard": "Contact the board"
-        }
+        },
+        "closeBehind": "{{area}} is close behind, at {{amount}}. What counts toward each area is a definition, which could swap two this close."
       },
       "ballot": {
         "eyebrow": "You can go around the board",
         "title": "What goes on the ballot",
-        "when": "Any time, by petition",
         "lead": "Voters can put a county law on the ballot themselves, with enough valid signatures.",
         "signatures": "signatures put a measure on the county ballot",
         "signaturesSource": "Signature requirement",
         "registered": "Registered voters",
         "voted": "Voted, {{election}}",
         "needed": "Signatures needed",
-        "share": "That is 1 in {{oneIn}} registered voters.",
-        "shareVoted": "That is 1 in {{oneIn}} registered voters, or about {{perHundred}} of every 100 people who voted in the {{election}}.",
-        "working": "The signatures needed, divided into the registered voters.",
-        "workingVoted": "The signatures needed, divided into the registered voters and into the ballots cast.",
+        "share": "That is one signature for every {{oneIn}} registered voters.",
+        "shareVoted": "That is one signature for every {{oneIn}} registered voters, or about {{perHundred}} for every 100 people who voted in the {{election}}.",
+        "working": "The registered voters divided by the signatures needed.",
+        "workingVoted": "The registered voters divided by the signatures needed, and the signatures as a share of the ballots cast.",
         "move": {
-          "title": "Sign, or start, a petition",
-          "body": "Scan a petition someone hands you to see what it would really do, or read how a county measure gets started.",
-          "effort": "A minute to scan",
-          "scan": "Scan a petition",
-          "how": "How it works"
+          "title": "Check a petition before you sign",
+          "body": "Scan a petition someone hands you to see what it would really do.",
+          "effort": "A minute to scan, with an account",
+          "scan": "Scan a petition"
         }
       },
       "table": "table {{n}}"

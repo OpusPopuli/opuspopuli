@@ -9,6 +9,7 @@ import {
   ballotStakeOf,
   moneyStakeOf,
   type BallotStake,
+  type MoneySplit,
   type MoneyStake,
 } from "@/lib/region/county-decisions";
 import { SourceLink } from "@/components/map/ShapeSources";
@@ -25,6 +26,11 @@ export interface DecisionReader {
   readonly isHome: boolean;
   /** Their own supervisor, when their district resolved to one seat. */
   readonly ownSeat: Representative | null;
+  /**
+   * Without a seat of their own, the board's contacts are listed in the Act
+   * band (`#county-act`): the money move points there only when they are.
+   */
+  readonly boardContacts: boolean;
   /** Where their own county's page is, when they have one elsewhere. */
   readonly homeHref: string | null;
 }
@@ -172,7 +178,6 @@ function VisitorMove({ reader }: Readonly<{ reader: DecisionReader }>) {
 
 // Links styled as the house buttons, tall enough to tap (WCAG 2.5.8).
 const PRIMARY = cn(buttonVariants({ variant: "gold" }), "min-h-11");
-const SECONDARY = cn(buttonVariants({ variant: "ghost" }), "min-h-11");
 
 /**
  * Where a figure, or several, came from. A source that publishes its figures
@@ -193,8 +198,8 @@ function Sources({
   }
   return (
     <p className="text-xs text-content-dim">
-      {Array.from(groups.values()).map(([first, ...more], i) => (
-        <span key={first.sourceUrl}>
+      {Array.from(groups.entries()).map(([key, [first, ...more]], i) => (
+        <span key={key}>
           {i > 0 && "; "}
           <SourceLink
             source={{
@@ -231,18 +236,16 @@ function Sources({
   );
 }
 
-/** Where the money goes (#1553): every $100 the county spent, by area. */
+/**
+ * Where the money goes (#1553): the county's total and, when the areas can
+ * be ranked, every $100 it spent split by area.
+ */
 function MoneyDecision({
   stake,
   reader,
 }: Readonly<{ stake: MoneyStake; reader: DecisionReader }>) {
   const { t } = useTranslation("map");
   const format = useFigureFormat();
-  const areaName = (area: string) =>
-    area === "outside"
-      ? t("countyView.decisions.money.outside")
-      : t(`countyView.know.areas.${area}`);
-  const top = stake.shares[0];
   return (
     <DecisionRow
       id="decision-money"
@@ -251,78 +254,110 @@ function MoneyDecision({
         amount: format(stake.total.value, "usdCompact"),
       })}
       lead={
-        <>
-          {stake.perResident && (
-            <p>
-              {t("countyView.decisions.money.perResident", {
-                amount: format(stake.perResident.value, "usd"),
-                vintage: stake.total.vintage,
-              })}
-            </p>
-          )}
-          <p>{t("countyView.decisions.money.lead")}</p>
-        </>
+        stake.perResident && (
+          <p>
+            {t("countyView.decisions.money.perResident", {
+              amount: format(stake.perResident.value, "usd"),
+              vintage: stake.total.vintage,
+            })}
+          </p>
+        )
       }
       stake={
         <>
-          <h3 className="text-lg font-semibold text-content">
-            {t("countyView.decisions.money.chart", {
-              vintage: stake.total.vintage,
-            })}
-          </h3>
-          <ul className="space-y-1.5" data-testid="money-shares">
-            {stake.shares.map((share) => (
-              <li
-                key={share.area}
-                className="grid grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-3 text-sm sm:grid-cols-[12rem_3rem_minmax(0,1fr)]"
-              >
-                <span className="text-content">{areaName(share.area)}</span>
-                <span className="text-right font-bold tabular-nums text-content">
-                  {format(share.dollars, "usd")}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="col-span-2 grid max-w-60 grid-cols-[repeat(20,minmax(0,1fr))] gap-0.5 sm:col-span-1"
-                >
-                  {/* A dollar each, twenty to a row. */}
-                  {Array.from({ length: share.dollars }, (_, i) => (
-                    <span
-                      key={i}
-                      className={`h-3.5 rounded-[1px] ${unitTone(share.area, share === top)}`}
-                    />
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm text-content-dim">
-            {t("countyView.decisions.money.largest", {
-              area: areaName(top.area),
-              amount: format(top.amount, "usdCompact"),
-            })}
-          </p>
-          <p className="text-xs text-content-dim">
-            {t("countyView.decisions.money.working", {
-              total: format(stake.total.value, "usdCompact"),
-            })}
-          </p>
+          {stake.split && <MoneySplitChart stake={stake} split={stake.split} />}
           <Sources figures={stake.sources} />
         </>
       }
-      move={
-        reader.isHome ? (
-          <Move
-            title={t("countyView.decisions.money.move.title")}
-            body={t("countyView.decisions.money.move.body")}
-            effort={t("countyView.decisions.money.move.effort")}
-          >
-            <SupervisorLink reader={reader} />
-          </Move>
-        ) : (
-          <VisitorMove reader={reader} />
-        )
-      }
+      move={<MoneyMove reader={reader} />}
     />
+  );
+}
+
+/** Every $100 by area, a square a dollar, with its working. */
+function MoneySplitChart({
+  stake,
+  split,
+}: Readonly<{ stake: MoneyStake; split: MoneySplit }>) {
+  const { t } = useTranslation("map");
+  const format = useFigureFormat();
+  const areaName = (area: string) =>
+    area === "outside"
+      ? t("countyView.decisions.money.outside")
+      : t(`countyView.know.areas.${area}`);
+  const [top] = split.shares;
+  return (
+    <>
+      <h3 className="text-lg font-semibold text-content">
+        {t("countyView.decisions.money.chart", {
+          vintage: stake.total.vintage,
+        })}
+      </h3>
+      <ul className="space-y-1.5" data-testid="money-shares">
+        {split.shares.map((share) => (
+          <li
+            key={share.area}
+            className="grid grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-3 text-sm sm:grid-cols-[12rem_3rem_minmax(0,1fr)]"
+          >
+            <span className="text-content">{areaName(share.area)}</span>
+            <span className="text-right font-bold tabular-nums text-content">
+              {format(share.dollars, "usd")}
+            </span>
+            <span
+              aria-hidden="true"
+              className="col-span-2 grid max-w-60 grid-cols-[repeat(20,minmax(0,1fr))] gap-0.5 sm:col-span-1"
+            >
+              {/* A dollar each, twenty to a row. */}
+              {Array.from({ length: share.dollars }, (_, i) => (
+                <span
+                  key={i}
+                  className={`h-3.5 rounded-[1px] ${unitTone(share.area, share === top)}`}
+                />
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-sm text-content-dim">
+        {t("countyView.decisions.money.largest", {
+          area: areaName(top.area),
+          amount: format(top.amount, "usdCompact"),
+        })}
+      </p>
+      {split.closeBehind && (
+        <p className="text-sm text-content-dim">
+          {t("countyView.decisions.money.closeBehind", {
+            area: areaName(split.closeBehind.area),
+            amount: format(split.closeBehind.amount, "usdCompact"),
+          })}
+        </p>
+      )}
+      <p className="text-xs text-content-dim">
+        {t("countyView.decisions.money.working", {
+          total: format(stake.total.value, "usdCompact"),
+        })}
+      </p>
+    </>
+  );
+}
+
+/**
+ * The money move: write to your supervisor, or to the board when its
+ * contacts are on the page. With neither, there is no one to point to, and
+ * no move (R4). A visitor's points home.
+ */
+function MoneyMove({ reader }: Readonly<{ reader: DecisionReader }>) {
+  const { t } = useTranslation("map");
+  if (!reader.isHome) return <VisitorMove reader={reader} />;
+  if (!reader.ownSeat && !reader.boardContacts) return null;
+  return (
+    <Move
+      title={t("countyView.decisions.money.move.title")}
+      body={t("countyView.decisions.money.move.body")}
+      effort={t("countyView.decisions.money.move.effort")}
+    >
+      <SupervisorLink reader={reader} />
+    </Move>
   );
 }
 
@@ -335,7 +370,8 @@ function unitTone(area: string, largest: boolean): string {
 
 /**
  * Who to write to: the reader's own supervisor when their district resolved
- * to one seat, otherwise the board, whose contacts the Act band lists.
+ * to one seat, otherwise the board, whose contacts the Act band lists (the
+ * caller checks they are there).
  */
 function SupervisorLink({ reader }: Readonly<{ reader: DecisionReader }>) {
   const { t } = useTranslation("map");
@@ -381,7 +417,6 @@ function BallotDecision({
       eyebrow={t("countyView.decisions.ballot.eyebrow")}
       title={t("countyView.decisions.ballot.title")}
       saved={saved}
-      when={t("countyView.decisions.ballot.when")}
       lead={
         <>
           <p>{t("countyView.decisions.ballot.lead")}</p>
@@ -434,9 +469,6 @@ function BallotDecision({
             <Link href="/petition/capture" className={PRIMARY}>
               {t("countyView.decisions.ballot.move.scan")}
             </Link>
-            <Link href="/region/how-it-works" className={SECONDARY}>
-              {t("countyView.decisions.ballot.move.how")}
-            </Link>
           </Move>
         ) : (
           <VisitorMove reader={reader} />
@@ -461,7 +493,7 @@ function Electorate({ stake }: Readonly<{ stake: BallotStake }>) {
       key: "registered",
       label: t("countyView.decisions.ballot.registered"),
       value: registered.value,
-      tone: "bg-line",
+      tone: "bg-content-dim/40",
     },
     ...(stake.ballots
       ? [

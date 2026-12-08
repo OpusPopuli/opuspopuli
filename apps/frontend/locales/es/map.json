@@ -84,41 +84,39 @@
       },
       "money": {
         "eyebrow": "La junta vota cada dólar",
-        "title": "A dónde van {{amount}}",
+        "title": "Adónde van {{amount}}",
         "perResident": "Son {{amount}} por cada residente, en {{vintage}}.",
-        "lead": "El estado exige buena parte, pero la junta decide el resto cada año, y antes escucha al público.",
         "chart": "Por cada $100 que gastó el condado, {{vintage}}",
         "outside": "Fuera de estas áreas",
         "largest": "{{area}} es el área más grande, con {{amount}}.",
         "working": "El gasto de cada área dividido entre el total del condado, {{total}}, en dólares enteros que suman $100.",
         "move": {
           "title": "Dile a tu supervisor qué te importa",
-          "body": "Escribe antes de que la junta apruebe el presupuesto del próximo año. También puedes hablar durante el comentario público en cualquier reunión.",
+          "body": "Dile en qué quisieras que el condado gaste más, o menos. También puedes hablar durante el comentario público en una reunión de la junta.",
           "effort": "Unos 10 minutos",
           "writeTo": "Escribir a {{name}}",
           "writeBoard": "Contactar a la junta"
-        }
+        },
+        "closeBehind": "{{area}} le sigue de cerca, con {{amount}}. Lo que cuenta en cada área es una definición, que podría invertir dos tan cercanas."
       },
       "ballot": {
         "eyebrow": "Puedes pasar por encima de la junta",
         "title": "Qué llega a la boleta",
-        "when": "En cualquier momento, por petición",
         "lead": "Los votantes pueden llevar una ley del condado a la boleta por sí mismos, con suficientes firmas válidas.",
         "signatures": "firmas llevan una medida a la boleta del condado",
         "signaturesSource": "Requisito de firmas",
         "registered": "Votantes registrados",
         "voted": "Votaron, {{election}}",
         "needed": "Firmas necesarias",
-        "share": "Es 1 de cada {{oneIn}} votantes registrados.",
-        "shareVoted": "Es 1 de cada {{oneIn}} votantes registrados, o unas {{perHundred}} de cada 100 personas que votaron en {{election}}.",
-        "working": "Las firmas necesarias, comparadas con los votantes registrados.",
-        "workingVoted": "Las firmas necesarias, comparadas con los votantes registrados y con las boletas emitidas.",
+        "share": "Es una firma por cada {{oneIn}} votantes registrados.",
+        "shareVoted": "Es una firma por cada {{oneIn}} votantes registrados, o unas {{perHundred}} por cada 100 personas que votaron en {{election}}.",
+        "working": "Los votantes registrados divididos entre las firmas necesarias.",
+        "workingVoted": "Los votantes registrados divididos entre las firmas necesarias, y las firmas como proporción de las boletas emitidas.",
         "move": {
-          "title": "Firma, o inicia, una petición",
-          "body": "Escanea una petición que te entreguen para ver qué haría en realidad, o lee cómo empieza una medida del condado.",
-          "effort": "Un minuto para escanear",
-          "scan": "Escanear una petición",
-          "how": "Cómo funciona"
+          "title": "Revisa una petición antes de firmar",
+          "body": "Escanea una petición que te entreguen para ver qué haría en realidad.",
+          "effort": "Un minuto para escanear, con una cuenta",
+          "scan": "Escanear una petición"
         }
       },
       "table": "tabla {{n}}"

@@ -36,17 +36,32 @@ export interface DollarShare {
   readonly amount: number;
 }
 
+/** How every $100 splits by area, when the areas can be ranked. */
+export interface MoneySplit {
+  /** Largest first, then what is outside every area, last. */
+  readonly shares: readonly DollarShare[];
+  /**
+   * The runner-up, when within 5% of the largest: what counts toward an area
+   * is a definition, which could swap two that close, so both are named.
+   */
+  readonly closeBehind: DollarShare | null;
+}
+
 export interface MoneyStake {
   readonly total: CountyStatistic;
   /** Spending per resident, for the same year, when it is loaded. */
   readonly perResident: CountyStatistic | null;
-  /** Largest first, then what is outside every area, last. */
-  readonly shares: readonly DollarShare[];
-  /** The largest area's own figure. */
-  readonly largest: CountyStatistic;
+  /**
+   * The split by area; null when it can't be drawn, and then the total and
+   * per-resident figures stand alone.
+   */
+  readonly split: MoneySplit | null;
   /** Every figure the stake is built from, for its sources. */
   readonly sources: readonly CountyStatistic[];
 }
+
+/** How close the runner-up must be to be named: within 5% of the largest. */
+const CLOSE_BEHIND = 0.05;
 
 /**
  * Whole numbers that sum to `total`, each as near its exact share as can be:
@@ -73,50 +88,65 @@ export function apportion(values: readonly number[], total: number): number[] {
 const sameYear = (s: CountyStatistic, vintage: string) => s.vintage === vintage;
 
 /**
- * Where the county's money goes, as every $100 it spent (#1553): only when
- * its total and every area are loaded for one year, and the areas don't add
- * to more than the total. A missing area might be the largest, and areas
- * from two years don't add up.
+ * Where the county's money goes (#1553): its total, with spending per
+ * resident for the same year, and every $100 split by area when it can be.
  */
 export function moneyStakeOf(
   statistics: readonly CountyStatistic[],
 ): MoneyStake | null {
   const total = statistics.find((s) => s.metric === "total_spending");
   if (!total || total.value <= 0) return null;
+  const perResident =
+    statistics.find(
+      (s) => s.metric === "spending_per_resident" && sameYear(s, total.vintage),
+    ) ?? null;
   const areas = SPENDING_AREAS.map((area) =>
     statistics.find((s) => s.metric === area && sameYear(s, total.vintage)),
   );
+  const split = splitOf(total, areas);
+  const found = split ? (areas as CountyStatistic[]) : [];
+  return {
+    total,
+    perResident,
+    split,
+    sources: [total, ...(perResident ? [perResident] : []), ...found],
+  };
+}
+
+/**
+ * Every $100 by area: only when every area is loaded for the total's year,
+ * something was spent on them, and they don't add to more than the total. A
+ * missing area might be the largest, and figures that don't agree aren't
+ * drawn as if they did.
+ */
+function splitOf(
+  total: CountyStatistic,
+  areas: readonly (CountyStatistic | undefined)[],
+): MoneySplit | null {
   if (areas.some((s) => s === undefined || s.value < 0)) return null;
   const found = areas as CountyStatistic[];
   const inAreas = found.reduce((sum, s) => sum + s.value, 0);
-  // The areas and what is outside them are every dollar once: more in the
-  // areas than in all would be two figures that don't agree.
-  if (inAreas > total.value * (1 + 1e-9)) return null;
+  if (inAreas <= 0 || inAreas > total.value * (1 + 1e-9)) return null;
   const outside = Math.max(0, total.value - inAreas);
 
-  const amounts = [...found.map((s) => s.value), outside];
-  const dollars = apportion(amounts, 100);
-  const ranked = found
+  const dollars = apportion([...found.map((s) => s.value), outside], 100);
+  const ranked: DollarShare[] = found
     .map((s, i) => ({
       area: s.metric as SpendingArea,
       dollars: dollars[i],
       amount: s.value,
     }))
     .sort((a, b) => b.amount - a.amount);
-  const perResident =
-    statistics.find(
-      (s) => s.metric === "spending_per_resident" && sameYear(s, total.vintage),
-    ) ?? null;
-  const largest = found.find((s) => s.metric === ranked[0].area) ?? found[0];
+  const [top, next] = ranked;
   return {
-    total,
-    perResident,
     shares: [
       ...ranked,
       { area: "outside", dollars: dollars[found.length], amount: outside },
     ],
-    largest,
-    sources: [total, ...(perResident ? [perResident] : []), ...found],
+    closeBehind:
+      next && top.amount - next.amount < top.amount * CLOSE_BEHIND
+        ? next
+        : null,
   };
 }
 
@@ -126,9 +156,14 @@ export interface BallotStake {
   readonly registered: CountyStatistic | null;
   /** Ballots cast at that election, when loaded for the same one. */
   readonly ballots: CountyStatistic | null;
-  /** "1 in N registered voters": registered ÷ signatures, rounded. */
+  /** "One signature for every N registered voters": registered ÷ signatures. */
   readonly oneIn: number | null;
-  /** Of every 100 who voted, how many signatures: signatures ÷ ballots. */
+  /**
+   * Signatures as a share of every 100 who voted: signatures ÷ ballots × 100,
+   * shown only from 1 to 100. A primary's ballots can be fewer than the
+   * signatures, set from a general election's vote, and "130 of every 100"
+   * says nothing.
+   */
   readonly perHundredVoted: number | null;
 }
 
@@ -159,8 +194,12 @@ export function ballotStakeOf(
         ? Math.round(registered.value / signatures)
         : null,
     perHundredVoted:
-      valid && ballots && ballots.value > 0
-        ? Math.round((signatures / ballots.value) * 100)
-        : null,
+      valid && ballots ? perHundred(signatures, ballots.value) : null,
   };
+}
+
+function perHundred(part: number, whole: number): number | null {
+  if (whole <= 0) return null;
+  const share = Math.round((part / whole) * 100);
+  return share >= 1 && share <= 100 ? share : null;
 }

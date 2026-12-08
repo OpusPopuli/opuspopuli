@@ -265,6 +265,8 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         reader={{
           isHome,
           ownSeat,
+          // The Act band lists them: only then can the money move point there.
+          boardContacts: boardInAct(facts) && (board?.members.length ?? 0) > 0,
           homeHref: !isHome && homeFips ? countyHref(homeFips) : null,
         }}
       />
