@@ -29,7 +29,11 @@ jest.mock("@/components/region/statewide/StatewideView", () => ({
   ),
 }));
 
-jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
+  useQuery: jest.fn(),
+}));
 const mockReplace = jest.fn();
 jest.mock("next/navigation", () => ({
   useSearchParams: () => ({ get: () => null }),

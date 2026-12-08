@@ -10,6 +10,7 @@ import {
   type MyCountySupervisorsData,
   type Representative,
 } from "@/lib/graphql/region";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 
 const NONE: readonly Representative[] = [];
 
@@ -39,6 +40,8 @@ export function useCountySupervisorsStatus(
 ): {
   readonly supervisors: readonly Representative[];
   readonly loading: boolean;
+  /** The board is the copy this device saved: the check failed (#1551). */
+  readonly saved: boolean;
 } {
   const { source, jurisdictions } = useJurisdictions();
   const skip = options.skip ?? false;
@@ -48,9 +51,14 @@ export function useCountySupervisorsStatus(
     [jurisdictions],
   );
 
-  const account = useQuery<MyCountySupervisorsData>(MY_COUNTY_SUPERVISORS, {
-    skip: skip || source !== "account",
-  });
+  // A board changes when new members take office: checked with the network
+  // on every visit, keeping what the device holds when that fails (#1551).
+  const account = useFreshQuery<MyCountySupervisorsData>(
+    MY_COUNTY_SUPERVISORS,
+    {
+      skip: skip || source !== "account",
+    },
+  );
   const device = useQuery<CountySupervisorsAtData>(COUNTY_SUPERVISORS_AT, {
     variables: { ids },
     skip: skip || source !== "device" || ids.length === 0,
@@ -61,13 +69,15 @@ export function useCountySupervisorsStatus(
     return {
       supervisors: account.data?.myCountySupervisors ?? NONE,
       loading: account.loading,
+      saved: account.stale,
     };
   }
   if (source === "device") {
     return {
       supervisors: device.data?.countySupervisorsAt ?? NONE,
       loading: device.loading,
+      saved: false,
     };
   }
-  return { supervisors: NONE, loading: false };
+  return { supervisors: NONE, loading: false, saved: false };
 }

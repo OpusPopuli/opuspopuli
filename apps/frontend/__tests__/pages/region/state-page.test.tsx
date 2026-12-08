@@ -13,7 +13,11 @@ import {
   GET_REPRESENTATIVES_BY_DISTRICTS,
 } from "@/lib/graphql/region";
 
-jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
+  useQuery: jest.fn(),
+}));
 jest.mock("next/navigation", () => ({ usePathname: () => "/region/state" }));
 jest.mock("next/link", () => {
   return function MockLink({

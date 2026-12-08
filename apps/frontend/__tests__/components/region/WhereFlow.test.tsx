@@ -12,7 +12,11 @@ import { resetViewHeadingForTests } from "@/components/ui/ViewHeading";
 
 expect.extend(toHaveNoViolations);
 
-jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
+  useQuery: jest.fn(),
+}));
 jest.mock("next/link", () => {
   return function MockLink({
     children,

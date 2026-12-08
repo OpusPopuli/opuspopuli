@@ -54,6 +54,8 @@ jest.mock("@/lib/toast", () => ({
 // returns an empty/loading-resolved shape so the component renders its
 // post-mount empty state, which is the surface a11y is judged on.
 jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
   useQuery: () => ({
     data: null,
     loading: false,

@@ -69,6 +69,8 @@ let mockQueryResult = {
 // Address and supervisor queries return empty by default so MyRepresentativesSection
 // stays hidden and the master list renders all reps unfiltered.
 jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
   useQuery: jest.fn((query: unknown) => {
     const { GET_MY_ADDRESSES } = jest.requireActual("@/lib/graphql/profile");
     const { GET_REPRESENTATIVES_BY_DISTRICTS, MY_COUNTY_SUPERVISORS } =

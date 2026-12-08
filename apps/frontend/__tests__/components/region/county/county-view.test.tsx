@@ -23,6 +23,7 @@ import {
   MY_COUNTY_SUPERVISORS,
 } from "@/lib/graphql/region";
 import type { CountyShapes } from "@/lib/shapes";
+import { resetFreshQueries } from "@/lib/use-fresh-query";
 
 // What this device's cache holds, read when a refresh fails (#1536).
 const mockReadQuery = jest.fn();
@@ -175,7 +176,11 @@ interface Answers {
   meetingsError?: boolean;
   seat?: unknown[];
   thresholdsError?: boolean;
+  /** The thresholds' check failed, leaving the device's saved copy. */
+  thresholdsSaved?: boolean;
   viewError?: boolean;
+  /** The board's check failed, leaving the device's saved copy. */
+  viewSaved?: boolean;
   seatLoading?: boolean;
   statistics?: CountyStatistic[];
   statisticsError?: boolean;
@@ -191,11 +196,26 @@ const NO_ACTIVITY: CountyActivityData = {
   countyMeasures: { loaded: false, elections: [] },
 };
 
-/** A read's answer: its data, or a failure. */
-function answered({ data, failed }: { data: unknown; failed: boolean }) {
-  return failed
-    ? { data: undefined, loading: false, error: new Error("down") }
-    : { data, loading: false };
+/**
+ * A read's answer: its data, or a failure. A saved copy is the data beside a
+ * failure, as Apollo keeps the cached answer when its check fails (#1551).
+ */
+function answered({
+  data,
+  failed,
+  saved = false,
+}: {
+  data: unknown;
+  failed: boolean;
+  saved?: boolean;
+}) {
+  if (failed)
+    return { data: undefined, loading: false, error: new Error("down") };
+  return {
+    data,
+    loading: false,
+    error: saved ? new Error("offline") : undefined,
+  };
 }
 
 /** The reader lives in Sonoma, on this device. */
@@ -213,7 +233,9 @@ function answer({
   meetingsError = false,
   seat = [],
   thresholdsError = false,
+  thresholdsSaved = false,
   viewError = false,
+  viewSaved = false,
   seatLoading = false,
   alpine = ALPINE,
   statistics = [],
@@ -224,7 +246,10 @@ function answer({
   activityError = false,
 }: Answers & { alpine?: CountyThreshold } = {}) {
   // The page's own reads: each answered with its data, or failed.
-  const reads = new Map<unknown, { data: unknown; failed: boolean }>([
+  const reads = new Map<
+    unknown,
+    { data: unknown; failed: boolean; saved?: boolean }
+  >([
     [
       GET_NEXT_ELECTION,
       { data: { nextElection: election }, failed: electionError },
@@ -235,6 +260,18 @@ function answer({
     ],
     [GET_COUNTY_ACTIVITY, { data: activity, failed: activityError }],
     [
+      GET_COUNTY_THRESHOLDS,
+      {
+        data: { countyThresholds: [alpine, SONOMA] },
+        failed: thresholdsError,
+        saved: thresholdsSaved,
+      },
+    ],
+    [
+      GET_COUNTY_VIEW,
+      { data: { countyBoard: board }, failed: viewError, saved: viewSaved },
+    ],
+    [
       GET_NEXT_MEETING,
       { data: { upcomingMeetings: meetings }, failed: meetingsError },
     ],
@@ -244,20 +281,6 @@ function answer({
       if (options.skip) return { data: undefined, loading: false };
       const read = reads.get(document);
       if (read) return answered(read);
-      if (document === GET_COUNTY_THRESHOLDS) {
-        return thresholdsError
-          ? { data: undefined, loading: false, error: new Error("down") }
-          : { data: { countyThresholds: [alpine, SONOMA] }, loading: false };
-      }
-      if (document === GET_COUNTY_VIEW && viewError) {
-        return { data: undefined, loading: false, error: new Error("down") };
-      }
-      if (document === GET_COUNTY_VIEW) {
-        return {
-          data: { countyBoard: board },
-          loading: false,
-        };
-      }
       if (document === COUNTY_SUPERVISORS_AT) {
         return seatLoading
           ? { data: undefined, loading: true }
@@ -292,6 +315,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockReplace.mockReset();
   mockReadQuery.mockReset();
+  // Each test is a fresh page load: nothing checked yet (#1551).
+  resetFreshQueries();
   mockShapes = null;
   mockShapeSettled = true;
   mockPlace = { jurisdictions: [], loading: false, source: null };
@@ -1052,5 +1077,35 @@ describe("CountyView: the next meeting, kept current (#1495)", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "The next meeting couldn't be loaded just now.",
     );
+  });
+});
+
+describe("CountyView: a saved copy, said as one (#1551)", () => {
+  const SAVED = "Saved copy: this couldn’t be updated just now.";
+
+  it("says the thresholds are the device's saved copy when their check failed", () => {
+    answer({ board: BOARD, thresholdsSaved: true });
+    render(<CountyView fips="06097" />);
+    const leverage = screen
+      .getByRole("heading", { name: "Where your effort counts" })
+      .closest("section") as HTMLElement;
+    expect(within(leverage).getByText(SAVED)).toBeInTheDocument();
+    expect(within(leverage).getByText("19,746")).toBeInTheDocument();
+  });
+
+  it("says the board is the device's saved copy when its check failed", () => {
+    answer({ board: BOARD, viewSaved: true });
+    render(<CountyView fips="06097" />);
+    const board = document
+      .getElementById("county-board")
+      ?.closest("section") as HTMLElement;
+    expect(within(board).getByText(SAVED)).toBeInTheDocument();
+    expect(screen.queryAllByText(SAVED).length).toBe(1);
+  });
+
+  it("says nothing of the kind when the figures are current", () => {
+    answer({ board: BOARD });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByText(SAVED)).not.toBeInTheDocument();
   });
 });

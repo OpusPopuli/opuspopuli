@@ -27,6 +27,7 @@ import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { NoLocationState } from "@/components/region/NoLocationState";
 import { useCountySupervisors } from "@/lib/hooks/useCountySupervisors";
 import { useStateLegislators } from "@/lib/hooks/useStateLegislators";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 
 const NO_JURISDICTIONS: readonly UserJurisdictionData[] = [];
 
@@ -208,7 +209,8 @@ export default function RepresentativesPage() {
     primaryAddress?.stateSenatorialDistrict ||
     primaryAddress?.stateAssemblyDistrict;
 
-  const { data: stateRepData } = useQuery<RepresentativesByDistrictsData>(
+  // Legislators change when a new session is sworn in (#1551).
+  const { data: stateRepData } = useFreshQuery<RepresentativesByDistrictsData>(
     GET_REPRESENTATIVES_BY_DISTRICTS,
     {
       variables: {
@@ -240,14 +242,16 @@ export default function RepresentativesPage() {
     return ids;
   }, [stateReps, countyReps]);
 
-  const { data, loading, error } = useQuery<RepresentativesData>(
+  // Members change with each election and swearing-in (#1551).
+  const { data, loading, error } = useFreshQuery<RepresentativesData>(
     GET_REPRESENTATIVES,
     { variables: { skip: page * PAGE_SIZE, take: PAGE_SIZE, chamber } },
   );
 
-  const { data: allData } = useQuery<RepresentativesData>(GET_REPRESENTATIVES, {
-    variables: { skip: 0, take: 100 },
-  });
+  const { data: allData } = useFreshQuery<RepresentativesData>(
+    GET_REPRESENTATIVES,
+    { variables: { skip: 0, take: 100 } },
+  );
 
   const chambers = allData?.representatives.items
     ? Array.from(

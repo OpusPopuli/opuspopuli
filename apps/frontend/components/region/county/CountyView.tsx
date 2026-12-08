@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useApolloClient, useQuery } from "@apollo/client/react";
+import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import {
   GET_COUNTY_ACTIVITY,
@@ -15,7 +15,6 @@ import {
   type NextElectionData,
   type CountyActivityData,
   type NextMeetingData,
-  type CountyStatistic,
   type CountyStatisticsData,
   type CountyThresholdsData,
   type CountyViewData,
@@ -26,6 +25,7 @@ import {
   themesOf,
 } from "@/lib/region/county-themes";
 import { isCountyFips } from "@/lib/shapes";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 import { countyHref } from "@/lib/region/counties";
 import { useCountyShapesFileState } from "@/lib/shapes/use-shape-file";
 import {
@@ -91,23 +91,22 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   const label = useCountyLabel();
   const valid = isCountyFips(fips);
 
-  const thresholds = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS, {
-    skip: !valid,
-  });
-  const view = useQuery<CountyViewData>(GET_COUNTY_VIEW, {
+  // Thresholds move with each certified election, the board with each new
+  // member, and the figures with each year's sync: checked with the network
+  // on every visit, keeping what the device holds when that fails (#1551).
+  const thresholds = useFreshQuery<CountyThresholdsData>(
+    GET_COUNTY_THRESHOLDS,
+    { skip: !valid },
+  );
+  const view = useFreshQuery<CountyViewData>(GET_COUNTY_VIEW, {
     variables: { fips },
     skip: !valid,
   });
   // Its own read, so a failure here can't take the board and meetings with it.
-  // Checked with the network on every visit: the cache is persisted with no
-  // expiry, so cache-first would keep a returning reader on last year's
-  // figures, and without a figure added since (#1536).
-  const stats = useQuery<CountyStatisticsData>(GET_COUNTY_STATISTICS, {
+  const stats = useFreshQuery<CountyStatisticsData>(GET_COUNTY_STATISTICS, {
     variables: { fips },
     skip: !valid,
-    fetchPolicy: "cache-and-network",
   });
-  const storedStatistics = useStoredStatistics(fips, Boolean(stats.error));
   // The next meeting: always from the network, as the election is. "Next"
   // moves with the date and its comment instructions change each meeting,
   // and the cache is persisted, so a cached answer could show a past one.
@@ -193,10 +192,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       ? supervisors[0]
       : null;
 
-  // A refresh that fails clears the read's data, so offline the figures this
-  // device already holds are read from the cache instead of called missing.
-  const statistics = stats.data?.countyStatistics ?? storedStatistics ?? [];
-  const statisticsFailed = Boolean(stats.error) && !storedStatistics;
+  const statistics = stats.data?.countyStatistics ?? [];
   const activity = civicActivityOf(activityRead.data);
   const activityFailed = Boolean(activityRead.error);
   const facts: CountyFacts = {
@@ -228,24 +224,33 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         electionFailed={electionFailed}
         ownSeat={ownSeat}
         board={boardInAct(facts) ? (board?.members ?? null) : null}
+        boardSaved={ownSeat ? seat.saved : view.stale}
         legislators={legislators}
       />
     ),
     actLine: () => <ActLine meeting={meeting} failed={meetingFailed} />,
     shape: () => (shapes ? <CountyShape shapes={shapes} /> : null),
     leverage: () => (
-      <LeverageSection county={county} seatCount={board?.seatCount ?? 0} />
+      <LeverageSection
+        county={county}
+        seatCount={board?.seatCount ?? 0}
+        saved={thresholds.stale}
+      />
     ),
     board: () =>
       board ? (
-        <BoardSection members={board.members} seatCount={board.seatCount} />
+        <BoardSection
+          members={board.members}
+          seatCount={board.seatCount}
+          saved={view.stale}
+        />
       ) : null,
     know: () => (
       <KnowYourCounty
         statistics={statistics}
         countyName={name}
         countyFips={county.fips}
-        failed={statisticsFailed}
+        failed={Boolean(stats.error)}
         activity={activity}
         activityFailed={activityFailed}
       />
@@ -377,22 +382,4 @@ function CountyNotFound() {
       </p>
     </div>
   );
-}
-
-/**
- * The figures this device last stored for one county, once a refresh of them
- * has failed: read for exactly this `fips`, so another county's can't stand
- * in. Null when there are none, or nothing has failed.
- */
-function useStoredStatistics(
-  fips: string,
-  failed: boolean,
-): CountyStatistic[] | null {
-  const client = useApolloClient();
-  if (!failed) return null;
-  const stored = client.readQuery<CountyStatisticsData>({
-    query: GET_COUNTY_STATISTICS,
-    variables: { fips },
-  });
-  return stored?.countyStatistics ?? null;
 }

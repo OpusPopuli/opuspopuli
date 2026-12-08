@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import {
   GET_COUNTY_THRESHOLDS,
@@ -19,6 +18,7 @@ import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { CountyDirectory } from "@/components/region/statewide/CountyDirectory";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
 import { useHomeCounty } from "@/components/region/useHomeCounty";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 
 type Step = "county" | "districts" | "done";
 const STEPS: readonly Step[] = ["county", "districts", "done"];
@@ -68,7 +68,7 @@ const STEP_ID = "where-step";
 function CountyStep({ next }: Readonly<{ next: () => void }>) {
   const { t } = useTranslation("map");
   const { setCounty } = useJurisdictions();
-  const counties = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS);
+  const counties = useFreshQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS);
 
   return (
     <>

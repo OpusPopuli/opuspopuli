@@ -19,7 +19,11 @@ if (typeof globalThis.PointerEvent === "undefined") {
   globalThis.PointerEvent = PointerEventStandIn as typeof PointerEvent;
 }
 
-jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
+  useQuery: jest.fn(),
+}));
 // jsdom has no matchMedia; motion preference doesn't change what's tested.
 jest.mock("@/lib/hooks", () => ({ usePrefersReducedMotion: () => false }));
 
@@ -151,6 +155,25 @@ describe("StatewideView (#1476)", () => {
       "href",
       "/region/county/99002",
     );
+  });
+
+  it("says the counties are the device's saved copy when their check failed, and still lists them (#1551)", () => {
+    // Apollo keeps the cached answer beside a failed check.
+    setup({
+      data: { countyThresholds: COUNTIES },
+      error: new Error("offline"),
+    });
+    render(<StatewideView shapes={SHAPES} />);
+    expect(
+      screen.getByText("Saved copy: this couldn’t be updated just now."),
+    ).toBeInTheDocument();
+    expect(listLinks()).toHaveLength(3);
+  });
+
+  it("says nothing of a saved copy when the counties are current", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    expect(screen.queryByText(/Saved copy/)).not.toBeInTheDocument();
   });
 
   it("filters as the reader types, and announces the count politely", () => {

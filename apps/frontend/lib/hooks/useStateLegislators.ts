@@ -1,4 +1,3 @@
-import { useQuery } from "@apollo/client/react";
 import {
   GET_REPRESENTATIVES_BY_DISTRICTS,
   type Representative,
@@ -7,6 +6,7 @@ import {
 } from "@/lib/graphql/region";
 import { districtNumber, findByType } from "@/lib/region-stack";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 
 /**
  * The reader's own state legislators, from their resolved districts.
@@ -43,7 +43,9 @@ export function useStateLegislatorsStatus(
   // persisted Apollo cache, as every visitor lookup is, so "Clear location"
   // leaves no copy of them on the device.
   const { source } = useJurisdictions();
-  const { data, loading } = useQuery<RepresentativesByDistrictsData>(
+  // Otherwise checked with the network on every visit: legislators change
+  // when a new session is sworn in (#1551).
+  const { data, loading } = useFreshQuery<RepresentativesByDistrictsData>(
     GET_REPRESENTATIVES_BY_DISTRICTS,
     {
       variables: {
@@ -51,7 +53,7 @@ export function useStateLegislatorsStatus(
         stateSenatorialDistrict: senate,
       },
       skip: !assembly && !senate,
-      ...(source === "device" ? { fetchPolicy: "no-cache" as const } : {}),
+      offDevice: source === "device",
     },
   );
 

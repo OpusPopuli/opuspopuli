@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth-context";
 import { useHydrated, usePrefersReducedMotion } from "@/lib/hooks";
@@ -17,6 +16,7 @@ import { useRegionShapesFile } from "@/lib/shapes/use-shape-file";
 import { CountyMap } from "./CountyMap";
 import { CountyRail } from "./CountyRail";
 import { MapModeToggle, type MapMode } from "./MapModeToggle";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 
 /** Sonoma: where this was built, and where a reader who does nothing lands. */
 const DEFAULT_FIPS = "06097";
@@ -45,7 +45,9 @@ export function CountyHero({
   const [hoveredFips, setHoveredFips] = useState<string | null>(null);
   const [touring, setTouring] = useState(true);
 
-  const { data, error } = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS);
+  const { data, error } = useFreshQuery<CountyThresholdsData>(
+    GET_COUNTY_THRESHOLDS,
+  );
   // Read again in the browser only when the server's read failed.
   const browserShapes = useRegionShapesFile("COUNTY", serverShapes !== null);
   const shapes = serverShapes ?? browserShapes;
