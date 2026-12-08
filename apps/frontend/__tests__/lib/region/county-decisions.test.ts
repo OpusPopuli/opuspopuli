@@ -183,6 +183,13 @@ describe("ballotStakeOf (#1553)", () => {
     expect(ballotStakeOf(COUNTY, [small, ballots]).oneIn).toBeNull();
   });
 
+  it("leaves out a registration of no voters, which can't be drawn against", () => {
+    const empty = { ...registered, value: 0 };
+    const stake = ballotStakeOf(COUNTY, [empty, ballots]);
+    expect(stake.registered).toBeNull();
+    expect(stake.ballots).toBeNull();
+  });
+
   it("says nothing of shares with no signatures required", () => {
     const stake = ballotStakeOf({ ...COUNTY, signaturesRequired: 0 }, [
       registered,

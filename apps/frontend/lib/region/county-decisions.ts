@@ -177,8 +177,11 @@ export function ballotStakeOf(
   statistics: readonly CountyStatistic[],
 ): BallotStake {
   const signatures = county.signaturesRequired;
+  // The API returns each metric's latest figure only; one with no voters in
+  // it can't be drawn against.
   const registered =
-    statistics.find((s) => s.metric === "registered_voters") ?? null;
+    statistics.find((s) => s.metric === "registered_voters" && s.value > 0) ??
+    null;
   const ballots = registered
     ? (statistics.find(
         (s) => s.metric === "ballots_cast" && sameYear(s, registered.vintage),
