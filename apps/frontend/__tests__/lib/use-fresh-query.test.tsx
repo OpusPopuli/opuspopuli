@@ -13,7 +13,7 @@ import {
   gql,
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
-import { useFreshQuery } from "@/lib/use-fresh-query";
+import { resetFreshQueries, useFreshQuery } from "@/lib/use-fresh-query";
 
 const THRESHOLD = gql`
   query Threshold($fips: String!) {
@@ -67,6 +67,10 @@ function setup(next: ThresholdData | Error, stored?: ThresholdData) {
 }
 
 describe("useFreshQuery (#1551)", () => {
+  beforeEach(() => {
+    resetFreshQueries();
+  });
+
   it("gives a returning reader the current answer, not the one their device kept", async () => {
     const { calls, wrapper } = setup(
       answer("06097", 19_746),
@@ -82,7 +86,6 @@ describe("useFreshQuery (#1551)", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(calls.count).toBe(1);
     expect(result.current.data?.threshold.signatures).toBe(19_746);
-    expect(result.current.stale).toBe(false);
     expect(result.current.error).toBeUndefined();
   });
 
@@ -97,27 +100,20 @@ describe("useFreshQuery (#1551)", () => {
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.data?.threshold.signatures).toBe(25_000);
-    expect(result.current.stale).toBe(true);
     expect(result.current.error).toBeUndefined();
   });
 
-  it("keeps what the device holds when the server answers with errors, which clears the read", async () => {
-    const link = new ApolloLink(
-      () =>
-        new Observable((observer) => {
-          observer.next({ errors: [{ message: "down" }] });
-          observer.complete();
-        }),
-    );
-    const client = new ApolloClient({ link, cache: new InMemoryCache() });
-    client.writeQuery({
+  it("reads back what the device holds when it was restored after the read began", async () => {
+    // The stored cache is restored asynchronously at start-up, without
+    // telling reads already under way, so a failed check has nothing of its
+    // own to keep (#1551).
+    const { client, wrapper } = setup(new Error("offline"));
+    const saved = new InMemoryCache();
+    saved.writeQuery({
       query: THRESHOLD,
       variables: { fips: "06097" },
       data: answer("06097", 25_000),
     });
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <ApolloProvider client={client}>{children}</ApolloProvider>
-    );
     const { result } = renderHook(
       () =>
         useFreshQuery<ThresholdData>(THRESHOLD, {
@@ -125,10 +121,35 @@ describe("useFreshQuery (#1551)", () => {
         }),
       { wrapper },
     );
-    await waitFor(() => expect(result.current.loading).toBe(false));
+    client.cache.restore(saved.extract());
+    await waitFor(() => expect(result.current.data).toBeDefined());
     expect(result.current.data?.threshold.signatures).toBe(25_000);
-    expect(result.current.stale).toBe(true);
     expect(result.current.error).toBeUndefined();
+  });
+
+  it("shows what the device holds while it checks, rather than waiting", () => {
+    const { wrapper } = setup(answer("06097", 19_746), answer("06097", 25_000));
+    const { result } = renderHook(
+      () =>
+        useFreshQuery<ThresholdData>(THRESHOLD, {
+          variables: { fips: "06097" },
+        }),
+      { wrapper },
+    );
+    expect(result.current.loading).toBe(false);
+    expect(result.current.data?.threshold.signatures).toBe(25_000);
+  });
+
+  it("checks each read once in a page load, not on every mount", async () => {
+    const { calls, wrapper } = setup(answer("06097", 19_746));
+    const useRead = () =>
+      useFreshQuery<ThresholdData>(THRESHOLD, { variables: { fips: "06097" } });
+    const first = renderHook(useRead, { wrapper });
+    await waitFor(() => expect(first.result.current.loading).toBe(false));
+    first.unmount();
+    const second = renderHook(useRead, { wrapper });
+    expect(second.result.current.data?.threshold.signatures).toBe(19_746);
+    expect(calls.count).toBe(1);
   });
 
   it("reports the failure when the device holds nothing", async () => {
@@ -143,7 +164,6 @@ describe("useFreshQuery (#1551)", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.data).toBeUndefined();
     expect(result.current.error).toBeDefined();
-    expect(result.current.stale).toBe(false);
   });
 
   it("never stands one county's stored answer in for another's", async () => {

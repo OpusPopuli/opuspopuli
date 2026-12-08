@@ -23,6 +23,7 @@ import {
   MY_COUNTY_SUPERVISORS,
 } from "@/lib/graphql/region";
 import type { CountyShapes } from "@/lib/shapes";
+import { resetFreshQueries } from "@/lib/use-fresh-query";
 
 // What this device's cache holds, read when a refresh fails (#1536).
 const mockReadQuery = jest.fn();
@@ -292,6 +293,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockReplace.mockReset();
   mockReadQuery.mockReset();
+  // Each test is a fresh page load: nothing checked yet (#1551).
+  resetFreshQueries();
   mockShapes = null;
   mockShapeSettled = true;
   mockPlace = { jurisdictions: [], loading: false, source: null };

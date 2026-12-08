@@ -18,7 +18,7 @@ export interface HomeCounty {
  * The reader's own county, named (#1479). Named by their districts when
  * they have them; a visitor who chose a county without an address has only
  * its code, so the name comes from the public county list, which every
- * county page reads too and the cache already holds.
+ * county page reads too: checked once a page load, then read from the cache.
  */
 export function useHomeCounty(): HomeCounty | null {
   const { jurisdictions, homeFips } = useJurisdictions();
