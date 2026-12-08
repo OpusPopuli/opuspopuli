@@ -196,11 +196,26 @@ const NO_ACTIVITY: CountyActivityData = {
   countyMeasures: { loaded: false, elections: [] },
 };
 
-/** A read's answer: its data, or a failure. */
-function answered({ data, failed }: { data: unknown; failed: boolean }) {
-  return failed
-    ? { data: undefined, loading: false, error: new Error("down") }
-    : { data, loading: false };
+/**
+ * A read's answer: its data, or a failure. A saved copy is the data beside a
+ * failure, as Apollo keeps the cached answer when its check fails (#1551).
+ */
+function answered({
+  data,
+  failed,
+  saved = false,
+}: {
+  data: unknown;
+  failed: boolean;
+  saved?: boolean;
+}) {
+  if (failed)
+    return { data: undefined, loading: false, error: new Error("down") };
+  return {
+    data,
+    loading: false,
+    error: saved ? new Error("offline") : undefined,
+  };
 }
 
 /** The reader lives in Sonoma, on this device. */
@@ -231,7 +246,10 @@ function answer({
   activityError = false,
 }: Answers & { alpine?: CountyThreshold } = {}) {
   // The page's own reads: each answered with its data, or failed.
-  const reads = new Map<unknown, { data: unknown; failed: boolean }>([
+  const reads = new Map<
+    unknown,
+    { data: unknown; failed: boolean; saved?: boolean }
+  >([
     [
       GET_NEXT_ELECTION,
       { data: { nextElection: election }, failed: electionError },
@@ -242,6 +260,18 @@ function answer({
     ],
     [GET_COUNTY_ACTIVITY, { data: activity, failed: activityError }],
     [
+      GET_COUNTY_THRESHOLDS,
+      {
+        data: { countyThresholds: [alpine, SONOMA] },
+        failed: thresholdsError,
+        saved: thresholdsSaved,
+      },
+    ],
+    [
+      GET_COUNTY_VIEW,
+      { data: { countyBoard: board }, failed: viewError, saved: viewSaved },
+    ],
+    [
       GET_NEXT_MEETING,
       { data: { upcomingMeetings: meetings }, failed: meetingsError },
     ],
@@ -251,27 +281,6 @@ function answer({
       if (options.skip) return { data: undefined, loading: false };
       const read = reads.get(document);
       if (read) return answered(read);
-      if (document === GET_COUNTY_THRESHOLDS) {
-        if (thresholdsError) {
-          return { data: undefined, loading: false, error: new Error("down") };
-        }
-        return {
-          data: { countyThresholds: [alpine, SONOMA] },
-          loading: false,
-          // Apollo keeps the cached answer beside a failed check (#1551).
-          error: thresholdsSaved ? new Error("offline") : undefined,
-        };
-      }
-      if (document === GET_COUNTY_VIEW && viewError) {
-        return { data: undefined, loading: false, error: new Error("down") };
-      }
-      if (document === GET_COUNTY_VIEW) {
-        return {
-          data: { countyBoard: board },
-          loading: false,
-          error: viewSaved ? new Error("offline") : undefined,
-        };
-      }
       if (document === COUNTY_SUPERVISORS_AT) {
         return seatLoading
           ? { data: undefined, loading: true }
