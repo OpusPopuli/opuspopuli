@@ -127,6 +127,10 @@
           "label": "gastado por residente, {{vintage}}",
           "why": "Lo que el condado gasta en cada persona a la que sirve."
         },
+        "largest_spending_area": {
+          "label": "área con más gasto, {{vintage}}",
+          "why": "Donde el condado gasta más."
+        },
         "median_household_income": {
           "label": "ingreso familiar mediano",
           "why": "Define lo que los residentes necesitan de los servicios del condado."
@@ -172,7 +176,19 @@
       "meetingRecord": "Registro de reuniones",
       "retrieved": "consultado el {{date}}",
       "ballot_one": "{{date}}, {{count}} medida",
-      "ballot_other": "{{date}}, {{count}} medidas"
+      "ballot_other": "{{date}}, {{count}} medidas",
+      "largestArea": "{{amount}}, el {{share}} de todo el gasto del condado",
+      "closeBehind": "Muy cerca: {{area}}, {{amount}}",
+      "areas": {
+        "spending_general_government": "Gobierno general",
+        "spending_public_protection": "Seguridad pública y justicia",
+        "spending_public_ways": "Carreteras y transporte",
+        "spending_health_sanitation": "Salud y saneamiento",
+        "spending_public_assistance": "Asistencia pública",
+        "spending_education": "Educación",
+        "spending_recreation_culture": "Recreación y cultura",
+        "spending_debt_service": "Pago de deudas"
+      }
     }
   },
   "countiesTitle": "Todos los condados",

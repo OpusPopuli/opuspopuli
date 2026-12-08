@@ -34,6 +34,19 @@ const FIGURES = [
   figure("unincorporated_share", 26.9, { stateValue: null }),
   figure("turnout_registered", 54.55, { stateValue: null }),
   figure("spending_per_resident", 3282, { unit: "usd", stateValue: null }),
+  // The eight spending areas, which show as the largest of them (#1536).
+  ...[
+    "spending_general_government",
+    "spending_public_protection",
+    "spending_public_ways",
+    "spending_health_sanitation",
+    "spending_public_assistance",
+    "spending_education",
+    "spending_recreation_culture",
+    "spending_debt_service",
+  ].map((metric, i) =>
+    figure(metric, (i + 1) * 1_000_000, { unit: "usd", stateValue: null }),
+  ),
   figure("median_age", 42.9, { unit: "years", marginOfError: 0.2 }),
   figure("rent_burden", 9.2, { marginOfError: 10.3 }),
 ];

@@ -24,7 +24,12 @@ import {
 } from "@/lib/graphql/region";
 import type { CountyShapes } from "@/lib/shapes";
 
-jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+// What this device's cache holds, read when a refresh fails (#1536).
+const mockReadQuery = jest.fn();
+jest.mock("@apollo/client/react", () => ({
+  useQuery: jest.fn(),
+  useApolloClient: () => ({ readQuery: mockReadQuery }),
+}));
 const mockReplace = jest.fn();
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace, push: jest.fn() }),
@@ -286,6 +291,7 @@ const sections = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockReplace.mockReset();
+  mockReadQuery.mockReset();
   mockShapes = null;
   mockShapeSettled = true;
   mockPlace = { jurisdictions: [], loading: false, source: null };
@@ -674,10 +680,45 @@ describe("CountyView: Know your county (#1490)", () => {
     ).toBeInTheDocument();
   });
 
+  it("checks the figures with the network on every visit, since the cache is kept (#1536)", () => {
+    answer({ statistics: [SHARE] });
+    render(<CountyView fips="06097" />);
+    const asked = mockUseQuery.mock.calls.find(
+      ([doc]) => doc === GET_COUNTY_STATISTICS,
+    );
+    expect(asked?.[1]).toMatchObject({ fetchPolicy: "cache-and-network" });
+  });
+
   it("has no themes, and no heading, for a county with no figures (§3)", () => {
     answer();
     render(<CountyView fips="06097" />);
     expect(screen.queryByText("Know your county")).not.toBeInTheDocument();
+  });
+
+  it("shows the figures this device holds when a refresh of them fails, offline (#1536)", () => {
+    mockReadQuery.mockImplementation(
+      ({ variables }: { variables: { fips: string } }) =>
+        variables.fips === "06097" ? { countyStatistics: [SHARE] } : null,
+    );
+    answer({ statisticsError: true });
+    render(<CountyView fips="06097" />);
+    expect(screen.getByText("live outside any city")).toBeInTheDocument();
+    expect(
+      screen.queryByText("This county's figures couldn't be loaded just now."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("never stands another county's stored figures in for this one's", () => {
+    mockReadQuery.mockImplementation(
+      ({ variables }: { variables: { fips: string } }) =>
+        variables.fips === "06001" ? { countyStatistics: [SHARE] } : null,
+    );
+    answer({ statisticsError: true });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByText("live outside any city")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("This county's figures couldn't be loaded just now."),
+    ).toBeInTheDocument();
   });
 
   it("says the figures couldn't be read, and still shows the rest of the county", () => {
