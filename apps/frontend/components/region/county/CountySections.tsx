@@ -49,8 +49,8 @@ function useNumber() {
 }
 
 /**
- * Where your effort counts (§2.7): residents per board seat, and the
- * signatures a county initiative needs, each from its own record.
+ * Where your effort counts (§2.7): residents per board seat. The signatures
+ * a county initiative needs are the ballot decision's (#1553).
  */
 export function LeverageSection({
   county,
@@ -82,17 +82,7 @@ export function LeverageSection({
             }}
           />
         )}
-        <SourcedFigure
-          label={t("preview.signatures")}
-          value={nf.format(county.signaturesRequired)}
-          source={{
-            url: county.sourceUrl,
-            date: county.retrievedAt,
-            dateKind: "retrieved",
-          }}
-        />
       </dl>
-      <LawNote law={county.legalBasis ?? null} />
     </Section>
   );
 }
@@ -101,7 +91,7 @@ export function LeverageSection({
  * The law behind the signature figure, when the region names one, and what
  * qualifying means (#1113): it puts a question to the voters, who decide it.
  */
-function LawNote({
+export function LawNote({
   law,
 }: Readonly<{ law: { citation: string; url: string } | null }>) {
   const { t } = useTranslation("map");

@@ -31,6 +31,7 @@ import { useCountyShapesFileState } from "@/lib/shapes/use-shape-file";
 import {
   boardInAct,
   countySections,
+  residentsPerSeat,
   type CountyFacts,
   type CountySection,
 } from "@/lib/region/county-sections";
@@ -50,6 +51,7 @@ import {
   LeverageSection,
 } from "./CountySections";
 import { KnowYourCounty } from "./KnowYourCounty";
+import { Decisions } from "./Decisions";
 
 /**
  * Where each section sits on a wide screen (§2.8): the Act band across the
@@ -73,11 +75,16 @@ function placement(section: CountySection, hasTopRow: boolean): string {
       return `min-[1000px]:col-start-2 ${row}`;
     case "board":
       return `min-[1000px]:col-start-3 ${row}`;
-    case "know":
+    case "decisions":
       // Full width, below the columns.
       return hasTopRow
         ? "min-[1000px]:col-span-3 min-[1000px]:row-start-3"
         : "min-[1000px]:col-span-3 min-[1000px]:row-start-2";
+    case "know":
+      // Full width, below the decisions.
+      return hasTopRow
+        ? "min-[1000px]:col-span-3 min-[1000px]:row-start-4"
+        : "min-[1000px]:col-span-3 min-[1000px]:row-start-3";
   }
 }
 
@@ -197,7 +204,12 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   const activityFailed = Boolean(activityRead.error);
   const facts: CountyFacts = {
     isHome,
-    hasThreshold: true,
+    hasLeverage:
+      residentsPerSeat(
+        county.population,
+        Boolean(county.populationSource),
+        board?.seatCount ?? 0,
+      ) !== null,
     hasShape: shapes !== null,
     boardLoaded: Boolean(board?.loaded),
     hasNextMeeting: meeting !== null || meetingFailed,
@@ -245,6 +257,20 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
           saved={view.stale}
         />
       ) : null,
+    decisions: () => (
+      <Decisions
+        county={county}
+        statistics={statistics}
+        thresholdsSaved={thresholds.stale}
+        reader={{
+          isHome,
+          ownSeat,
+          // The Act band lists them: only then can the money move point there.
+          boardContacts: boardInAct(facts) && (board?.members.length ?? 0) > 0,
+          homeHref: !isHome && homeFips ? countyHref(homeFips) : null,
+        }}
+      />
+    ),
     know: () => (
       <KnowYourCounty
         statistics={statistics}

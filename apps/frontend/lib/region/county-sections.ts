@@ -4,7 +4,7 @@
  *
  * Pure, so "no source, no display" is a property a test can state: a
  * section is listed only when it has sourced data. A county with nothing
- * but its threshold gets the leverage figures and nothing else: no empty
+ * but its threshold gets the ballot decision and nothing else: no empty
  * heading, no "not available yet".
  */
 
@@ -16,14 +16,24 @@ export type CountySection =
   | "leverage"
   | "shape"
   | "board"
+  /**
+   * The board's decisions, each with its stake and the reader's move
+   * (#1553, R8). The ballot decision needs only the county's threshold, so a
+   * county page always has it.
+   */
+  | "decisions"
   /** "Know your county": the sourced figures, in themes (#1490). */
   | "know";
 
 export interface CountyFacts {
   /** Is this the reader's own county? */
   readonly isHome: boolean;
-  /** The county's threshold record loaded: signatures, and maybe population. */
-  readonly hasThreshold: boolean;
+  /**
+   * Residents per seat can be worked out: a sourced population and a loaded
+   * roster. The leverage section's only figure since the signatures moved
+   * to the ballot decision (#1553).
+   */
+  readonly hasLeverage: boolean;
   readonly hasShape: boolean;
   /** A board roster is loaded for this county. */
   readonly boardLoaded: boolean;
@@ -68,20 +78,23 @@ export function boardInAct(facts: CountyFacts): boolean {
 
 /** The sections, in reading order (§2.7). */
 export function countySections(facts: CountyFacts): CountySection[] {
-  const leverage: CountySection[] = facts.hasThreshold ? ["leverage"] : [];
+  const leverage: CountySection[] = facts.hasLeverage ? ["leverage"] : [];
   const shape: CountySection[] = facts.hasShape ? ["shape"] : [];
   const board: CountySection[] =
     facts.boardLoaded && !boardInAct(facts) ? ["board"] : [];
 
-  // Depth below the summary, wherever the county: the themes come last.
-  const know: CountySection[] = facts.hasKnow ? ["know"] : [];
+  // Below the summary, wherever the county: the decisions, then the themes.
+  const below: CountySection[] = [
+    "decisions",
+    ...(facts.hasKnow ? (["know"] as const) : []),
+  ];
 
   if (facts.isHome) {
     const act: CountySection[] = actHasContent(facts) ? ["act"] : [];
-    return [...act, ...leverage, ...shape, ...board, ...know];
+    return [...act, ...leverage, ...shape, ...board, ...below];
   }
   const actLine: CountySection[] = facts.hasNextMeeting ? ["actLine"] : [];
-  return [...actLine, ...shape, ...board, ...leverage, ...know];
+  return [...actLine, ...shape, ...board, ...leverage, ...below];
 }
 
 /**

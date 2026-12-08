@@ -8,7 +8,7 @@ import {
 
 const NOTHING: CountyFacts = {
   isHome: false,
-  hasThreshold: true,
+  hasLeverage: true,
   hasShape: false,
   boardLoaded: false,
   hasNextMeeting: false,
@@ -19,9 +19,17 @@ const NOTHING: CountyFacts = {
 };
 
 describe("county sections (#1477, plan §2.7, §3)", () => {
-  it("gives a county with only its threshold the leverage figures and nothing else", () => {
-    expect(countySections(NOTHING)).toEqual(["leverage"]);
-    expect(countySections({ ...NOTHING, isHome: true })).toEqual(["leverage"]);
+  it("gives a county with only its threshold the ballot decision and nothing else (#1553)", () => {
+    const bare = { ...NOTHING, hasLeverage: false };
+    expect(countySections(bare)).toEqual(["decisions"]);
+    expect(countySections({ ...bare, isHome: true })).toEqual(["decisions"]);
+  });
+
+  it("shows where your effort counts only when residents per seat can be worked out", () => {
+    expect(countySections(NOTHING)).toEqual(["leverage", "decisions"]);
+    expect(countySections({ ...NOTHING, hasLeverage: false })).not.toContain(
+      "leverage",
+    );
   });
 
   it("leads another county with its next meeting line, shape, board, then leverage", () => {
@@ -32,7 +40,7 @@ describe("county sections (#1477, plan §2.7, §3)", () => {
         boardLoaded: true,
         hasNextMeeting: true,
       }),
-    ).toEqual(["actLine", "shape", "board", "leverage"]);
+    ).toEqual(["actLine", "shape", "board", "leverage", "decisions"]);
   });
 
   it("leads your county with what you can do (R3)", () => {
@@ -45,13 +53,13 @@ describe("county sections (#1477, plan §2.7, §3)", () => {
         hasOwnSeat: true,
         hasLegislators: true,
       }),
-    ).toEqual(["act", "leverage", "shape", "board"]);
+    ).toEqual(["act", "leverage", "shape", "board", "decisions"]);
   });
 
   it("puts the board in your Act band when no single seat is yours, and not twice", () => {
     const facts = { ...NOTHING, isHome: true, boardLoaded: true };
     expect(boardInAct(facts)).toBe(true);
-    expect(countySections(facts)).toEqual(["act", "leverage"]);
+    expect(countySections(facts)).toEqual(["act", "leverage", "decisions"]);
   });
 
   it("gives another county no Act band, only the compact line", () => {
@@ -94,7 +102,7 @@ describe("Know your county's place (#1490)", () => {
       hasNextMeeting: true,
       hasKnow: true,
     };
-    expect(countySections(full).at(-1)).toBe("know");
+    expect(countySections(full).slice(-2)).toEqual(["decisions", "know"]);
     expect(countySections({ ...full, isHome: true }).at(-1)).toBe("know");
   });
 
@@ -113,6 +121,7 @@ describe("the next election in your Act band (#1490)", () => {
   it("gives another county no Act line for an election (Q10)", () => {
     expect(countySections({ ...NOTHING, hasNextElection: true })).toEqual([
       "leverage",
+      "decisions",
     ]);
   });
 });

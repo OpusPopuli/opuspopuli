@@ -74,6 +74,53 @@
     "entity": "this county",
     "makeHome": "I live here",
     "madeHome": "Saved as your county, on this device only. Change or clear it from your location at the top of the page.",
+    "decisions": {
+      "yourMove": "Your move",
+      "visitor": {
+        "title": "Is this your county?",
+        "body": "What you can do is on your own county's page, with your own supervisor.",
+        "goHome": "Go to your county",
+        "where": "Tell us where you live"
+      },
+      "money": {
+        "eyebrow": "The board votes on every dollar",
+        "title": "Where {{amount}} goes",
+        "perResident": "That is {{amount}} for every resident, in {{vintage}}.",
+        "chart": "For every $100 the county spent, {{vintage}}",
+        "outside": "Outside these areas",
+        "largest": "{{area}} is the largest area, at {{amount}}.",
+        "working": "Each area's spending divided by the county's total of {{total}}, in whole dollars that add up to $100.",
+        "move": {
+          "title": "Tell your supervisor what matters",
+          "body": "Tell them what you would have the county spend more, or less, on. You can also speak during public comment at a board meeting.",
+          "effort": "About 10 minutes",
+          "writeTo": "Write to {{name}}",
+          "writeBoard": "Contact the board"
+        },
+        "closeBehind": "{{area}} is close behind, at {{amount}}. What counts toward each area is a definition, which could swap two this close."
+      },
+      "ballot": {
+        "eyebrow": "You can go around the board",
+        "title": "What goes on the ballot",
+        "lead": "Voters can put a county law on the ballot themselves, with enough valid signatures.",
+        "signatures": "signatures put a measure on the county ballot",
+        "signaturesSource": "Signature requirement",
+        "registered": "Registered voters",
+        "voted": "Voted, {{election}}",
+        "needed": "Signatures needed",
+        "share": "That is one signature for every {{oneIn}} registered voters.",
+        "shareVoted": "That is one signature for every {{oneIn}} registered voters, or about {{perHundred}} for every 100 people who voted in the {{election}}.",
+        "working": "The registered voters divided by the signatures needed.",
+        "workingVoted": "The registered voters divided by the signatures needed, and the signatures as a share of the ballots cast.",
+        "move": {
+          "title": "Check a petition before you sign",
+          "body": "Scan a petition someone hands you to see what it would really do.",
+          "effort": "A minute to scan, with an account",
+          "scan": "Scan a petition"
+        }
+      },
+      "table": "table {{n}}"
+    },
     "know": {
       "title": "Know your county",
       "lead": "{{name}}, by its sourced figures. Each says why it matters and where it comes from.",
@@ -89,10 +136,6 @@
         "elections": {
           "name": "Elections",
           "teaser": "How few votes decide local outcomes"
-        },
-        "money": {
-          "name": "Money",
-          "teaser": "What the supervisors control"
         },
         "people": {
           "name": "People",
@@ -119,18 +162,6 @@
         "turnout_registered": {
           "label": "turnout, {{vintage}}",
           "why": "Turnout drops sharply in primaries, when many supervisors are elected."
-        },
-        "total_spending": {
-          "label": "spent by the county, {{vintage}}",
-          "why": "The board votes on the county's budget, every year."
-        },
-        "spending_per_resident": {
-          "label": "spent per resident, {{vintage}}",
-          "why": "What the county spends on each person it serves."
-        },
-        "largest_spending_area": {
-          "label": "largest area of spending, {{vintage}}",
-          "why": "Where the county spends the most."
         },
         "median_household_income": {
           "label": "median household income",
@@ -178,8 +209,6 @@
       "retrieved": "retrieved {{date}}",
       "ballot_one": "{{date}}, {{count}} measure",
       "ballot_other": "{{date}}, {{count}} measures",
-      "largestArea": "{{amount}}, {{share}} of all the county's spending",
-      "closeBehind": "Close behind: {{area}}, {{amount}}",
       "areas": {
         "spending_general_government": "General government",
         "spending_public_protection": "Public safety and justice",

@@ -74,6 +74,53 @@
     "entity": "este condado",
     "makeHome": "Vivo aquí",
     "madeHome": "Guardado como tu condado, solo en este dispositivo. Cámbialo o bórralo desde tu ubicación arriba en la página.",
+    "decisions": {
+      "yourMove": "Lo que puedes hacer",
+      "visitor": {
+        "title": "¿Es este tu condado?",
+        "body": "Lo que puedes hacer está en la página de tu propio condado, con tu propio supervisor.",
+        "goHome": "Ir a tu condado",
+        "where": "Dinos dónde vives"
+      },
+      "money": {
+        "eyebrow": "La junta vota cada dólar",
+        "title": "Adónde van {{amount}}",
+        "perResident": "Son {{amount}} por cada residente, en {{vintage}}.",
+        "chart": "Por cada $100 que gastó el condado, {{vintage}}",
+        "outside": "Fuera de estas áreas",
+        "largest": "{{area}} es el área más grande, con {{amount}}.",
+        "working": "El gasto de cada área dividido entre el total del condado, {{total}}, en dólares enteros que suman $100.",
+        "move": {
+          "title": "Dile a tu supervisor qué te importa",
+          "body": "Dile en qué quisieras que el condado gaste más, o menos. También puedes hablar durante el comentario público en una reunión de la junta.",
+          "effort": "Unos 10 minutos",
+          "writeTo": "Escribir a {{name}}",
+          "writeBoard": "Contactar a la junta"
+        },
+        "closeBehind": "{{area}} le sigue de cerca, con {{amount}}. Lo que cuenta en cada área es una definición, que podría invertir dos tan cercanas."
+      },
+      "ballot": {
+        "eyebrow": "Puedes pasar por encima de la junta",
+        "title": "Qué llega a la boleta",
+        "lead": "Los votantes pueden llevar una ley del condado a la boleta por sí mismos, con suficientes firmas válidas.",
+        "signatures": "firmas llevan una medida a la boleta del condado",
+        "signaturesSource": "Requisito de firmas",
+        "registered": "Votantes registrados",
+        "voted": "Votaron, {{election}}",
+        "needed": "Firmas necesarias",
+        "share": "Es una firma por cada {{oneIn}} votantes registrados.",
+        "shareVoted": "Es una firma por cada {{oneIn}} votantes registrados, o unas {{perHundred}} por cada 100 personas que votaron en {{election}}.",
+        "working": "Los votantes registrados divididos entre las firmas necesarias.",
+        "workingVoted": "Los votantes registrados divididos entre las firmas necesarias, y las firmas como proporción de las boletas emitidas.",
+        "move": {
+          "title": "Revisa una petición antes de firmar",
+          "body": "Escanea una petición que te entreguen para ver qué haría en realidad.",
+          "effort": "Un minuto para escanear, con una cuenta",
+          "scan": "Escanear una petición"
+        }
+      },
+      "table": "tabla {{n}}"
+    },
     "know": {
       "title": "Conoce tu condado",
       "lead": "{{name}}, según sus cifras con fuente. Cada una dice por qué importa y de dónde viene.",
@@ -89,10 +136,6 @@
         "elections": {
           "name": "Elecciones",
           "teaser": "Qué pocos votos deciden los resultados locales"
-        },
-        "money": {
-          "name": "Dinero",
-          "teaser": "Lo que controlan los supervisores"
         },
         "people": {
           "name": "Personas",
@@ -119,18 +162,6 @@
         "turnout_registered": {
           "label": "participación, {{vintage}}",
           "why": "La participación cae mucho en las primarias, cuando se elige a muchos supervisores."
-        },
-        "total_spending": {
-          "label": "gastado por el condado, {{vintage}}",
-          "why": "La junta vota el presupuesto del condado, cada año."
-        },
-        "spending_per_resident": {
-          "label": "gastado por residente, {{vintage}}",
-          "why": "Lo que el condado gasta en cada persona a la que sirve."
-        },
-        "largest_spending_area": {
-          "label": "área con más gasto, {{vintage}}",
-          "why": "Donde el condado gasta más."
         },
         "median_household_income": {
           "label": "ingreso familiar mediano",
@@ -178,8 +209,6 @@
       "retrieved": "consultado el {{date}}",
       "ballot_one": "{{date}}, {{count}} medida",
       "ballot_other": "{{date}}, {{count}} medidas",
-      "largestArea": "{{amount}}, el {{share}} de todo el gasto del condado",
-      "closeBehind": "Muy cerca: {{area}}, {{amount}}",
       "areas": {
         "spending_general_government": "Gobierno general",
         "spending_public_protection": "Seguridad pública y justicia",
