@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useId,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { CountyStatistic } from "@/lib/graphql/counties";
 import {
@@ -15,8 +9,6 @@ import {
   type CivicActivity,
   marginWorthShowing,
   themesOf,
-  type FigureFormat,
-  type LargestArea as LargestAreaOf,
   type ThemeFigure,
   type ThemeGroup,
 } from "@/lib/region/county-themes";
@@ -24,7 +16,7 @@ import { stateOfCounty } from "@/lib/region/state-fips";
 import { SourceLink } from "@/components/map/ShapeSources";
 import { MeasureLinks } from "./CountySections";
 import { useDates } from "@/lib/use-dates";
-import { localeOf } from "@/lib/format";
+import { useFigureFormat as useFormat } from "./useFigureFormat";
 
 /** Where the themes become a grid of cards rather than collapsed sections. */
 const WIDE = "(min-width: 1000px)";
@@ -50,39 +42,6 @@ function useWide(): boolean {
     () => window.matchMedia(WIDE).matches,
     () => false,
   );
-}
-
-/**
- * A figure's value as a reader reads it. The figures are American, so
- * money and grouping follow US conventions in either language ($104,674,
- * not 104.674 US$), with the reader's language for the words.
- */
-function useFormat(): (value: number, format: FigureFormat) => string {
-  const { i18n } = useTranslation("map");
-  return useMemo(() => {
-    const locale = localeOf(i18n.language);
-    const formats: Record<FigureFormat, Intl.NumberFormat> = {
-      percent: new Intl.NumberFormat(locale, {
-        style: "percent",
-        maximumFractionDigits: 1,
-      }),
-      usd: new Intl.NumberFormat(locale, {
-        style: "currency",
-        currency: "USD",
-        maximumFractionDigits: 0,
-      }),
-      usdCompact: new Intl.NumberFormat(locale, {
-        style: "currency",
-        currency: "USD",
-        notation: "compact",
-        maximumFractionDigits: 2,
-      }),
-      number: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
-      years: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
-    };
-    return (value, format) =>
-      formats[format].format(format === "percent" ? value / 100 : value);
-  }, [i18n.language]);
 }
 
 /** The name of the state a county is in, in the reader's language, or null. */
@@ -281,16 +240,12 @@ function Figure({
   return (
     <div data-metric={figure.metric}>
       <dt className="text-sm text-content">{label}</dt>
-      {figure.largest ? (
-        <LargestArea figure={figure} largest={figure.largest} />
-      ) : (
-        <dd className="font-serif text-2xl tabular-nums text-content">
-          {format(s.value, figure.format)}
-          {margin && (
-            <span className="ml-2 text-sm text-content-dim">{margin}</span>
-          )}
-        </dd>
-      )}
+      <dd className="font-serif text-2xl tabular-nums text-content">
+        {format(s.value, figure.format)}
+        {margin && (
+          <span className="ml-2 text-sm text-content-dim">{margin}</span>
+        )}
+      </dd>
       <dd className="text-sm text-content-dim">
         {t(`countyView.know.figures.${figure.metric}.why`)}
       </dd>
@@ -323,44 +278,6 @@ function Figure({
         })}
       </dd>
     </div>
-  );
-}
-
-/**
- * The largest spending area (#1536): its name, what the county spent on it
- * with its share of the county's total spending, and the runner-up when it
- * is close behind.
- */
-function LargestArea({
-  figure,
-  largest,
-}: Readonly<{ figure: ThemeFigure; largest: LargestAreaOf }>) {
-  const { t } = useTranslation("map");
-  const format = useFormat();
-  const amount = format(figure.statistic.value, "usdCompact");
-  const { runnerUp } = largest;
-  return (
-    <>
-      <dd className="font-serif text-2xl text-content">
-        {t(`countyView.know.areas.${largest.area}`)}
-      </dd>
-      <dd className="text-sm tabular-nums text-content">
-        {largest.share === null
-          ? amount
-          : t("countyView.know.largestArea", {
-              amount,
-              share: format(largest.share * 100, "percent"),
-            })}
-      </dd>
-      {runnerUp && (
-        <dd className="text-sm tabular-nums text-content-dim">
-          {t("countyView.know.closeBehind", {
-            area: t(`countyView.know.areas.${runnerUp.area}`),
-            amount: format(runnerUp.statistic.value, "usdCompact"),
-          })}
-        </dd>
-      )}
-    </>
   );
 }
 

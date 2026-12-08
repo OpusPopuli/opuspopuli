@@ -74,6 +74,55 @@
     "entity": "este condado",
     "makeHome": "Vivo aquí",
     "madeHome": "Guardado como tu condado, solo en este dispositivo. Cámbialo o bórralo desde tu ubicación arriba en la página.",
+    "decisions": {
+      "yourMove": "Lo que puedes hacer",
+      "visitor": {
+        "title": "¿Es este tu condado?",
+        "body": "Lo que puedes hacer está en la página de tu propio condado, con tu propio supervisor.",
+        "goHome": "Ir a tu condado",
+        "where": "Dinos dónde vives"
+      },
+      "money": {
+        "eyebrow": "La junta vota cada dólar",
+        "title": "A dónde van {{amount}}",
+        "perResident": "Son {{amount}} por cada residente, en {{vintage}}.",
+        "lead": "El estado exige buena parte, pero la junta decide el resto cada año, y antes escucha al público.",
+        "chart": "Por cada $100 que gastó el condado, {{vintage}}",
+        "outside": "Fuera de estas áreas",
+        "largest": "{{area}} es el área más grande, con {{amount}}.",
+        "working": "El gasto de cada área dividido entre el total del condado, {{total}}, en dólares enteros que suman $100.",
+        "move": {
+          "title": "Dile a tu supervisor qué te importa",
+          "body": "Escribe antes de que la junta apruebe el presupuesto del próximo año. También puedes hablar durante el comentario público en cualquier reunión.",
+          "effort": "Unos 10 minutos",
+          "writeTo": "Escribir a {{name}}",
+          "writeBoard": "Contactar a la junta"
+        }
+      },
+      "ballot": {
+        "eyebrow": "Puedes pasar por encima de la junta",
+        "title": "Qué llega a la boleta",
+        "when": "En cualquier momento, por petición",
+        "lead": "Los votantes pueden llevar una ley del condado a la boleta por sí mismos, con suficientes firmas válidas.",
+        "signatures": "firmas llevan una medida a la boleta del condado",
+        "signaturesSource": "Requisito de firmas",
+        "registered": "Votantes registrados",
+        "voted": "Votaron, {{election}}",
+        "needed": "Firmas necesarias",
+        "share": "Es 1 de cada {{oneIn}} votantes registrados.",
+        "shareVoted": "Es 1 de cada {{oneIn}} votantes registrados, o unas {{perHundred}} de cada 100 personas que votaron en {{election}}.",
+        "working": "Las firmas necesarias, comparadas con los votantes registrados.",
+        "workingVoted": "Las firmas necesarias, comparadas con los votantes registrados y con las boletas emitidas.",
+        "move": {
+          "title": "Firma, o inicia, una petición",
+          "body": "Escanea una petición que te entreguen para ver qué haría en realidad, o lee cómo empieza una medida del condado.",
+          "effort": "Un minuto para escanear",
+          "scan": "Escanear una petición",
+          "how": "Cómo funciona"
+        }
+      },
+      "table": "tabla {{n}}"
+    },
     "know": {
       "title": "Conoce tu condado",
       "lead": "{{name}}, según sus cifras con fuente. Cada una dice por qué importa y de dónde viene.",
@@ -89,10 +138,6 @@
         "elections": {
           "name": "Elecciones",
           "teaser": "Qué pocos votos deciden los resultados locales"
-        },
-        "money": {
-          "name": "Dinero",
-          "teaser": "Lo que controlan los supervisores"
         },
         "people": {
           "name": "Personas",
@@ -119,18 +164,6 @@
         "turnout_registered": {
           "label": "participación, {{vintage}}",
           "why": "La participación cae mucho en las primarias, cuando se elige a muchos supervisores."
-        },
-        "total_spending": {
-          "label": "gastado por el condado, {{vintage}}",
-          "why": "La junta vota el presupuesto del condado, cada año."
-        },
-        "spending_per_resident": {
-          "label": "gastado por residente, {{vintage}}",
-          "why": "Lo que el condado gasta en cada persona a la que sirve."
-        },
-        "largest_spending_area": {
-          "label": "área con más gasto, {{vintage}}",
-          "why": "Donde el condado gasta más."
         },
         "median_household_income": {
           "label": "ingreso familiar mediano",
@@ -178,8 +211,6 @@
       "retrieved": "consultado el {{date}}",
       "ballot_one": "{{date}}, {{count}} medida",
       "ballot_other": "{{date}}, {{count}} medidas",
-      "largestArea": "{{amount}}, el {{share}} de todo el gasto del condado",
-      "closeBehind": "Muy cerca: {{area}}, {{amount}}",
       "areas": {
         "spending_general_government": "Gobierno general",
         "spending_public_protection": "Seguridad pública y justicia",

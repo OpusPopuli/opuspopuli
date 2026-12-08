@@ -364,19 +364,25 @@ describe("CountyView: the law and what qualifying means (#1113)", () => {
 });
 
 describe("CountyView (#1477)", () => {
-  it("renders a county with only its threshold as leverage alone (plan §3)", () => {
+  it("renders a county with only its threshold as its ballot decision alone (plan §3, #1553)", () => {
     answer();
     render(<CountyView fips="06003" />);
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Alpine County" }),
     ).toBeInTheDocument();
-    expect(sections()).toEqual(["leverage"]);
+    expect(sections()).toEqual(["decisions"]);
     // No board, so no residents-per-seat figure, and no empty headings.
     expect(screen.queryByText(/Residents per seat/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/The board/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/What you can do/)).not.toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    expect(
+      screen.queryByRole("region", { name: /The board/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "What you can do" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ).toEqual(["What goes on the ballot"]);
     expect(screen.getByText("62")).toBeInTheDocument();
   });
 
@@ -385,7 +391,13 @@ describe("CountyView (#1477)", () => {
     answer({ board: BOARD, meetings: [MEETING] });
     render(<CountyView fips="06097" />);
 
-    expect(sections()).toEqual(["actLine", "shape", "board", "leverage"]);
+    expect(sections()).toEqual([
+      "actLine",
+      "shape",
+      "board",
+      "leverage",
+      "decisions",
+    ]);
     expect(screen.getByText(/Next board meeting: /)).toBeInTheDocument();
     expect(screen.queryByText("What you can do")).not.toBeInTheDocument();
     const board = screen.getByRole("region", { name: "The board: 5 seats" });
@@ -418,8 +430,8 @@ describe("CountyView (#1477)", () => {
   });
 
   it("puts the columns in the first row when there's no Act row", () => {
-    answer();
-    render(<CountyView fips="06003" />);
+    answer({ board: BOARD });
+    render(<CountyView fips="06097" />);
     expect(
       document.querySelector('[data-section="leverage"]')?.className,
     ).toContain("min-[1000px]:row-start-1");
@@ -435,7 +447,13 @@ describe("CountyView (#1477)", () => {
     answer({ board: BOARD, meetings: [MEETING], seat: [member("m3", "3")] });
     render(<CountyView fips="06097" />);
 
-    expect(sections()).toEqual(["act", "leverage", "shape", "board"]);
+    expect(sections()).toEqual([
+      "act",
+      "leverage",
+      "shape",
+      "board",
+      "decisions",
+    ]);
     const act = screen.getByRole("region", { name: "What you can do" });
     expect(within(act).getByText("Your board member")).toBeInTheDocument();
     expect(within(act).getByText("Member 3")).toBeInTheDocument();
@@ -752,7 +770,7 @@ describe("CountyView: Know your county (#1490)", () => {
     expect(
       screen.getByText("This county's figures couldn't be loaded just now."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Where your effort counts")).toBeInTheDocument();
+    expect(screen.getByText("What goes on the ballot")).toBeInTheDocument();
   });
 
   const MEETINGS: CountyActivityData = {
@@ -1090,7 +1108,13 @@ describe("CountyView: a saved copy, said as one (#1551)", () => {
       .getByRole("heading", { name: "Where your effort counts" })
       .closest("section") as HTMLElement;
     expect(within(leverage).getByText(SAVED)).toBeInTheDocument();
-    expect(within(leverage).getByText("19,746")).toBeInTheDocument();
+    expect(within(leverage).getByText("97,075")).toBeInTheDocument();
+    // The signatures are the thresholds' too, in the ballot decision.
+    const ballot = screen
+      .getByRole("heading", { name: "What goes on the ballot" })
+      .closest("section") as HTMLElement;
+    expect(within(ballot).getByText(SAVED)).toBeInTheDocument();
+    expect(within(ballot).getByText("19,746")).toBeInTheDocument();
   });
 
   it("says the board is the device's saved copy when its check failed", () => {
