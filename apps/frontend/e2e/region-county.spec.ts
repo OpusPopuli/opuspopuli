@@ -216,8 +216,13 @@ test.describe("County page (#1477), signed out", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Alpine County" }),
     ).toBeVisible();
+    // Without seats there are no residents per seat; what goes on the
+    // ballot stands alone (#1553).
     await expect(page.locator("[data-section]")).toHaveCount(1);
-    await expect(page.locator('[data-section="leverage"]')).toBeVisible();
+    await expect(page.locator('[data-section="decisions"]')).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "What goes on the ballot" }),
+    ).toBeVisible();
     await expect(page.getByText(/The board/)).toHaveCount(0);
   });
 
