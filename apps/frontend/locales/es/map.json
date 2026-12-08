@@ -88,7 +88,7 @@
         "title_other": "Quién ocupa los {{count}} escaños",
         "titleUnknown": "Quién ocupa los escaños",
         "when": "Próxima elección: {{date}}",
-        "lead": "Los votantes del condado eligen a quienes forman la junta.",
+        "lead": "Los votantes del condado eligen a los miembros de la junta.",
         "skipped": "de cada 100 votantes registrados no votaron en {{election}}",
         "voted": "Votaron",
         "didNot": "No votaron",
@@ -98,7 +98,9 @@
           "body": "Regístrate, o actualiza tu dirección, antes del {{date}}.",
           "effort": "Unos minutos",
           "calendar": "Fechas y plazos de la elección"
-        }
+        },
+        "workingPublished": "La participación de los votantes registrados, tal como se publicó, en votantes enteros que suman 100.",
+        "whenSource": "Calendario electoral"
       },
       "money": {
         "eyebrow": "La junta vota cada dólar",
@@ -116,17 +118,16 @@
         "closeBehind": "{{area}} le sigue de cerca, con {{amount}}. Lo que cuenta en cada área es una definición, que podría invertir dos tan cercanas."
       },
       "land": {
-        "eyebrow": "El uso del suelo lo decide la junta",
+        "eyebrow": "Vivienda y uso del suelo",
         "title": "Qué se construye, y dónde",
-        "lead": "La junta fija las reglas de uso del suelo que influyen en los alquileres.",
-        "burdened": "de cada 100 hogares alquilan y pagan el 30 % o más de sus ingresos en ello",
+        "lead": "Lo que cuesta la vivienda aquí, y cuántas personas viven fuera de cualquier ciudad.",
+        "burdened": "de cada 100 hogares alquilan y pagan el 30 % o más de sus ingresos en el alquiler",
         "stretched": "Alquilan y pagan el 30 % o más",
         "otherRenters": "Otros inquilinos",
         "owners": "Son dueños de su vivienda",
         "working": "El {{renters}} de los hogares alquila, y el {{burdened}} de los inquilinos paga el 30 % o más de sus ingresos en alquiler: las dos cifras multiplicadas, en hogares enteros que suman 100.",
         "outside": "{{people}} personas ({{share}}) viven fuera de cualquier ciudad.",
         "outsideShare": "El {{share}} de los residentes vive fuera de cualquier ciudad.",
-        "outsideWhy": "Para ellos, la junta es su único gobierno local.",
         "rent": "alquiler mensual mediano",
         "move": {
           "title": "Dile a tu supervisor qué debería construirse",
@@ -176,7 +177,8 @@
       "table": "tabla {{n}}",
       "writeTo": "Escribir a {{name}}",
       "writeBoard": "Contactar a la junta",
-      "recent": "Medidas en las boletas recientes del condado"
+      "recent": "Medidas en las boletas recientes del condado",
+      "ofHundred": "{{count}} de 100"
     },
     "figures": {
       "title": "Cada cifra, con su fuente",

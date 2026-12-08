@@ -88,7 +88,7 @@
         "title_other": "Who holds the {{count}} seats",
         "titleUnknown": "Who holds the seats",
         "when": "Next election: {{date}}",
-        "lead": "The county's voters choose who sits on the board.",
+        "lead": "The board's members are chosen by the county's voters.",
         "skipped": "of every 100 registered voters didn't vote in the {{election}}",
         "voted": "Voted",
         "didNot": "Didn't vote",
@@ -98,7 +98,9 @@
           "body": "Register, or update your address, by {{date}}.",
           "effort": "A few minutes",
           "calendar": "Election dates and deadlines"
-        }
+        },
+        "workingPublished": "The turnout of registered voters, as published, in whole voters that add up to 100.",
+        "whenSource": "Election calendar"
       },
       "money": {
         "eyebrow": "The board votes on every dollar",
@@ -116,9 +118,9 @@
         "closeBehind": "{{area}} is close behind, at {{amount}}. What counts toward each area is a definition, which could swap two this close."
       },
       "land": {
-        "eyebrow": "Land use is the board's call",
+        "eyebrow": "Housing and land use",
         "title": "What gets built, and where",
-        "lead": "The board sets the land-use rules that shape rents.",
+        "lead": "What housing costs here, and how many people live outside any city.",
         "burdened": "of every 100 households rent and pay 30% or more of their income on it",
         "stretched": "Rent, and pay 30% or more",
         "otherRenters": "Other renters",
@@ -126,7 +128,6 @@
         "working": "{{renters}} of households rent, and {{burdened}} of renters pay 30% or more of their income on rent: the two multiplied, in whole households that add up to 100.",
         "outside": "{{people}} people ({{share}}) live outside any city.",
         "outsideShare": "{{share}} of residents live outside any city.",
-        "outsideWhy": "For them, the board is their only local government.",
         "rent": "median monthly rent",
         "move": {
           "title": "Tell your supervisor what should be built",
@@ -176,7 +177,8 @@
       "table": "table {{n}}",
       "writeTo": "Write to {{name}}",
       "writeBoard": "Contact the board",
-      "recent": "Measures on the county's recent ballots"
+      "recent": "Measures on the county's recent ballots",
+      "ofHundred": "{{count}} of 100"
     },
     "figures": {
       "title": "Every figure, with its source",

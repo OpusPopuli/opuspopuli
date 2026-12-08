@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { CountyStatistic } from "@/lib/graphql/counties";
 import {
   landStakeOf,
+  marginWorthShowing,
   type HouseholdSplit,
   type LandStake,
 } from "@/lib/region/county-decisions";
@@ -76,18 +77,27 @@ function Households({ split }: Readonly<{ split: HouseholdSplit }>) {
             key: "stretched",
             label: t("countyView.decisions.land.stretched"),
             count: split.burdened,
+            figure: t("countyView.decisions.ofHundred", {
+              count: split.burdened,
+            }),
             tone: "bg-content",
           },
           {
             key: "otherRenters",
             label: t("countyView.decisions.land.otherRenters"),
             count: split.otherRenters,
+            figure: t("countyView.decisions.ofHundred", {
+              count: split.otherRenters,
+            }),
             tone: "bg-content-dim",
           },
           {
             key: "owners",
             label: t("countyView.decisions.land.owners"),
             count: split.owners,
+            figure: t("countyView.decisions.ofHundred", {
+              count: split.owners,
+            }),
             tone: "border border-content-dim bg-transparent",
           },
         ]}
@@ -115,10 +125,7 @@ function Outside({
             people: format(outside.people.value, "number"),
             share,
           })
-        : t("countyView.decisions.land.outsideShare", { share })}{" "}
-      <span className="text-content-dim">
-        {t("countyView.decisions.land.outsideWhy")}
-      </span>
+        : t("countyView.decisions.land.outsideShare", { share })}
     </p>
   );
 }
@@ -134,7 +141,15 @@ function Rent({
     <p className="text-sm text-content">
       <span className="font-semibold tabular-nums">
         {format(rent.value, "usd")}
-      </span>{" "}
+      </span>
+      {marginWorthShowing(rent) && (
+        <span className="text-content-dim">
+          {" "}
+          {t("countyView.figures.margin", {
+            margin: format(rent.marginOfError as number, "usd"),
+          })}
+        </span>
+      )}{" "}
       {t("countyView.decisions.land.rent")}
       {rent.stateValue !== null && stateName && (
         <span className="text-content-dim">

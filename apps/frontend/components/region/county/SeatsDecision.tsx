@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { CountyStatistic, NextElection } from "@/lib/graphql/counties";
 import { seatsStakeOf, type SeatsStake } from "@/lib/region/county-decisions";
 import { useDates } from "@/lib/use-dates";
+import { SourceLink } from "@/components/map/ShapeSources";
 import { useFigureFormat } from "./useFigureFormat";
 import {
   DecisionRow,
@@ -38,9 +39,12 @@ export function SeatsDecision({
   reader: DecisionReader;
 }>) {
   const { t } = useTranslation("map");
-  const { formatDate } = useDates();
+  const { formatDate, retrievedOn } = useDates();
   const stake = seatsStakeOf(statistics);
   if (!stake) return null;
+  // A county's own special election may carry only measures: its date
+  // isn't the seats' (R4).
+  const next = election && !election.countySpecial ? election : null;
   return (
     <DecisionRow
       id="decision-seats"
@@ -51,11 +55,30 @@ export function SeatsDecision({
           : t("countyView.decisions.seats.titleUnknown")
       }
       when={
-        election
+        next
           ? t("countyView.decisions.seats.when", {
-              date: formatDate(election.date),
+              date: formatDate(next.date),
             })
           : undefined
+      }
+      whenSource={
+        next && (
+          <>
+            <SourceLink
+              source={{
+                name: next.name,
+                url: next.sourceUrl,
+                retrievedAt: next.retrievedAt,
+              }}
+            >
+              {t("countyView.decisions.seats.whenSource")}
+            </SourceLink>
+            {", "}
+            {t("countyView.figures.retrieved", {
+              date: retrievedOn(next.retrievedAt),
+            })}
+          </>
+        )
       }
       lead={<p>{t("countyView.decisions.seats.lead")}</p>}
       stake={<SeatsStakeView stake={stake} />}
@@ -99,9 +122,17 @@ function SeatsStakeView({ stake }: Readonly<{ stake: SeatsStake }>) {
         ]}
       />
       <p className="text-xs text-content-dim">
-        {t("countyView.decisions.seats.working")}
+        {stake.turnout
+          ? t("countyView.decisions.seats.workingPublished")
+          : t("countyView.decisions.seats.working")}
       </p>
-      <Sources figures={[stake.registered, stake.ballots]} />
+      <Sources
+        figures={[
+          stake.registered,
+          stake.ballots,
+          ...(stake.turnout ? [stake.turnout] : []),
+        ]}
+      />
     </>
   );
 }

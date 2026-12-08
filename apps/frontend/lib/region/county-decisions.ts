@@ -87,6 +87,20 @@ export function apportion(values: readonly number[], total: number): number[] {
 
 const sameYear = (s: CountyStatistic, vintage: string) => s.vintage === vintage;
 
+const isShare = (s: CountyStatistic) => s.value >= 0 && s.value <= 100;
+
+/**
+ * Whether a figure's margin of error is worth showing beside it: when it is
+ * a tenth of the figure or more. A small county's ACS estimate can be
+ * uncertain enough to change what it says (Alpine's rent burden, 9.2% ±
+ * 10.3); a large county's ±0.2 would only clutter.
+ */
+export function marginWorthShowing(statistic: CountyStatistic): boolean {
+  const { marginOfError, value } = statistic;
+  if (marginOfError === null || marginOfError <= 0) return false;
+  return marginOfError >= Math.abs(value) * 0.1;
+}
+
 /**
  * Where the county's money goes (#1553): its total, with spending per
  * resident for the same year, and every $100 split by area when it can be.
@@ -211,6 +225,12 @@ export interface SeatsStake {
   readonly registered: CountyStatistic;
   /** Ballots cast at the same election as the registration. */
   readonly ballots: CountyStatistic;
+  /**
+   * The turnout as its source publishes it, for the same election, when
+   * loaded: the shares are drawn from it, so the row and the list of every
+   * figure give one turnout, not one published and one worked out.
+   */
+  readonly turnout: CountyStatistic | null;
   /** Of every 100 registered voters, how many voted; whole, summing to 100. */
   readonly voted: number;
   readonly skipped: number;
@@ -237,11 +257,17 @@ export function seatsStakeOf(
       s.value <= registered.value,
   );
   if (!ballots) return null;
-  const [voted, skipped] = apportion(
-    [ballots.value, registered.value - ballots.value],
-    100,
-  );
-  return { registered, ballots, voted, skipped };
+  const turnout =
+    statistics.find(
+      (s) =>
+        s.metric === "turnout_registered" &&
+        sameYear(s, registered.vintage) &&
+        isShare(s),
+    ) ?? null;
+  const [voted, skipped] = turnout
+    ? apportion([turnout.value, 100 - turnout.value], 100)
+    : apportion([ballots.value, registered.value - ballots.value], 100);
+  return { registered, ballots, turnout, voted, skipped };
 }
 
 /** Every 100 households, by whether they rent and are stretched by it. */
@@ -265,8 +291,6 @@ export interface LandStake {
   /** Every figure the stake is built from, for its sources. */
   readonly sources: readonly CountyStatistic[];
 }
-
-const isShare = (s: CountyStatistic) => s.value >= 0 && s.value <= 100;
 
 /**
  * What gets built, and where (#1553): who rents and is stretched by it, who
@@ -309,6 +333,12 @@ function householdsOf(
 ): HouseholdSplit | null {
   if (!renterShare || !rentBurden) return null;
   if (!isShare(renterShare) || !isShare(rentBurden)) return null;
+  // An estimate as uncertain as its margin says (a small county's survey)
+  // isn't drawn as so many exact households; the list of every figure
+  // gives it with its margin.
+  if (marginWorthShowing(renterShare) || marginWorthShowing(rentBurden)) {
+    return null;
+  }
   if (!sameYear(rentBurden, renterShare.vintage)) return null;
   const renters = renterShare.value;
   const stretched = (renters * rentBurden.value) / 100;

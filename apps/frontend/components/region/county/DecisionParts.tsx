@@ -47,6 +47,7 @@ export function DecisionRow({
   title,
   saved = false,
   when,
+  whenSource,
   lead,
   stake,
   move,
@@ -58,6 +59,8 @@ export function DecisionRow({
   saved?: boolean;
   /** When the decision is made; only with a source (R4). */
   when?: string;
+  /** Where the "when" comes from, cited beside it. */
+  whenSource?: ReactNode;
   lead: ReactNode;
   stake: ReactNode;
   move: ReactNode;
@@ -84,6 +87,9 @@ export function DecisionRow({
             />
             {when}
           </p>
+        )}
+        {when && whenSource && (
+          <p className="text-xs text-content-dim">{whenSource}</p>
         )}
         <div className="space-y-2 text-sm text-content-dim">{lead}</div>
       </div>

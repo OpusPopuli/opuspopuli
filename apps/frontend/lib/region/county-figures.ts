@@ -15,6 +15,8 @@ import type {
 } from "@/lib/graphql/counties";
 import { SPENDING_AREAS } from "./county-decisions";
 
+export { marginWorthShowing } from "./county-decisions";
+
 /** How a figure's value is written. */
 export type FigureFormat =
   | "percent"
@@ -90,18 +92,6 @@ export function listOf(statistics: readonly CountyStatistic[]): ListRow[] {
     if (metric === SIGNATURES_AFTER) row.push({ kind: "signatures" });
     return row;
   });
-}
-
-/**
- * Whether a figure's margin of error is worth showing beside it: when it is
- * a tenth of the figure or more. A small county's ACS estimate can be
- * uncertain enough to change what it says (Alpine's rent burden, 9.2% ±
- * 10.3); a large county's ±0.2 would only clutter.
- */
-export function marginWorthShowing(statistic: CountyStatistic): boolean {
-  const { marginOfError, value } = statistic;
-  if (marginOfError === null || marginOfError <= 0) return false;
-  return marginOfError >= Math.abs(value) * 0.1;
 }
 
 /**

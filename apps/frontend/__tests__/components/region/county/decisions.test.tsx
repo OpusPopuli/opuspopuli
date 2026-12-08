@@ -436,6 +436,41 @@ describe("Decisions (#1553)", () => {
       ).toHaveLength(1);
     });
 
+    it("doesn't date the seats by a county special election, which may carry only measures (R4)", () => {
+      render(
+        <Decisions
+          county={COUNTY}
+          statistics={SONOMA}
+          election={{ ...ELECTION_NEXT, countySpecial: true }}
+          reader={HOME}
+        />,
+      );
+      expect(screen.queryByText(/Next election/)).not.toBeInTheDocument();
+    });
+
+    it("uses the published turnout when it's loaded, so the page gives one turnout", () => {
+      const turnout = {
+        ...SONOMA.find((s) => s.metric === "registered_voters")!,
+        metric: "turnout_registered",
+        value: 60,
+        unit: "percent",
+      };
+      render(
+        <Decisions
+          county={COUNTY}
+          statistics={[...SONOMA, turnout]}
+          reader={HOME}
+        />,
+      );
+      const seats = decision("Who holds the seats");
+      expect(within(seats).getByText("40")).toBeInTheDocument();
+      expect(
+        within(seats).getByText(
+          "The turnout of registered voters, as published, in whole voters that add up to 100.",
+        ),
+      ).toBeInTheDocument();
+    });
+
     it("dates the next election, from its calendar", () => {
       render(
         <Decisions
@@ -450,6 +485,11 @@ describe("Decisions (#1553)", () => {
           "Next election: Mar 7, 2028",
         ),
       ).toBeInTheDocument();
+      expect(
+        within(decision("Who holds the seats")).getByRole("link", {
+          name: /Election calendar/,
+        }),
+      ).toHaveAttribute("href", "https://sos.example.gov/calendar");
     });
 
     it("asks the reader to register by the calendar's deadline while it's ahead", () => {
@@ -533,9 +573,9 @@ describe("Decisions (#1553)", () => {
           .getAllByRole("listitem")
           .map((li) => li.textContent),
       ).toEqual([
-        "Rent, and pay 30% or more",
-        "Other renters",
-        "Own their home",
+        "Rent, and pay 30% or more20 of 100",
+        "Other renters17 of 100",
+        "Own their home63 of 100",
       ]);
       expect(within(land).getByText("20")).toBeInTheDocument();
       expect(
@@ -547,6 +587,20 @@ describe("Decisions (#1553)", () => {
         within(land).getByText("130,309 people (26.9%) live outside any city."),
       ).toBeInTheDocument();
       expect(within(land).getByText(/California: \$2,036/)).toBeInTheDocument();
+    });
+
+    it("doesn't draw households from an estimate as uncertain as a small county's", () => {
+      const uncertain = FULL.map((s) =>
+        s.metric === "rent_burden"
+          ? { ...s, value: 9.2, marginOfError: 10.3 }
+          : s,
+      );
+      render(
+        <Decisions county={COUNTY} statistics={uncertain} reader={HOME} />,
+      );
+      const land = decision("What gets built, and where");
+      expect(within(land).queryByTestId("households")).not.toBeInTheDocument();
+      expect(within(land).getByText(/median monthly rent/)).toBeInTheDocument();
     });
 
     it("asks the reader to write to their supervisor about it", () => {
