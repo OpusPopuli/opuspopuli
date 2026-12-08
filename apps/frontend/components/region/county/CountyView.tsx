@@ -224,17 +224,26 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         electionFailed={electionFailed}
         ownSeat={ownSeat}
         board={boardInAct(facts) ? (board?.members ?? null) : null}
+        boardSaved={ownSeat ? seat.saved : view.stale}
         legislators={legislators}
       />
     ),
     actLine: () => <ActLine meeting={meeting} failed={meetingFailed} />,
     shape: () => (shapes ? <CountyShape shapes={shapes} /> : null),
     leverage: () => (
-      <LeverageSection county={county} seatCount={board?.seatCount ?? 0} />
+      <LeverageSection
+        county={county}
+        seatCount={board?.seatCount ?? 0}
+        saved={thresholds.stale}
+      />
     ),
     board: () =>
       board ? (
-        <BoardSection members={board.members} seatCount={board.seatCount} />
+        <BoardSection
+          members={board.members}
+          seatCount={board.seatCount}
+          saved={view.stale}
+        />
       ) : null,
     know: () => (
       <KnowYourCounty

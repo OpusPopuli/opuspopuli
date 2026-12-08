@@ -176,7 +176,11 @@ interface Answers {
   meetingsError?: boolean;
   seat?: unknown[];
   thresholdsError?: boolean;
+  /** The thresholds' check failed, leaving the device's saved copy. */
+  thresholdsSaved?: boolean;
   viewError?: boolean;
+  /** The board's check failed, leaving the device's saved copy. */
+  viewSaved?: boolean;
   seatLoading?: boolean;
   statistics?: CountyStatistic[];
   statisticsError?: boolean;
@@ -214,7 +218,9 @@ function answer({
   meetingsError = false,
   seat = [],
   thresholdsError = false,
+  thresholdsSaved = false,
   viewError = false,
+  viewSaved = false,
   seatLoading = false,
   alpine = ALPINE,
   statistics = [],
@@ -246,9 +252,15 @@ function answer({
       const read = reads.get(document);
       if (read) return answered(read);
       if (document === GET_COUNTY_THRESHOLDS) {
-        return thresholdsError
-          ? { data: undefined, loading: false, error: new Error("down") }
-          : { data: { countyThresholds: [alpine, SONOMA] }, loading: false };
+        if (thresholdsError) {
+          return { data: undefined, loading: false, error: new Error("down") };
+        }
+        return {
+          data: { countyThresholds: [alpine, SONOMA] },
+          loading: false,
+          // Apollo keeps the cached answer beside a failed check (#1551).
+          error: thresholdsSaved ? new Error("offline") : undefined,
+        };
       }
       if (document === GET_COUNTY_VIEW && viewError) {
         return { data: undefined, loading: false, error: new Error("down") };
@@ -257,6 +269,7 @@ function answer({
         return {
           data: { countyBoard: board },
           loading: false,
+          error: viewSaved ? new Error("offline") : undefined,
         };
       }
       if (document === COUNTY_SUPERVISORS_AT) {
@@ -1055,5 +1068,35 @@ describe("CountyView: the next meeting, kept current (#1495)", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "The next meeting couldn't be loaded just now.",
     );
+  });
+});
+
+describe("CountyView: a saved copy, said as one (#1551)", () => {
+  const SAVED = "Saved copy: this couldn’t be updated just now.";
+
+  it("says the thresholds are the device's saved copy when their check failed", () => {
+    answer({ board: BOARD, thresholdsSaved: true });
+    render(<CountyView fips="06097" />);
+    const leverage = screen
+      .getByRole("heading", { name: "Where your effort counts" })
+      .closest("section") as HTMLElement;
+    expect(within(leverage).getByText(SAVED)).toBeInTheDocument();
+    expect(within(leverage).getByText("19,746")).toBeInTheDocument();
+  });
+
+  it("says the board is the device's saved copy when its check failed", () => {
+    answer({ board: BOARD, viewSaved: true });
+    render(<CountyView fips="06097" />);
+    const board = document
+      .getElementById("county-board")
+      ?.closest("section") as HTMLElement;
+    expect(within(board).getByText(SAVED)).toBeInTheDocument();
+    expect(screen.queryAllByText(SAVED).length).toBe(1);
+  });
+
+  it("says nothing of the kind when the figures are current", () => {
+    answer({ board: BOARD });
+    render(<CountyView fips="06097" />);
+    expect(screen.queryByText(SAVED)).not.toBeInTheDocument();
   });
 });

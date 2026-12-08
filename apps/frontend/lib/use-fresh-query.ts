@@ -24,6 +24,11 @@ export interface FreshQueryResult<TData> {
   /** True only while there is nothing to show yet, not while refreshing. */
   readonly loading: boolean;
   readonly error: Error | undefined;
+  /**
+   * True when the check failed and `data` is the copy this device saved
+   * earlier: shown, but said to be a saved copy, since it may be out of date.
+   */
+  readonly stale: boolean;
 }
 
 /**
@@ -121,5 +126,6 @@ export function useFreshQuery<
     data,
     loading: result.loading && data === undefined,
     error: data === undefined ? result.error : undefined,
+    stale: failed && data !== undefined,
   };
 }

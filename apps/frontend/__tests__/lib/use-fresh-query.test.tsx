@@ -86,6 +86,7 @@ describe("useFreshQuery (#1551)", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(calls.count).toBe(1);
     expect(result.current.data?.threshold.signatures).toBe(19_746);
+    expect(result.current.stale).toBe(false);
     expect(result.current.error).toBeUndefined();
   });
 
@@ -101,6 +102,7 @@ describe("useFreshQuery (#1551)", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.data?.threshold.signatures).toBe(25_000);
     expect(result.current.error).toBeUndefined();
+    expect(result.current.stale).toBe(true);
   });
 
   it("reads back what the device holds when it was restored after the read began", async () => {

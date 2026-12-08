@@ -19,6 +19,7 @@ import { StatewideMap } from "./StatewideMap";
 import { CountyPreviewCard } from "./CountyPreviewCard";
 import { CountyDirectory } from "./CountyDirectory";
 import { useFreshQuery } from "@/lib/use-fresh-query";
+import { SavedCopyNote } from "@/components/region/SavedCopyNote";
 
 /**
  * The way in for a reader with no county yet (#1476, plan phase 1.2): the
@@ -98,6 +99,8 @@ export function StatewideView({
           <p className="mt-2 max-w-xl text-content-dim">
             {t("statewide.intro")}
           </p>
+          {/* The counties' thresholds are the device's saved copy (#1551). */}
+          {thresholds.stale && <SavedCopyNote className="mt-2" />}
         </div>
 
         {/* Keyed by readiness here and below: the filled-in column is a new

@@ -157,6 +157,25 @@ describe("StatewideView (#1476)", () => {
     );
   });
 
+  it("says the counties are the device's saved copy when their check failed, and still lists them (#1551)", () => {
+    // Apollo keeps the cached answer beside a failed check.
+    setup({
+      data: { countyThresholds: COUNTIES },
+      error: new Error("offline"),
+    });
+    render(<StatewideView shapes={SHAPES} />);
+    expect(
+      screen.getByText("Saved copy: this couldn’t be updated just now."),
+    ).toBeInTheDocument();
+    expect(listLinks()).toHaveLength(3);
+  });
+
+  it("says nothing of a saved copy when the counties are current", () => {
+    setup();
+    render(<StatewideView shapes={SHAPES} />);
+    expect(screen.queryByText(/Saved copy/)).not.toBeInTheDocument();
+  });
+
   it("filters as the reader types, and announces the count politely", () => {
     setup();
     render(<StatewideView shapes={SHAPES} />);

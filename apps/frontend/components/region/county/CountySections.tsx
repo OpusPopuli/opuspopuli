@@ -15,6 +15,7 @@ import { residentsPerSeat } from "@/lib/region/county-sections";
 import { SourcedFigure } from "@/components/region/SourcedFigure";
 import { PublicComment } from "./PublicComment";
 import { useDates } from "@/lib/use-dates";
+import { SavedCopyNote } from "@/components/region/SavedCopyNote";
 
 /** A section's frame: a heading and its body. Rendered only with content. */
 function Section({
@@ -22,17 +23,21 @@ function Section({
   title,
   children,
   className,
+  saved = false,
 }: Readonly<{
   id: string;
   title: string;
   children: React.ReactNode;
   className?: string;
+  /** Its figures are the device's saved copy: the check failed (#1551). */
+  saved?: boolean;
 }>) {
   return (
     <section aria-labelledby={id} className={className}>
       <h2 id={id} className="font-serif text-xl text-content">
         {title}
       </h2>
+      {saved && <SavedCopyNote className="mt-1" />}
       <div className="mt-3">{children}</div>
     </section>
   );
@@ -50,7 +55,8 @@ function useNumber() {
 export function LeverageSection({
   county,
   seatCount,
-}: Readonly<{ county: CountyThreshold; seatCount: number }>) {
+  saved = false,
+}: Readonly<{ county: CountyThreshold; seatCount: number; saved?: boolean }>) {
   const { t } = useTranslation("map");
   const nf = useNumber();
   const perSeat = residentsPerSeat(
@@ -59,7 +65,11 @@ export function LeverageSection({
     seatCount,
   );
   return (
-    <Section id="county-leverage" title={t("countyView.leverage.title")}>
+    <Section
+      id="county-leverage"
+      title={t("countyView.leverage.title")}
+      saved={saved}
+    >
       <dl className="space-y-3 text-sm">
         {perSeat !== null && county.populationSource && (
           <SourcedFigure
@@ -192,12 +202,18 @@ function MemberList({
 export function BoardSection({
   members,
   seatCount,
-}: Readonly<{ members: readonly CountyBoardMember[]; seatCount: number }>) {
+  saved = false,
+}: Readonly<{
+  members: readonly CountyBoardMember[];
+  seatCount: number;
+  saved?: boolean;
+}>) {
   const { t } = useTranslation("map");
   return (
     <Section
       id="county-board"
       title={t("countyView.board.title", { count: seatCount })}
+      saved={saved}
     >
       <MemberList members={members} />
     </Section>
@@ -242,6 +258,7 @@ export function ActBand({
   electionFailed = false,
   ownSeat,
   board,
+  boardSaved = false,
   legislators,
 }: Readonly<{
   meeting: CountyMeeting | null;
@@ -255,6 +272,8 @@ export function ActBand({
   ownSeat: Representative | null;
   /** The whole board, when no single seat is yours. */
   board: readonly CountyBoardMember[] | null;
+  /** The seat or board shown is the device's saved copy (#1551). */
+  boardSaved?: boolean;
   legislators: readonly Representative[];
 }>) {
   const { t } = useTranslation("map");
@@ -291,6 +310,7 @@ export function ActBand({
             <h3 className="text-sm font-semibold text-content-dim">
               {t("countyView.act.yourSupervisor")}
             </h3>
+            {boardSaved && <SavedCopyNote />}
             <MemberList members={[ownSeat]} />
           </div>
         )}
@@ -299,6 +319,7 @@ export function ActBand({
             <h3 className="text-sm font-semibold text-content-dim">
               {t("countyView.act.yourBoard")}
             </h3>
+            {boardSaved && <SavedCopyNote />}
             <MemberList members={board} />
           </div>
         )}

@@ -40,6 +40,8 @@ export function useCountySupervisorsStatus(
 ): {
   readonly supervisors: readonly Representative[];
   readonly loading: boolean;
+  /** The board is the copy this device saved: the check failed (#1551). */
+  readonly saved: boolean;
 } {
   const { source, jurisdictions } = useJurisdictions();
   const skip = options.skip ?? false;
@@ -67,13 +69,15 @@ export function useCountySupervisorsStatus(
     return {
       supervisors: account.data?.myCountySupervisors ?? NONE,
       loading: account.loading,
+      saved: account.stale,
     };
   }
   if (source === "device") {
     return {
       supervisors: device.data?.countySupervisorsAt ?? NONE,
       loading: device.loading,
+      saved: false,
     };
   }
-  return { supervisors: NONE, loading: false };
+  return { supervisors: NONE, loading: false, saved: false };
 }
