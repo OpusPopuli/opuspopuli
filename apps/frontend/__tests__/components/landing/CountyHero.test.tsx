@@ -22,6 +22,8 @@ jest.mock("react-i18next", () => ({
 }));
 
 jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
   useQuery: () => queryResult,
 }));
 

@@ -12,6 +12,7 @@ import { GET_MY_ADDRESSES, type MyAddressesData } from "@/lib/graphql/profile";
 import { findByCountyName } from "@/lib/county-name";
 import { CountyRail } from "@/components/landing/CountyRail";
 import { pickExistingAddress } from "./AddressStep";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 
 interface ThresholdStepProps {
   readonly onComplete: () => void;
@@ -38,7 +39,7 @@ const POLL_LIMIT = 8;
 export function ThresholdStep({ onComplete, onCorrect }: ThresholdStepProps) {
   const { t } = useTranslation("onboarding");
 
-  const { data: thresholdData } = useQuery<CountyThresholdsData>(
+  const { data: thresholdData } = useFreshQuery<CountyThresholdsData>(
     GET_COUNTY_THRESHOLDS,
   );
   // Geocoding is asynchronous, so the row may still say "pending" when this

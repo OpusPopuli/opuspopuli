@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo } from "react";
-import { useQuery } from "@apollo/client/react";
 import { findByType } from "@/lib/region-stack";
 import {
   GET_COUNTY_THRESHOLDS,
   type CountyThresholdsData,
 } from "@/lib/graphql/counties";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 
 export interface HomeCounty {
   readonly fips: string;
@@ -25,7 +25,7 @@ export function useHomeCounty(): HomeCounty | null {
   const located = findByType(jurisdictions, "COUNTY")?.jurisdiction;
   const fromDistricts = located?.fipsCode === homeFips ? located : undefined;
 
-  const list = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS, {
+  const list = useFreshQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS, {
     skip: !homeFips || fromDistricts !== undefined,
   });
 

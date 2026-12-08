@@ -42,6 +42,8 @@ const SONOMA = {
 let addressData: unknown = undefined;
 
 jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
   useQuery: (doc: unknown) =>
     doc === jest.requireActual("@/lib/graphql/counties").GET_COUNTY_THRESHOLDS
       ? { data: { countyThresholds: [SONOMA] } }

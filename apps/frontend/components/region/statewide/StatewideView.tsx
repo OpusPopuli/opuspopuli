@@ -2,7 +2,6 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@apollo/client/react";
 import { useTranslation } from "react-i18next";
 import {
   GET_COUNTY_THRESHOLDS,
@@ -19,6 +18,7 @@ import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { StatewideMap } from "./StatewideMap";
 import { CountyPreviewCard } from "./CountyPreviewCard";
 import { CountyDirectory } from "./CountyDirectory";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 
 /**
  * The way in for a reader with no county yet (#1476, plan phase 1.2): the
@@ -51,7 +51,7 @@ export function StatewideView({
   const [previewFips, setPreviewFips] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  const thresholds = useQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS);
+  const thresholds = useFreshQuery<CountyThresholdsData>(GET_COUNTY_THRESHOLDS);
   const read = useRegionShapesFileState("COUNTY", givenShapes !== null);
   const shapes = givenShapes ?? read.value;
   // The map and the list appear together, once both reads are in, so the

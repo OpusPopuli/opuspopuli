@@ -28,7 +28,11 @@ import {
   readVisitorJurisdictionIds,
 } from "@/lib/visitor-location";
 
-jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
+  useQuery: jest.fn(),
+}));
 
 let mockAuth = { isAuthenticated: false, isLoading: false };
 jest.mock("@/lib/auth-context", () => ({ useAuth: () => mockAuth }));

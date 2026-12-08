@@ -10,6 +10,7 @@ import {
   type MyCountySupervisorsData,
   type Representative,
 } from "@/lib/graphql/region";
+import { useFreshQuery } from "@/lib/use-fresh-query";
 
 const NONE: readonly Representative[] = [];
 
@@ -48,9 +49,14 @@ export function useCountySupervisorsStatus(
     [jurisdictions],
   );
 
-  const account = useQuery<MyCountySupervisorsData>(MY_COUNTY_SUPERVISORS, {
-    skip: skip || source !== "account",
-  });
+  // A board changes when new members take office: checked with the network
+  // on every visit, keeping what the device holds when that fails (#1551).
+  const account = useFreshQuery<MyCountySupervisorsData>(
+    MY_COUNTY_SUPERVISORS,
+    {
+      skip: skip || source !== "account",
+    },
+  );
   const device = useQuery<CountySupervisorsAtData>(COUNTY_SUPERVISORS_AT, {
     variables: { ids },
     skip: skip || source !== "device" || ids.length === 0,

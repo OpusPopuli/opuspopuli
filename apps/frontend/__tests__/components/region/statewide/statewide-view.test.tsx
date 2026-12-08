@@ -19,7 +19,11 @@ if (typeof globalThis.PointerEvent === "undefined") {
   globalThis.PointerEvent = PointerEventStandIn as typeof PointerEvent;
 }
 
-jest.mock("@apollo/client/react", () => ({ useQuery: jest.fn() }));
+jest.mock("@apollo/client/react", () => ({
+  // useFreshQuery reads back what the device holds when a refresh fails.
+  useApolloClient: () => ({ readQuery: () => null }),
+  useQuery: jest.fn(),
+}));
 // jsdom has no matchMedia; motion preference doesn't change what's tested.
 jest.mock("@/lib/hooks", () => ({ usePrefersReducedMotion: () => false }));
 
