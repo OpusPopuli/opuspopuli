@@ -82,6 +82,24 @@
         "goHome": "Go to your county",
         "where": "Tell us where you live"
       },
+      "seats": {
+        "eyebrow": "The board answers to the voters",
+        "title_one": "Who holds the seat",
+        "title_other": "Who holds the {{count}} seats",
+        "titleUnknown": "Who holds the seats",
+        "when": "Next election: {{date}}",
+        "lead": "The county's voters choose who sits on the board.",
+        "skipped": "of every 100 registered voters didn't vote in the {{election}}",
+        "voted": "Voted",
+        "didNot": "Didn't vote",
+        "working": "Ballots cast divided by registered voters, in whole voters that add up to 100.",
+        "move": {
+          "title": "Make sure you can vote in the next election",
+          "body": "Register, or update your address, by {{date}}.",
+          "effort": "A few minutes",
+          "calendar": "Election dates and deadlines"
+        }
+      },
       "money": {
         "eyebrow": "The board votes on every dollar",
         "title": "Where {{amount}} goes",
@@ -93,11 +111,28 @@
         "move": {
           "title": "Tell your supervisor what matters",
           "body": "Tell them what you would have the county spend more, or less, on. You can also speak during public comment at a board meeting.",
-          "effort": "About 10 minutes",
-          "writeTo": "Write to {{name}}",
-          "writeBoard": "Contact the board"
+          "effort": "About 10 minutes"
         },
         "closeBehind": "{{area}} is close behind, at {{amount}}. What counts toward each area is a definition, which could swap two this close."
+      },
+      "land": {
+        "eyebrow": "Land use is the board's call",
+        "title": "What gets built, and where",
+        "lead": "The board sets the land-use rules that shape rents.",
+        "burdened": "of every 100 households rent and pay 30% or more of their income on it",
+        "stretched": "Rent, and pay 30% or more",
+        "otherRenters": "Other renters",
+        "owners": "Own their home",
+        "working": "{{renters}} of households rent, and {{burdened}} of renters pay 30% or more of their income on rent: the two multiplied, in whole households that add up to 100.",
+        "outside": "{{people}} people ({{share}}) live outside any city.",
+        "outsideShare": "{{share}} of residents live outside any city.",
+        "outsideWhy": "For them, the board is their only local government.",
+        "rent": "median monthly rent",
+        "move": {
+          "title": "Tell your supervisor what should be built",
+          "body": "Write about the housing and land use you want to see. You can also speak during public comment at a board meeting.",
+          "effort": "About 10 minutes"
+        }
       },
       "ballot": {
         "eyebrow": "You can go around the board",
@@ -119,89 +154,61 @@
           "scan": "Scan a petition"
         }
       },
-      "table": "table {{n}}"
+      "heard": {
+        "eyebrow": "The board answers to everyone it serves",
+        "title": "Who the county serves, and who gets heard",
+        "lead": "The people the board's decisions reach, by the county's sourced figures.",
+        "meetings_one": "The board held {{count}} meeting in the last 12 months.",
+        "meetings_other": "The board held {{count}} meetings in the last 12 months.",
+        "labels": {
+          "language_other_than_english": "speak a language other than English at home",
+          "poverty_rate": "live below the poverty line",
+          "median_age": "median age",
+          "median_household_income": "median household income"
+        },
+        "move": {
+          "title": "Have your say at the next meeting",
+          "body": "The next meeting's agenda says how to give public comment.",
+          "effort": "A few minutes",
+          "how": "How to comment"
+        }
+      },
+      "table": "table {{n}}",
+      "writeTo": "Write to {{name}}",
+      "writeBoard": "Contact the board",
+      "recent": "Measures on the county's recent ballots"
     },
-    "know": {
-      "title": "Know your county",
-      "lead": "{{name}}, by its sourced figures. Each says why it matters and where it comes from.",
+    "figures": {
+      "title": "Every figure, with its source",
+      "lead": "The same numbers, plain, for anyone checking our work. Each links to where it came from, and says when it was read.",
+      "labels": {
+        "population": "Population",
+        "residentsPerSeat": "Residents per seat",
+        "unincorporated_population": "Living outside any city",
+        "unincorporated_share": "Share living outside any city",
+        "registered_voters": "Registered voters",
+        "ballots_cast": "Ballots cast",
+        "turnout_registered": "Turnout of registered voters",
+        "signatures": "Signatures to put a measure on the county ballot",
+        "total_spending": "Spent in all",
+        "spending_per_resident": "Spent per resident",
+        "area": "Spent on {{area}}",
+        "renter_share": "Households that rent",
+        "rent_burden": "Renters paying 30% or more of income on rent",
+        "median_gross_rent": "Median monthly rent",
+        "median_household_income": "Median household income",
+        "poverty_rate": "Living below the poverty line",
+        "language_other_than_english": "Speak a language other than English at home",
+        "median_age": "Median age",
+        "meetings": "Board meetings, last 12 months",
+        "measures": "Measures on the county's recent ballots"
+      },
+      "residentsPerSeatWorking_one": "Population divided by the board's {{count}} seat.",
+      "residentsPerSeatWorking_other": "Population divided by the board's {{count}} seats.",
       "failed": "This county's figures couldn't be loaded just now.",
       "state": "{{state}}: {{value}}",
       "margin": "± {{margin}}",
       "censusNotice": "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.",
-      "themes": {
-        "power": {
-          "name": "Power",
-          "teaser": "Who decides, and for how many people"
-        },
-        "elections": {
-          "name": "Elections",
-          "teaser": "How few votes decide local outcomes"
-        },
-        "people": {
-          "name": "People",
-          "teaser": "Who the county serves"
-        },
-        "housing": {
-          "name": "Housing",
-          "teaser": "Land use is a supervisor decision"
-        },
-        "civic": {
-          "name": "Civic activity",
-          "teaser": "Where decisions are made, in public"
-        }
-      },
-      "figures": {
-        "unincorporated_share": {
-          "label": "live outside any city",
-          "why": "For them, the Board of Supervisors is their only local government."
-        },
-        "registered_voters": {
-          "label": "registered voters",
-          "why": "The base that petitions and turnout are measured against."
-        },
-        "turnout_registered": {
-          "label": "turnout, {{vintage}}",
-          "why": "Turnout drops sharply in primaries, when many supervisors are elected."
-        },
-        "median_household_income": {
-          "label": "median household income",
-          "why": "Shapes what residents need from county services."
-        },
-        "median_age": {
-          "label": "median age",
-          "why": "An older county leans more on health, transit and in-home care."
-        },
-        "language_other_than_english": {
-          "label": "speak a language other than English at home",
-          "why": "Whether meetings and ballots reach everyone depends on translation."
-        },
-        "poverty_rate": {
-          "label": "live below the poverty line",
-          "why": "The county runs most of the programs that help them."
-        },
-        "renter_share": {
-          "label": "of households rent",
-          "why": "Supervisors set the land-use rules that shape rents."
-        },
-        "median_gross_rent": {
-          "label": "median monthly rent",
-          "why": "What housing costs here."
-        },
-        "rent_burden": {
-          "label": "of renters pay 30% or more of income on rent",
-          "why": "The common measure of housing stress."
-        },
-        "meetings": {
-          "label_one": "board meeting in the last 12 months",
-          "label_other": "board meetings in the last 12 months",
-          "why": "Where the county's decisions are made, in the open."
-        },
-        "measures": {
-          "label_one": "measure on the county's recent ballots",
-          "label_other": "measures on the county's recent ballots",
-          "why": "Questions the county's voters decided themselves."
-        }
-      },
       "provenance": "{{vintage}}, retrieved {{date}}",
       "sourceFor": "(source of: {{figure}})",
       "activityFailed": "This county's meetings and measures couldn't be loaded just now.",
@@ -218,7 +225,8 @@
         "spending_education": "Education",
         "spending_recreation_culture": "Recreation and culture",
         "spending_debt_service": "Debt payments"
-      }
+      },
+      "measuresWhere": "Each is listed, with its page, under “What goes on the ballot”."
     }
   },
   "countiesTitle": "All counties",

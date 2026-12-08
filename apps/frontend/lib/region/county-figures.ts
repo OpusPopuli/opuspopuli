@@ -1,10 +1,11 @@
 /**
- * "Know your county" (#1490, plan §4 phase 4): which sourced figures go in
- * which theme, in what order, and how each reads.
+ * Every figure the county page shows, in one plain list at its foot (#1553,
+ * plan R8), for anyone checking the decision rows' working: which metrics
+ * are listed, in what order, and how each is written.
  *
  * Pure, so "no source, no display" (§3) is a property a test can state: a
- * theme is listed only when the county has at least one of its figures, and
- * a figure only when it is loaded. Nothing here supplies a value.
+ * figure is listed only when it is loaded, and a metric not named here isn't
+ * guessed at. Nothing here supplies a value.
  */
 import type {
   CountyActivityData,
@@ -12,8 +13,7 @@ import type {
   CountyMeetingsCount,
   CountyStatistic,
 } from "@/lib/graphql/counties";
-
-export type CountyTheme = "power" | "elections" | "people" | "housing";
+import { SPENDING_AREAS } from "./county-decisions";
 
 /** How a figure's value is written. */
 export type FigureFormat =
@@ -23,64 +23,73 @@ export type FigureFormat =
   | "number"
   | "years";
 
-interface FigureSpec {
-  readonly theme: CountyTheme;
-  readonly format: FigureFormat;
-}
-
 /**
- * The figures each theme shows, in order (the design of record, v9). A
- * metric not listed here isn't shown here: population feeds the leverage
- * figures, ballots cast is behind turnout, and the county's spending is the
- * money decision's (#1553). The supervisor race margin is never shown (§3),
- * so it has no entry.
+ * The listed figures, in the order of the decision rows they stand behind:
+ * the people and the seats, the money, land use, then who the county serves.
+ * The supervisor race margin is never shown (§3), so it has no entry.
  */
-const FIGURES: Readonly<Record<string, FigureSpec>> = {
-  unincorporated_share: { theme: "power", format: "percent" },
-  registered_voters: { theme: "elections", format: "number" },
-  turnout_registered: { theme: "elections", format: "percent" },
-  median_household_income: { theme: "people", format: "usd" },
-  median_age: { theme: "people", format: "years" },
-  language_other_than_english: { theme: "people", format: "percent" },
-  poverty_rate: { theme: "people", format: "percent" },
-  renter_share: { theme: "housing", format: "percent" },
-  median_gross_rent: { theme: "housing", format: "usd" },
-  rent_burden: { theme: "housing", format: "percent" },
-};
-
-const THEMES: readonly CountyTheme[] = [
-  "power",
-  "elections",
-  "people",
-  "housing",
+const FORMATS: ReadonlyArray<readonly [string, FigureFormat]> = [
+  ["population", "number"],
+  ["unincorporated_population", "number"],
+  ["unincorporated_share", "percent"],
+  ["registered_voters", "number"],
+  ["ballots_cast", "number"],
+  ["turnout_registered", "percent"],
+  ["total_spending", "usdCompact"],
+  ["spending_per_resident", "usd"],
+  ...SPENDING_AREAS.map((area) => [area, "usdCompact"] as const),
+  ["renter_share", "percent"],
+  ["rent_burden", "percent"],
+  ["median_gross_rent", "usd"],
+  ["median_household_income", "usd"],
+  ["poverty_rate", "percent"],
+  ["language_other_than_english", "percent"],
+  ["median_age", "years"],
 ];
 
-export interface ThemeFigure {
+const FORMAT_OF: ReadonlyMap<string, FigureFormat> = new Map(FORMATS);
+
+/** How a listed metric is written; null for one this page doesn't list. */
+export function formatOf(metric: string): FigureFormat | null {
+  return FORMAT_OF.get(metric) ?? null;
+}
+
+export interface ListedFigure {
   readonly metric: string;
   readonly format: FigureFormat;
   readonly statistic: CountyStatistic;
 }
 
-export interface ThemeGroup {
-  readonly theme: CountyTheme;
-  readonly figures: readonly ThemeFigure[];
-}
+/**
+ * A row of the list: a loaded figure, or one of the two the page works out
+ * from the county's own record rather than its statistics: residents per
+ * seat, and the signatures a county measure needs.
+ */
+export type ListRow =
+  | { readonly kind: "figure"; readonly figure: ListedFigure }
+  | { readonly kind: "perSeat" }
+  | { readonly kind: "signatures" };
 
-/** The county's themes, each with its figures, empty themes left out. */
-export function themesOf(statistics: readonly CountyStatistic[]): ThemeGroup[] {
-  const order = Object.keys(FIGURES);
-  const figures: ThemeFigure[] = statistics
-    .filter((s) => s.metric in FIGURES)
-    .map((s) => ({
-      metric: s.metric,
-      format: FIGURES[s.metric].format,
-      statistic: s,
-    }));
-  figures.sort((a, b) => order.indexOf(a.metric) - order.indexOf(b.metric));
-  return THEMES.map((theme) => ({
-    theme,
-    figures: figures.filter((f) => FIGURES[f.metric].theme === theme),
-  })).filter((group) => group.figures.length > 0);
+/** Where the two worked-out rows go: after these, as the design lists them. */
+const PER_SEAT_AFTER = "population";
+const SIGNATURES_AFTER = "turnout_registered";
+
+/**
+ * The list's rows, in order: each loaded figure, with the worked-out rows in
+ * their places whether or not the figure before them is loaded. Whether a
+ * worked-out row can be shown is the caller's to decide.
+ */
+export function listOf(statistics: readonly CountyStatistic[]): ListRow[] {
+  const loaded = new Map(statistics.map((s) => [s.metric, s]));
+  return FORMATS.flatMap(([metric, format]): ListRow[] => {
+    const found = loaded.get(metric);
+    const row: ListRow[] = found
+      ? [{ kind: "figure", figure: { metric, format, statistic: found } }]
+      : [];
+    if (metric === PER_SEAT_AFTER) row.push({ kind: "perSeat" });
+    if (metric === SIGNATURES_AFTER) row.push({ kind: "signatures" });
+    return row;
+  });
 }
 
 /**
@@ -118,7 +127,8 @@ export function fromCensusApi(statistic: CountyStatistic): boolean {
 }
 
 /**
- * The Civic activity theme's figures (#1490), or null when it has none.
+ * The board's meetings and the county's recent measures (#1490), or null
+ * when there are none to show.
  *
  * - the meetings held in the period, only with a source a reader can open
  *   (§3): `SourceLink` links https alone, and a count beside a source that
@@ -134,7 +144,7 @@ export interface CivicActivity {
   readonly ballots: readonly CountyBallot[];
 }
 
-/** How many held ballots the theme shows. */
+/** How many held ballots are shown. */
 const BALLOTS_SHOWN = 2;
 
 export function civicActivityOf(

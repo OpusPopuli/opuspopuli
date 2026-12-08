@@ -206,3 +206,145 @@ function perHundred(part: number, whole: number): number | null {
   const share = Math.round((part / whole) * 100);
   return share >= 1 && share <= 100 ? share : null;
 }
+
+export interface SeatsStake {
+  readonly registered: CountyStatistic;
+  /** Ballots cast at the same election as the registration. */
+  readonly ballots: CountyStatistic;
+  /** Of every 100 registered voters, how many voted; whole, summing to 100. */
+  readonly voted: number;
+  readonly skipped: number;
+}
+
+/**
+ * Who holds the seats (#1553): how many of the county's registered voters
+ * chose them, at the last election both figures are loaded for. Only from
+ * the registration and the ballots of one election, and only when they
+ * agree: more ballots than voters isn't drawn.
+ */
+export function seatsStakeOf(
+  statistics: readonly CountyStatistic[],
+): SeatsStake | null {
+  const registered = statistics.find(
+    (s) => s.metric === "registered_voters" && s.value > 0,
+  );
+  if (!registered) return null;
+  const ballots = statistics.find(
+    (s) =>
+      s.metric === "ballots_cast" &&
+      sameYear(s, registered.vintage) &&
+      s.value > 0 &&
+      s.value <= registered.value,
+  );
+  if (!ballots) return null;
+  const [voted, skipped] = apportion(
+    [ballots.value, registered.value - ballots.value],
+    100,
+  );
+  return { registered, ballots, voted, skipped };
+}
+
+/** Every 100 households, by whether they rent and are stretched by it. */
+export interface HouseholdSplit {
+  readonly renterShare: CountyStatistic;
+  readonly rentBurden: CountyStatistic;
+  /** Renters paying 30% or more of income on rent, of every 100 households. */
+  readonly burdened: number;
+  readonly otherRenters: number;
+  readonly owners: number;
+}
+
+export interface LandStake {
+  readonly households: HouseholdSplit | null;
+  /** The share living outside any city, with their number when loaded. */
+  readonly outside: {
+    readonly share: CountyStatistic;
+    readonly people: CountyStatistic | null;
+  } | null;
+  readonly rent: CountyStatistic | null;
+  /** Every figure the stake is built from, for its sources. */
+  readonly sources: readonly CountyStatistic[];
+}
+
+const isShare = (s: CountyStatistic) => s.value >= 0 && s.value <= 100;
+
+/**
+ * What gets built, and where (#1553): who rents and is stretched by it, who
+ * lives where the board is the only local government, and what rent costs.
+ * Null with none of them loaded.
+ */
+export function landStakeOf(
+  statistics: readonly CountyStatistic[],
+): LandStake | null {
+  const find = (metric: string) =>
+    statistics.find((s) => s.metric === metric) ?? null;
+  const households = householdsOf(find("renter_share"), find("rent_burden"));
+  const outside = outsideOf(
+    find("unincorporated_share"),
+    find("unincorporated_population"),
+  );
+  const rent = find("median_gross_rent");
+  if (!households && !outside && !rent) return null;
+  return {
+    households,
+    outside,
+    rent,
+    sources: [
+      ...(households ? [households.renterShare, households.rentBurden] : []),
+      ...(outside ? [outside.share] : []),
+      ...(outside?.people ? [outside.people] : []),
+      ...(rent ? [rent] : []),
+    ],
+  };
+}
+
+/**
+ * Every 100 households split three ways: renters stretched by rent, other
+ * renters, and owners. The renters' share of households times the burdened
+ * share of renters, so both must be shares of one survey year.
+ */
+function householdsOf(
+  renterShare: CountyStatistic | null,
+  rentBurden: CountyStatistic | null,
+): HouseholdSplit | null {
+  if (!renterShare || !rentBurden) return null;
+  if (!isShare(renterShare) || !isShare(rentBurden)) return null;
+  if (!sameYear(rentBurden, renterShare.vintage)) return null;
+  const renters = renterShare.value;
+  const stretched = (renters * rentBurden.value) / 100;
+  const [burdened, otherRenters, owners] = apportion(
+    [stretched, renters - stretched, 100 - renters],
+    100,
+  );
+  return { renterShare, rentBurden, burdened, otherRenters, owners };
+}
+
+function outsideOf(
+  share: CountyStatistic | null,
+  people: CountyStatistic | null,
+): LandStake["outside"] {
+  if (!share || !isShare(share)) return null;
+  const counted =
+    people && people.value >= 0 && sameYear(people, share.vintage)
+      ? people
+      : null;
+  return { share, people: counted };
+}
+
+/** Who the county serves (#1553), in the order the row shows them. */
+export const SERVED_FIGURES = [
+  "language_other_than_english",
+  "poverty_rate",
+  "median_age",
+  "median_household_income",
+] as const;
+
+/** The loaded figures of who the county serves, in order. */
+export function servedOf(
+  statistics: readonly CountyStatistic[],
+): CountyStatistic[] {
+  return SERVED_FIGURES.flatMap((metric) => {
+    const found = statistics.find((s) => s.metric === metric);
+    return found ? [found] : [];
+  });
+}

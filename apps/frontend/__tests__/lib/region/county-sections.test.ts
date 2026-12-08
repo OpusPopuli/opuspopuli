@@ -15,7 +15,7 @@ const NOTHING: CountyFacts = {
   hasNextElection: false,
   hasOwnSeat: false,
   hasLegislators: false,
-  hasKnow: false,
+  hasFigures: false,
 };
 
 describe("county sections (#1477, plan §2.7, §3)", () => {
@@ -100,14 +100,14 @@ describe("Know your county's place (#1490)", () => {
       hasShape: true,
       boardLoaded: true,
       hasNextMeeting: true,
-      hasKnow: true,
+      hasFigures: true,
     };
-    expect(countySections(full).slice(-2)).toEqual(["decisions", "know"]);
-    expect(countySections({ ...full, isHome: true }).at(-1)).toBe("know");
+    expect(countySections(full).slice(-2)).toEqual(["decisions", "figures"]);
+    expect(countySections({ ...full, isHome: true }).at(-1)).toBe("figures");
   });
 
   it("isn't listed for a county without figures", () => {
-    expect(countySections(NOTHING)).not.toContain("know");
+    expect(countySections(NOTHING)).not.toContain("figures");
   });
 });
 

@@ -22,8 +22,8 @@ import {
 import {
   activitySince,
   civicActivityOf,
-  themesOf,
-} from "@/lib/region/county-themes";
+  listOf,
+} from "@/lib/region/county-figures";
 import { isCountyFips } from "@/lib/shapes";
 import { useFreshQuery } from "@/lib/use-fresh-query";
 import { countyHref } from "@/lib/region/counties";
@@ -50,8 +50,8 @@ import {
   BoardSection,
   LeverageSection,
 } from "./CountySections";
-import { KnowYourCounty } from "./KnowYourCounty";
 import { Decisions } from "./Decisions";
+import { EveryFigure } from "./EveryFigure";
 
 /**
  * Where each section sits on a wide screen (§2.8): the Act band across the
@@ -80,7 +80,7 @@ function placement(section: CountySection, hasTopRow: boolean): string {
       return hasTopRow
         ? "min-[1000px]:col-span-3 min-[1000px]:row-start-3"
         : "min-[1000px]:col-span-3 min-[1000px]:row-start-2";
-    case "know":
+    case "figures":
       // Full width, below the decisions.
       return hasTopRow
         ? "min-[1000px]:col-span-3 min-[1000px]:row-start-4"
@@ -132,12 +132,13 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
 
   const { jurisdictions, homeFips, loading: placeLoading } = useJurisdictions();
   const isHome = homeFips === fips;
-  // Only your own county's Act band has the election (Q10).
+  // The next election: its date is the seats decision's "when" for anyone
+  // (#1553); its deadlines are only your own county's Act band (Q10).
   // Always from the network: "next" moves with the date, and the cache is
   // persisted, so a cached answer could show a past election as next.
   const nextElection = useQuery<NextElectionData>(GET_NEXT_ELECTION, {
     variables: { fips },
-    skip: !valid || !isHome,
+    skip: !valid,
     fetchPolicy: "network-only",
   });
   const seat = useCountySupervisorsStatus({ skip: !isHome });
@@ -187,7 +188,8 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   // A failed read is said where the meeting would be, not shown as none.
   const meetingFailed = Boolean(nextMeeting.error);
   const electionFailed = isHome && Boolean(nextElection.error);
-  const election = isHome ? (nextElection.data?.nextElection ?? null) : null;
+  const upcoming = nextElection.data?.nextElection ?? null;
+  const election = isHome ? upcoming : null;
   // Your own seat only where district lines place you in one (§2.9). The
   // seat lookup returns the whole board when it can't place you, so one row
   // means "yours" only on a board with more than one seat.
@@ -217,9 +219,9 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     hasNextElection: election !== null || electionFailed,
     hasOwnSeat: ownSeat !== null,
     hasLegislators: legislators.length > 0,
-    hasKnow:
+    hasFigures:
       Boolean(stats.error) ||
-      themesOf(statistics).length > 0 ||
+      listOf(statistics).some((row) => row.kind === "figure") ||
       activityFailed ||
       activity !== null,
   };
@@ -262,20 +264,25 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         county={county}
         statistics={statistics}
         thresholdsSaved={thresholds.stale}
+        seatCount={board?.loaded ? board.seatCount : 0}
+        election={upcoming}
+        activity={activity}
         reader={{
           isHome,
           ownSeat,
-          // The Act band lists them: only then can the money move point there.
+          // The Act band lists them: only then can a "write" move point there.
           boardContacts: boardInAct(facts) && (board?.members.length ?? 0) > 0,
           homeHref: !isHome && homeFips ? countyHref(homeFips) : null,
+          // The Act band quotes the agenda on how to comment.
+          commentOnPage: isHome && Boolean(meeting?.publicComment),
         }}
       />
     ),
-    know: () => (
-      <KnowYourCounty
+    figures: () => (
+      <EveryFigure
+        county={county}
         statistics={statistics}
-        countyName={name}
-        countyFips={county.fips}
+        seatCount={board?.loaded ? board.seatCount : 0}
         failed={Boolean(stats.error)}
         activity={activity}
         activityFailed={activityFailed}

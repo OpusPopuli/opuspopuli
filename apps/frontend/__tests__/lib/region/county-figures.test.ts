@@ -7,9 +7,9 @@ import {
   civicActivityOf,
   comparable,
   fromCensusApi,
+  listOf,
   marginWorthShowing,
-  themesOf,
-} from "@/lib/region/county-themes";
+} from "@/lib/region/county-figures";
 
 const figure = (
   metric: string,
@@ -29,38 +29,51 @@ const figure = (
   ...more,
 });
 
-describe("themesOf", () => {
-  it("groups figures into themes, in the design's order", () => {
-    const themes = themesOf([
-      figure("rent_burden", 55),
-      figure("median_age", 40),
-      figure("unincorporated_share", 27),
-      figure("median_household_income", 100_000),
-    ]);
-    expect(themes.map((t) => t.theme)).toEqual(["power", "people", "housing"]);
-    expect(themes[1].figures.map((f) => f.metric)).toEqual([
-      "median_household_income",
+describe("listOf (#1553)", () => {
+  const rowKeys = (stats: CountyStatistic[]) =>
+    listOf(stats).map((row) =>
+      row.kind === "figure" ? row.figure.metric : `(${row.kind})`,
+    );
+
+  it("lists the loaded figures in the decisions' order, with the worked-out rows in place", () => {
+    expect(
+      rowKeys([
+        figure("median_age", 40),
+        figure("total_spending", 1_000, { unit: "usd" }),
+        figure("population", 1000, { unit: "people" }),
+        figure("turnout_registered", 54.55),
+        figure("rent_burden", 55),
+      ]),
+    ).toEqual([
+      "population",
+      "(perSeat)",
+      "turnout_registered",
+      "(signatures)",
+      "total_spending",
+      "rent_burden",
       "median_age",
     ]);
   });
 
-  it("leaves out a theme with no figures, and figures it doesn't show", () => {
-    // Population feeds the leverage figures; a metric it doesn't know is
-    // not guessed at.
-    expect(
-      themesOf([figure("population", 1000), figure("something_new", 1)]),
-    ).toEqual([]);
+  it("keeps the worked-out rows' places without the figures before them", () => {
+    expect(rowKeys([])).toEqual(["(perSeat)", "(signatures)"]);
   });
-});
 
-describe("the county's spending (#1553)", () => {
-  it("is the money decision's, not a theme's", () => {
-    const themes = themesOf([
-      figure("total_spending", 4_244_700_272, { unit: "usd" }),
-      figure("spending_per_resident", 2585, { unit: "usd" }),
-      figure("spending_public_protection", 1_204_775_005, { unit: "usd" }),
+  it("doesn't guess at a metric it doesn't know", () => {
+    expect(rowKeys([figure("something_new", 1)])).toEqual([
+      "(perSeat)",
+      "(signatures)",
     ]);
-    expect(themes).toEqual([]);
+  });
+
+  it("writes each figure its own way", () => {
+    const row = listOf([
+      figure("median_gross_rent", 2158, { unit: "usd" }),
+    ]).find((r) => r.kind === "figure");
+    expect(row).toMatchObject({
+      kind: "figure",
+      figure: { metric: "median_gross_rent", format: "usd" },
+    });
   });
 });
 

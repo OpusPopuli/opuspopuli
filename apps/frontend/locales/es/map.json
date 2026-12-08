@@ -82,6 +82,24 @@
         "goHome": "Ir a tu condado",
         "where": "Dinos dónde vives"
       },
+      "seats": {
+        "eyebrow": "La junta responde ante los votantes",
+        "title_one": "Quién ocupa el escaño",
+        "title_other": "Quién ocupa los {{count}} escaños",
+        "titleUnknown": "Quién ocupa los escaños",
+        "when": "Próxima elección: {{date}}",
+        "lead": "Los votantes del condado eligen a quienes forman la junta.",
+        "skipped": "de cada 100 votantes registrados no votaron en {{election}}",
+        "voted": "Votaron",
+        "didNot": "No votaron",
+        "working": "Las boletas emitidas divididas entre los votantes registrados, en votantes enteros que suman 100.",
+        "move": {
+          "title": "Asegúrate de poder votar en la próxima elección",
+          "body": "Regístrate, o actualiza tu dirección, antes del {{date}}.",
+          "effort": "Unos minutos",
+          "calendar": "Fechas y plazos de la elección"
+        }
+      },
       "money": {
         "eyebrow": "La junta vota cada dólar",
         "title": "Adónde van {{amount}}",
@@ -93,11 +111,28 @@
         "move": {
           "title": "Dile a tu supervisor qué te importa",
           "body": "Dile en qué quisieras que el condado gaste más, o menos. También puedes hablar durante el comentario público en una reunión de la junta.",
-          "effort": "Unos 10 minutos",
-          "writeTo": "Escribir a {{name}}",
-          "writeBoard": "Contactar a la junta"
+          "effort": "Unos 10 minutos"
         },
         "closeBehind": "{{area}} le sigue de cerca, con {{amount}}. Lo que cuenta en cada área es una definición, que podría invertir dos tan cercanas."
+      },
+      "land": {
+        "eyebrow": "El uso del suelo lo decide la junta",
+        "title": "Qué se construye, y dónde",
+        "lead": "La junta fija las reglas de uso del suelo que influyen en los alquileres.",
+        "burdened": "de cada 100 hogares alquilan y pagan el 30 % o más de sus ingresos en ello",
+        "stretched": "Alquilan y pagan el 30 % o más",
+        "otherRenters": "Otros inquilinos",
+        "owners": "Son dueños de su vivienda",
+        "working": "El {{renters}} de los hogares alquila, y el {{burdened}} de los inquilinos paga el 30 % o más de sus ingresos en alquiler: las dos cifras multiplicadas, en hogares enteros que suman 100.",
+        "outside": "{{people}} personas ({{share}}) viven fuera de cualquier ciudad.",
+        "outsideShare": "El {{share}} de los residentes vive fuera de cualquier ciudad.",
+        "outsideWhy": "Para ellos, la junta es su único gobierno local.",
+        "rent": "alquiler mensual mediano",
+        "move": {
+          "title": "Dile a tu supervisor qué debería construirse",
+          "body": "Escribe sobre la vivienda y el uso del suelo que quieres ver. También puedes hablar durante el comentario público en una reunión de la junta.",
+          "effort": "Unos 10 minutos"
+        }
       },
       "ballot": {
         "eyebrow": "Puedes pasar por encima de la junta",
@@ -119,89 +154,61 @@
           "scan": "Escanear una petición"
         }
       },
-      "table": "tabla {{n}}"
+      "heard": {
+        "eyebrow": "La junta responde ante todos a quienes sirve",
+        "title": "A quién sirve el condado, y a quién se escucha",
+        "lead": "Las personas a quienes llegan las decisiones de la junta, según las cifras con fuente del condado.",
+        "meetings_one": "La junta celebró {{count}} reunión en los últimos 12 meses.",
+        "meetings_other": "La junta celebró {{count}} reuniones en los últimos 12 meses.",
+        "labels": {
+          "language_other_than_english": "habla en casa un idioma distinto del inglés",
+          "poverty_rate": "vive bajo el umbral de pobreza",
+          "median_age": "edad mediana",
+          "median_household_income": "ingreso familiar mediano"
+        },
+        "move": {
+          "title": "Opina en la próxima reunión",
+          "body": "La agenda de la próxima reunión dice cómo dar un comentario público.",
+          "effort": "Unos minutos",
+          "how": "Cómo comentar"
+        }
+      },
+      "table": "tabla {{n}}",
+      "writeTo": "Escribir a {{name}}",
+      "writeBoard": "Contactar a la junta",
+      "recent": "Medidas en las boletas recientes del condado"
     },
-    "know": {
-      "title": "Conoce tu condado",
-      "lead": "{{name}}, según sus cifras con fuente. Cada una dice por qué importa y de dónde viene.",
+    "figures": {
+      "title": "Cada cifra, con su fuente",
+      "lead": "Las mismas cifras, sin adornos, para quien quiera revisar nuestro trabajo. Cada una enlaza a su origen y dice cuándo se consultó.",
+      "labels": {
+        "population": "Población",
+        "residentsPerSeat": "Residentes por escaño",
+        "unincorporated_population": "Viven fuera de cualquier ciudad",
+        "unincorporated_share": "Proporción que vive fuera de cualquier ciudad",
+        "registered_voters": "Votantes registrados",
+        "ballots_cast": "Boletas emitidas",
+        "turnout_registered": "Participación de los votantes registrados",
+        "signatures": "Firmas para llevar una medida a la boleta del condado",
+        "total_spending": "Gasto total",
+        "spending_per_resident": "Gasto por residente",
+        "area": "Gasto en {{area}}",
+        "renter_share": "Hogares que alquilan",
+        "rent_burden": "Inquilinos que pagan el 30 % o más de sus ingresos en alquiler",
+        "median_gross_rent": "Alquiler mensual mediano",
+        "median_household_income": "Ingreso familiar mediano",
+        "poverty_rate": "Viven bajo el umbral de pobreza",
+        "language_other_than_english": "Hablan en casa un idioma distinto del inglés",
+        "median_age": "Edad mediana",
+        "meetings": "Reuniones de la junta, últimos 12 meses",
+        "measures": "Medidas en las boletas recientes del condado"
+      },
+      "residentsPerSeatWorking_one": "La población dividida entre {{count}} escaño de la junta.",
+      "residentsPerSeatWorking_other": "La población dividida entre los {{count}} escaños de la junta.",
       "failed": "No se pudieron cargar las cifras de este condado en este momento.",
       "state": "{{state}}: {{value}}",
       "margin": "± {{margin}}",
       "censusNotice": "Este producto usa la API de datos de la Oficina del Censo, pero la Oficina del Censo no lo respalda ni lo certifica.",
-      "themes": {
-        "power": {
-          "name": "Poder",
-          "teaser": "Quién decide y para cuántas personas"
-        },
-        "elections": {
-          "name": "Elecciones",
-          "teaser": "Qué pocos votos deciden los resultados locales"
-        },
-        "people": {
-          "name": "Personas",
-          "teaser": "A quién sirve el condado"
-        },
-        "housing": {
-          "name": "Vivienda",
-          "teaser": "El uso del suelo lo deciden los supervisores"
-        },
-        "civic": {
-          "name": "Actividad cívica",
-          "teaser": "Dónde se toman las decisiones, en público"
-        }
-      },
-      "figures": {
-        "unincorporated_share": {
-          "label": "vive fuera de cualquier ciudad",
-          "why": "Para ellos, la Junta de Supervisores es su único gobierno local."
-        },
-        "registered_voters": {
-          "label": "votantes registrados",
-          "why": "La base con la que se miden las peticiones y la participación."
-        },
-        "turnout_registered": {
-          "label": "participación, {{vintage}}",
-          "why": "La participación cae mucho en las primarias, cuando se elige a muchos supervisores."
-        },
-        "median_household_income": {
-          "label": "ingreso familiar mediano",
-          "why": "Define lo que los residentes necesitan de los servicios del condado."
-        },
-        "median_age": {
-          "label": "edad mediana",
-          "why": "Un condado de mayor edad depende más de la salud, el transporte y el cuidado en casa."
-        },
-        "language_other_than_english": {
-          "label": "habla en casa un idioma distinto del inglés",
-          "why": "Que las reuniones y las boletas lleguen a todos depende de la traducción."
-        },
-        "poverty_rate": {
-          "label": "vive bajo el umbral de pobreza",
-          "why": "El condado administra la mayoría de los programas que les ayudan."
-        },
-        "renter_share": {
-          "label": "de los hogares alquila",
-          "why": "Los supervisores fijan las reglas de uso del suelo que influyen en los alquileres."
-        },
-        "median_gross_rent": {
-          "label": "alquiler mensual mediano",
-          "why": "Lo que cuesta la vivienda aquí."
-        },
-        "rent_burden": {
-          "label": "de los inquilinos paga el 30 % o más de sus ingresos en alquiler",
-          "why": "La medida habitual de la presión por vivienda."
-        },
-        "meetings": {
-          "label_one": "reunión de la junta en los últimos 12 meses",
-          "label_other": "reuniones de la junta en los últimos 12 meses",
-          "why": "Donde el condado toma sus decisiones, a la vista de todos."
-        },
-        "measures": {
-          "label_one": "medida en las boletas recientes del condado",
-          "label_other": "medidas en las boletas recientes del condado",
-          "why": "Preguntas que los votantes del condado decidieron por sí mismos."
-        }
-      },
       "provenance": "{{vintage}}, consultado el {{date}}",
       "sourceFor": "(fuente de: {{figure}})",
       "activityFailed": "No se pudieron cargar las reuniones y medidas de este condado en este momento.",
@@ -218,7 +225,8 @@
         "spending_education": "Educación",
         "spending_recreation_culture": "Recreación y cultura",
         "spending_debt_service": "Pago de deudas"
-      }
+      },
+      "measuresWhere": "Cada una aparece, con su página, en “Qué llega a la boleta”."
     }
   },
   "countiesTitle": "Todos los condados",
