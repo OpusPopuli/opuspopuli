@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import type {
   DocumentNode,
   OperationVariables,
@@ -96,9 +96,13 @@ export function useFreshQuery<
   } as useQuery.Options<TData, TVariables>);
 
   const failed = Boolean(result.error);
-  if (!skip && !offDevice && !result.loading && !failed) {
-    markChecked(query, variables);
-  }
+  const answered = !skip && !offDevice && !result.loading && !failed;
+  // In an effect: it runs only in the browser, after a render that stood, so
+  // neither a server render nor a discarded one records a check.
+  useEffect(() => {
+    if (answered) markChecked(query, variables);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by value
+  }, [answered, query, vars]);
 
   // A failed check keeps the cached answer beside the error. It is read back
   // from the cache when the read started before the device's stored cache
