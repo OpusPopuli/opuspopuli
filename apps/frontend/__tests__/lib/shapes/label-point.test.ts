@@ -71,4 +71,10 @@ describe("labelPoint (#1553)", () => {
   it("is null with no ring", () => {
     expect(labelPoint([])).toBeNull();
   });
+
+  it("places a label in a long, thin sliver without a grid of its length", () => {
+    const sliver = ringsOf("M0 0 100000 0 100000 1 0 1Z");
+    const point = labelPoint(sliver) as [number, number];
+    expect(signedDistance(point, sliver)).toBeGreaterThan(0);
+  });
 });

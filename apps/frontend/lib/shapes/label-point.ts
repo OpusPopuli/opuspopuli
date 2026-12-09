@@ -16,6 +16,9 @@
  */
 
 export type Point = readonly [number, number];
+
+/** About the most cells the first grid starts with. */
+const MAX_SEEDS = 256;
 type Ring = readonly Point[];
 
 /** The rings in a path of `M x y x y … Z` subpaths. Anything else: none. */
@@ -168,9 +171,15 @@ export function labelPoint(
   const minY = Math.min(...ys);
   const width = Math.max(...xs) - minX;
   const height = Math.max(...ys) - minY;
-  const size = Math.min(width, height);
+  // The first grid's cells are squares of the shorter side; for a long,
+  // thin shape that is a great many, so they are never smaller than a
+  // grid of about MAX_SEEDS covering the box would make them.
+  const size = Math.max(
+    Math.min(width, height),
+    Math.sqrt((width * height) / MAX_SEEDS),
+  );
   const tolerance = precision ?? Math.max(width, height) / 100;
-  if (size === 0) return [minX, minY];
+  if (width === 0 || height === 0) return [minX, minY];
 
   let best = centroidCell(rings);
   const box = cell(minX + width / 2, minY + height / 2, 0, rings);

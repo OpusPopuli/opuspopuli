@@ -84,13 +84,19 @@ function Labels({
   items,
   size,
 }: Readonly<{ items: readonly ShapeItem[]; size: number }>) {
+  // Keyed on what decides the placement, not on the array, which the
+  // caller builds afresh each render: the search runs once per drawing.
+  const key = items
+    .map((item) => `${item.id}\u0000${item.label}\u0000${item.d}`)
+    .join("\u0001");
   const placed = useMemo(
     () =>
       items.flatMap((item) => {
         const at = labelPoint(ringsOf(item.d));
         return at ? [{ id: item.id, label: item.label as string, at }] : [];
       }),
-    [items],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is `items`' content
+    [key],
   );
   const fontSize = size * 0.06;
   return (
