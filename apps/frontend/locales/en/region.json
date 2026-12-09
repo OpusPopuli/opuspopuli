@@ -272,6 +272,10 @@
     "inset": "Outlying parts",
     "source": "Lines:",
     "bestEffort": "District lines come from the county's published map. Its edges don't match the county line exactly, so this map is a best effort.",
-    "bestEffortSource": "See the source map."
+    "bestEffortSource": "See the source map.",
+    "youAreIn": "You're in District {{number}}.",
+    "youAreInNamed": "You're in {{name}}.",
+    "yourDistrict": "Your district",
+    "otherDistricts": "Other districts"
   }
 }

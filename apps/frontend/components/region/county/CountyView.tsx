@@ -27,6 +27,7 @@ import {
   listOf,
 } from "@/lib/region/county-figures";
 import { isCountyFips } from "@/lib/shapes";
+import { findByType } from "@/lib/region-stack";
 import { useFreshQuery } from "@/lib/use-fresh-query";
 import { countyHref } from "@/lib/region/counties";
 import { useCountyShapesFileState } from "@/lib/shapes/use-shape-file";
@@ -207,6 +208,12 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       ? supervisors[0]
       : null;
 
+  // The reader's own supervisor district, from where they live, filled on
+  // the map (#1553). Only in their own county; the map draws it only if it
+  // is one of the county's districts.
+  const ownDistrictId = isHome
+    ? findByType(jurisdictions, "COUNTY_SUPERVISOR_DISTRICT")?.jurisdiction.id
+    : undefined;
   const statistics = stats.data?.countyStatistics ?? [];
   const seatCount = board?.loaded ? board.seatCount : 0;
   const voice = voiceOf(
@@ -248,7 +255,10 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         legislators={legislators}
       />
     ),
-    shape: () => (shapes ? <CountyShape shapes={shapes} /> : null),
+    shape: () =>
+      shapes ? (
+        <CountyShape shapes={shapes} highlightId={ownDistrictId} />
+      ) : null,
     voice: () => (
       <VoiceSection
         voice={voice}
