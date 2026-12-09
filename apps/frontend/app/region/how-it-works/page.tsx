@@ -10,7 +10,7 @@ import { AiReceipt } from "@/components/ai/AiReceipt";
 
 export default function HowItWorksPage() {
   const { t } = useTranslation("civics");
-  const { civics, loading } = useCivics();
+  const { civics, regionName, loading } = useCivics();
 
   if (loading) {
     return (
@@ -57,7 +57,9 @@ export default function HowItWorksPage() {
             {t("measureTypes.title")}
           </h2>
           <p className="mb-4 text-sm text-content-dim">
-            {t("measureTypes.description", { regionName: "California" })}
+            {regionName
+              ? t("measureTypes.description", { regionName })
+              : t("measureTypes.descriptionUnnamed")}
           </p>
           <MeasureTypeTable
             measureTypes={civics.measureTypes}

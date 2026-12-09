@@ -22,7 +22,8 @@
     "prepare": "husky",
     "lint:sonar": "pnpm -r lint:sonar",
     "jscpd": "jscpd",
-    "check:overrides": "node scripts/check-overrides.mjs"
+    "check:overrides": "node scripts/check-overrides.mjs",
+    "check:region": "node scripts/check-region-agnostic.mjs"
   },
   "keywords": [],
   "author": "",
