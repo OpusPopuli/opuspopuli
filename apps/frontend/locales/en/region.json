@@ -278,5 +278,10 @@
     "youAreInNamed": "You're in {{name}}.",
     "yourDistrict": "Your district",
     "otherDistricts": "Other districts"
+  },
+  "representative": {
+    "source": "Source:",
+    "lastSynced": "Last synced: {{date}}",
+    "officialPage": "Their official page"
   }
 }

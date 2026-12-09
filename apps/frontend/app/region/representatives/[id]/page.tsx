@@ -48,44 +48,52 @@ const LAYERS = [
   { n: 4, label: "How They Are Supported" },
 ] as const;
 
-const SOURCE_URLS: Record<string, { label: string; url: string }> = {
-  Assembly: {
-    label: "California State Assembly",
-    url: "https://www.assembly.ca.gov/assemblymembers",
-  },
-  Senate: {
-    label: "California State Senate",
-    url: "https://www.senate.ca.gov/senators",
-  },
-};
+/** The host a source address names, as its link text: "www.example.gov". */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
+}
 
+/**
+ * Where this member's record was read (#1561): the page the sync archived,
+ * from the record itself, so a second region cites its own legislature
+ * rather than an address kept here. No page, no line.
+ */
 function SourceAttribution({
-  chamber,
+  sourceUrl,
   updatedAt,
 }: {
-  readonly chamber: string;
+  readonly sourceUrl?: string | null;
   readonly updatedAt?: string;
 }) {
-  const source = SOURCE_URLS[chamber];
-  if (!source) return null;
+  const { t, i18n } = useTranslation("region");
+  const host = sourceUrl ? hostOf(sourceUrl) : null;
+  if (!sourceUrl || !host) return null;
 
   // Color: slate-600 (#475569) on white ≈ 7:1 contrast (WCAG 2.2 AA pass).
   // slate-400 (#94a3b8) — used previously — was 2.56:1 and failed axe.
   return (
     <div className="mt-4 pt-3 border-t border-line flex items-center justify-between text-[11px] text-content-dim">
       <span>
-        Source:{" "}
+        {t("representative.source")}{" "}
         <a
-          href={source.url}
+          href={sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="hover:text-content hover:underline"
         >
-          {source.label}
+          {host}
         </a>
       </span>
       {updatedAt && (
-        <span>Last synced: {new Date(updatedAt).toLocaleDateString()}</span>
+        <span>
+          {t("representative.lastSynced", {
+            date: new Date(updatedAt).toLocaleDateString(i18n.language),
+          })}
+        </span>
       )}
     </div>
   );
@@ -473,7 +481,7 @@ function WhoTheyAre({
     <div className="animate-layer-enter">
       <Bio rep={rep} />
       {rep.contactInfo && <Offices contact={rep.contactInfo} />}
-      <SourceAttribution chamber={rep.chamber} updatedAt={rep.updatedAt} />
+      <SourceAttribution sourceUrl={rep.sourceUrl} updatedAt={rep.updatedAt} />
       <div className="mt-6">
         <LayerButton onClick={onNext}>What They Care About</LayerButton>
       </div>
@@ -510,7 +518,7 @@ function WhatTheyCareAbout({
         </div>
       )}
 
-      <SourceAttribution chamber={rep.chamber} updatedAt={rep.updatedAt} />
+      <SourceAttribution sourceUrl={rep.sourceUrl} updatedAt={rep.updatedAt} />
 
       <div className="flex items-center gap-3 mt-6">
         <LayerButton onClick={onNext}>What They&apos;ve Done</LayerButton>
@@ -656,6 +664,7 @@ function HowTheyAreSupported({
   readonly rep: Representative;
   readonly onBack: () => void;
 }) {
+  const { t } = useTranslation("region");
   return (
     <div className="animate-layer-enter">
       <div className="mb-8">
@@ -668,15 +677,15 @@ function HowTheyAreSupported({
           Sources &amp; Attribution
         </h3>
         <ul className="space-y-3">
-          {SOURCE_URLS[rep.chamber] && (
+          {rep.sourceUrl && hostOf(rep.sourceUrl) && (
             <li>
               <a
-                href={SOURCE_URLS[rep.chamber].url}
+                href={rep.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-info font-semibold text-sm hover:underline"
               >
-                &rarr; Official {SOURCE_URLS[rep.chamber].label} Roster
+                &rarr; {t("representative.officialPage")}
               </a>
             </li>
           )}

@@ -378,6 +378,52 @@ describe("RepresentativeDetailPage", () => {
     });
   });
 
+  describe("source (#1561)", () => {
+    const withSource = (sourceUrl: string | null) => {
+      mockQueryResult = {
+        data: {
+          representative: {
+            ...mockRepresentative,
+            sourceUrl,
+          } as typeof mockRepresentative,
+        },
+        loading: false,
+        error: undefined,
+      };
+    };
+
+    it("cites the page the member was read from, by its host", async () => {
+      withSource("https://members.example.gov/senate/05");
+      const user = userEvent.setup();
+      render(<RepresentativeDetailPage />);
+
+      expect(
+        screen.getByRole("link", { name: "members.example.gov" }),
+      ).toHaveAttribute("href", "https://members.example.gov/senate/05");
+
+      await user.click(
+        screen.getByRole("button", { name: /^How They Are Supported$/ }),
+      );
+      expect(
+        screen.getByRole("link", { name: /Their official page/ }),
+      ).toHaveAttribute("href", "https://members.example.gov/senate/05");
+    });
+
+    it("cites nothing for a member with no page on record", async () => {
+      withSource(null);
+      const user = userEvent.setup();
+      render(<RepresentativeDetailPage />);
+
+      expect(screen.queryByText("Source:")).not.toBeInTheDocument();
+      await user.click(
+        screen.getByRole("button", { name: /^How They Are Supported$/ }),
+      );
+      expect(
+        screen.queryByRole("link", { name: /Their official page/ }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   describe("not-found + breadcrumb", () => {
     it("shows not found when representative is null", () => {
       mockQueryResult = {
