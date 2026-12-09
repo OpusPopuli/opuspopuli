@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { CountyStatistic, CountyThreshold } from "@/lib/graphql/counties";
-import type { Representative } from "@/lib/graphql/region";
+import type {
+  CountyStatistic,
+  CountyThreshold,
+  NextElection,
+} from "@/lib/graphql/counties";
 import {
   ballotStakeOf,
   moneyStakeOf,
@@ -12,227 +14,84 @@ import {
   type MoneySplit,
   type MoneyStake,
 } from "@/lib/region/county-decisions";
+import type { CivicActivity } from "@/lib/region/county-figures";
 import { SourceLink } from "@/components/map/ShapeSources";
-import { buttonVariants } from "@/components/ui/Button";
-import { cn } from "@/lib/ui/cn";
 import { useDates } from "@/lib/use-dates";
-import { SavedCopyNote } from "@/components/region/SavedCopyNote";
-import { LawNote } from "./CountySections";
+import { LawNote, MeasureLinks } from "./CountySections";
 import { useFigureFormat } from "./useFigureFormat";
+import {
+  DecisionRow,
+  Move,
+  PRIMARY,
+  Sources,
+  SupervisorLink,
+  VisitorMove,
+  type DecisionReader,
+} from "./DecisionParts";
+import { SeatsDecision } from "./SeatsDecision";
+import { LandDecision } from "./LandDecision";
+import { HeardDecision } from "./HeardDecision";
 
-/** The reader, as the moves need them. */
-export interface DecisionReader {
-  /** Is this the reader's own county? Moves are only for it. */
-  readonly isHome: boolean;
-  /** Their own supervisor, when their district resolved to one seat. */
-  readonly ownSeat: Representative | null;
-  /**
-   * Without a seat of their own, the board's contacts are listed in the Act
-   * band (`#county-act`): the money move points there only when they are.
-   */
-  readonly boardContacts: boolean;
-  /** Where their own county's page is, when they have one elsewhere. */
-  readonly homeHref: string | null;
-}
+export type { DecisionReader } from "./DecisionParts";
 
 /**
  * The county's decisions (#1553, plan R8): each the board's to make, with
- * the figures that make it matter and what the reader can do about it. A
- * decision is shown only with a sourced stake (§3).
+ * the figures that make it matter and what the reader can do about it, in
+ * the design's order: the seats, the money, land use, the ballot, and who
+ * gets heard. A decision is shown only with a sourced stake (§3); the
+ * ballot's needs only the county's threshold, so there is always one.
  */
 export function Decisions({
   county,
   statistics,
   thresholdsSaved = false,
+  seatCount = 0,
+  election = null,
+  activity = null,
   reader,
 }: Readonly<{
   county: CountyThreshold;
   statistics: readonly CountyStatistic[];
   /** The county's threshold is the device's saved copy (#1551). */
   thresholdsSaved?: boolean;
+  /** The board's seats, when its roster is loaded; 0 when it isn't. */
+  seatCount?: number;
+  /** The next election on the county's calendar, when there is one. */
+  election?: NextElection | null;
+  /** The board's meetings and the county's recent measures. */
+  activity?: CivicActivity | null;
   reader: DecisionReader;
 }>) {
   const money = moneyStakeOf(statistics);
   const ballot = ballotStakeOf(county, statistics);
   return (
     <div className="divide-y divide-line border-t border-line">
+      <SeatsDecision
+        statistics={statistics}
+        seatCount={seatCount}
+        election={election}
+        reader={reader}
+      />
       {money && <MoneyDecision stake={money} reader={reader} />}
+      <LandDecision
+        statistics={statistics}
+        countyFips={county.fips}
+        reader={reader}
+      />
       <BallotDecision
         stake={ballot}
         county={county}
         saved={thresholdsSaved}
+        ballots={activity?.ballots ?? []}
+        reader={reader}
+      />
+      <HeardDecision
+        statistics={statistics}
+        countyFips={county.fips}
+        meetings={activity?.meetings ?? null}
         reader={reader}
       />
     </div>
-  );
-}
-
-/**
- * One decision, as a row: the decision and when it is made, the stake, and
- * the reader's move. Stacked on a phone, in that order.
- */
-function DecisionRow({
-  id,
-  eyebrow,
-  title,
-  saved = false,
-  when,
-  lead,
-  stake,
-  move,
-}: Readonly<{
-  id: string;
-  eyebrow: string;
-  title: string;
-  /** Its figures are the device's saved copy: the check failed (#1551). */
-  saved?: boolean;
-  /** When the decision is made; only with a source (R4). */
-  when?: string;
-  lead: ReactNode;
-  stake: ReactNode;
-  move: ReactNode;
-}>) {
-  return (
-    <section
-      aria-labelledby={id}
-      data-decision={id}
-      className="grid gap-6 py-10 min-[1000px]:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)_minmax(0,0.95fr)] min-[1000px]:gap-10"
-    >
-      <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wider text-content-dim">
-          {eyebrow}
-        </p>
-        <h2 id={id} className="font-serif text-2xl text-content">
-          {title}
-        </h2>
-        {saved && <SavedCopyNote />}
-        {when && (
-          <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-sunk px-3 py-1 text-sm font-semibold text-content">
-            <span
-              aria-hidden="true"
-              className="inline-block h-2 w-2 rounded-full border border-content bg-accent"
-            />
-            {when}
-          </p>
-        )}
-        <div className="space-y-2 text-sm text-content-dim">{lead}</div>
-      </div>
-      <div className="space-y-4">{stake}</div>
-      <div>{move}</div>
-    </section>
-  );
-}
-
-/** The reader's move: one action, with a rough effort, for their county. */
-function Move({
-  title,
-  body,
-  effort,
-  children,
-}: Readonly<{
-  title: string;
-  body: string;
-  effort: string;
-  children: ReactNode;
-}>) {
-  const { t } = useTranslation("map");
-  return (
-    <div className="space-y-3 rounded-xl border-2 border-content bg-surface p-5">
-      <p className="text-xs font-semibold uppercase tracking-wider text-content">
-        {t("countyView.decisions.yourMove")}
-      </p>
-      <h3 className="text-lg font-bold text-content">{title}</h3>
-      <p className="text-sm text-content-dim">{body}</p>
-      <p className="text-xs font-semibold text-content-dim">{effort}</p>
-      <div className="flex flex-wrap gap-3">{children}</div>
-    </div>
-  );
-}
-
-/**
- * In another county, the moves stay with the reader's own (as the Act band
- * does): one line in their place, pointing home.
- */
-function VisitorMove({ reader }: Readonly<{ reader: DecisionReader }>) {
-  const { t } = useTranslation("map");
-  return (
-    <div className="space-y-2 rounded-xl border border-line p-5 text-sm">
-      <p className="font-semibold text-content">
-        {t("countyView.decisions.visitor.title")}
-      </p>
-      <p className="text-content-dim">
-        {t("countyView.decisions.visitor.body")}
-      </p>
-      <Link
-        href={reader.homeHref ?? "/region/where"}
-        prefetch={false}
-        className="inline-block underline underline-offset-2"
-      >
-        {reader.homeHref
-          ? t("countyView.decisions.visitor.goHome")
-          : t("countyView.decisions.visitor.where")}
-      </Link>
-    </div>
-  );
-}
-
-// Links styled as the house buttons, tall enough to tap (WCAG 2.5.8).
-const PRIMARY = cn(buttonVariants({ variant: "gold" }), "min-h-11");
-
-/**
- * Where a figure, or several, came from. A source that publishes its figures
- * as several tables (a total in one, its breakdown in another) is named once,
- * with each further table linked beside it, so every figure keeps its link.
- */
-function Sources({
-  figures,
-}: Readonly<{ figures: readonly CountyStatistic[] }>) {
-  const { t } = useTranslation("map");
-  const { retrievedOn } = useDates();
-  const groups = new Map<string, CountyStatistic[]>();
-  for (const f of figures) {
-    const key = `${f.sourceName}|${f.vintage}`;
-    const group = groups.get(key) ?? [];
-    if (!group.some((g) => g.sourceUrl === f.sourceUrl)) group.push(f);
-    groups.set(key, group);
-  }
-  return (
-    <p className="text-xs text-content-dim">
-      {Array.from(groups.entries()).map(([key, [first, ...more]], i) => (
-        <span key={key}>
-          {i > 0 && "; "}
-          <SourceLink
-            source={{
-              name: first.sourceName,
-              url: first.sourceUrl,
-              retrievedAt: first.retrievedAt,
-            }}
-          >
-            {first.sourceName}
-          </SourceLink>
-          {more.map((table, n) => (
-            <span key={table.sourceUrl}>
-              {" ("}
-              <SourceLink
-                source={{
-                  name: first.sourceName,
-                  url: table.sourceUrl,
-                  retrievedAt: table.retrievedAt,
-                }}
-              >
-                {t("countyView.decisions.table", { n: n + 2 })}
-              </SourceLink>
-              {")"}
-            </span>
-          ))}
-          {", "}
-          {t("countyView.know.provenance", {
-            vintage: first.vintage,
-            date: retrievedOn(first.retrievedAt),
-          })}
-        </span>
-      ))}
-    </p>
   );
 }
 
@@ -284,7 +143,7 @@ function MoneySplitChart({
   const areaName = (area: string) =>
     area === "outside"
       ? t("countyView.decisions.money.outside")
-      : t(`countyView.know.areas.${area}`);
+      : t(`countyView.figures.areas.${area}`);
   const [top] = split.shares;
   return (
     <>
@@ -368,43 +227,19 @@ function unitTone(area: string, largest: boolean): string {
   return "bg-content-dim";
 }
 
-/**
- * Who to write to: the reader's own supervisor when their district resolved
- * to one seat, otherwise the board, whose contacts the Act band lists (the
- * caller checks they are there).
- */
-function SupervisorLink({ reader }: Readonly<{ reader: DecisionReader }>) {
-  const { t } = useTranslation("map");
-  if (reader.ownSeat) {
-    return (
-      <Link
-        href={`/region/representatives/${encodeURIComponent(reader.ownSeat.id)}`}
-        prefetch={false}
-        className={PRIMARY}
-      >
-        {t("countyView.decisions.money.move.writeTo", {
-          name: reader.ownSeat.name,
-        })}
-      </Link>
-    );
-  }
-  return (
-    <a href="#county-act" className={PRIMARY}>
-      {t("countyView.decisions.money.move.writeBoard")}
-    </a>
-  );
-}
-
 /** What goes on the ballot (#1553): the signatures, against the electorate. */
 function BallotDecision({
   stake,
   county,
   saved,
+  ballots,
   reader,
 }: Readonly<{
   stake: BallotStake;
   county: CountyThreshold;
   saved: boolean;
+  /** The county's last ballots held that carried measures. */
+  ballots: CivicActivity["ballots"];
   reader: DecisionReader;
 }>) {
   const { t } = useTranslation("map");
@@ -445,7 +280,7 @@ function BallotDecision({
               {t("countyView.decisions.ballot.signaturesSource")}
             </SourceLink>
             {", "}
-            {t("countyView.know.retrieved", {
+            {t("countyView.figures.retrieved", {
               date: retrievedOn(county.retrievedAt),
             })}
           </p>
@@ -457,6 +292,7 @@ function BallotDecision({
               ]}
             />
           )}
+          {ballots.length > 0 && <RecentMeasures ballots={ballots} />}
         </>
       }
       move={
@@ -556,5 +392,35 @@ function Electorate({ stake }: Readonly<{ stake: BallotStake }>) {
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * The measures on the county's recent ballots (#1490), each linked to its
+ * page, where its source is cited. Some are a city's or a district's, on the
+ * same ballot, so they are the ballot's measures, not the county's alone.
+ */
+function RecentMeasures({
+  ballots,
+}: Readonly<{ ballots: CivicActivity["ballots"] }>) {
+  const { t } = useTranslation("map");
+  const { formatDate } = useDates();
+  return (
+    <div data-testid="recent-measures">
+      <h3 className="text-sm font-semibold text-content">
+        {t("countyView.decisions.recent")}
+      </h3>
+      {ballots.map((ballot) => (
+        <div key={ballot.electionDate} className="mt-2 text-sm">
+          <p className="text-content-dim">
+            {t("countyView.figures.ballot", {
+              date: formatDate(ballot.electionDate),
+              count: ballot.measures.length,
+            })}
+          </p>
+          <MeasureLinks measures={ballot.measures} />
+        </div>
+      ))}
+    </div>
   );
 }

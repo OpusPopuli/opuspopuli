@@ -686,7 +686,7 @@ describe("CountyView (#1477)", () => {
   });
 });
 
-describe("CountyView: Know your county (#1490)", () => {
+describe("CountyView: every figure, with its source (#1553)", () => {
   const SHARE: CountyStatistic = {
     metric: "unincorporated_share",
     value: 26.9,
@@ -709,7 +709,7 @@ describe("CountyView: Know your county (#1490)", () => {
     })) as unknown as typeof window.matchMedia;
   });
 
-  it("adds the themes last, below the columns, when the county has figures", () => {
+  it("lists every figure last, below the decisions, when the county has figures", () => {
     answer({ statistics: [SHARE] });
     render(<CountyView fips="06097" />);
     const sections = [
@@ -717,9 +717,12 @@ describe("CountyView: Know your county (#1490)", () => {
         .getByTestId("county-sections")
         .querySelectorAll("[data-section]"),
     ].map((el) => el.getAttribute("data-section"));
-    expect(sections.at(-1)).toBe("know");
+    expect(sections.slice(-2)).toEqual(["decisions", "figures"]);
     expect(
-      screen.getByRole("heading", { level: 2, name: "Know your county" }),
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Every figure, with its source",
+      }),
     ).toBeInTheDocument();
   });
 
@@ -732,10 +735,12 @@ describe("CountyView: Know your county (#1490)", () => {
     expect(asked?.[1]).toMatchObject({ fetchPolicy: "cache-and-network" });
   });
 
-  it("has no themes, and no heading, for a county with no figures (§3)", () => {
+  it("has no list, and no heading, for a county with no figures (§3)", () => {
     answer();
     render(<CountyView fips="06097" />);
-    expect(screen.queryByText("Know your county")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Every figure, with its source"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the figures this device holds when a refresh of them fails, offline (#1536)", () => {
@@ -745,7 +750,9 @@ describe("CountyView: Know your county (#1490)", () => {
     );
     answer({ statisticsError: true });
     render(<CountyView fips="06097" />);
-    expect(screen.getByText("live outside any city")).toBeInTheDocument();
+    expect(
+      screen.getByText("Share living outside any city"),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText("This county's figures couldn't be loaded just now."),
     ).not.toBeInTheDocument();
@@ -758,7 +765,9 @@ describe("CountyView: Know your county (#1490)", () => {
     );
     answer({ statisticsError: true });
     render(<CountyView fips="06097" />);
-    expect(screen.queryByText("live outside any city")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Share living outside any city"),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText("This county's figures couldn't be loaded just now."),
     ).toBeInTheDocument();
@@ -782,7 +791,7 @@ describe("CountyView: Know your county (#1490)", () => {
     countyMeasures: { loaded: false, elections: [] },
   };
 
-  it("asks for the meetings of the last 12 months, and shows them in Civic activity", () => {
+  it("asks for the meetings of the last 12 months, and lists them", () => {
     jest.useFakeTimers({ now: new Date("2026-12-06T19:00:00Z") });
     try {
       answer({ activity: MEETINGS });
@@ -794,10 +803,10 @@ describe("CountyView: Know your county (#1490)", () => {
         }),
       );
       expect(
-        screen.getByRole("heading", { level: 3, name: "Civic activity" }),
+        screen.getByText("Board meetings, last 12 months"),
       ).toBeInTheDocument();
       expect(
-        screen.getByText("board meetings in the last 12 months"),
+        screen.getByText("The board held 48 meetings in the last 12 months."),
       ).toBeInTheDocument();
     } finally {
       jest.useRealTimers();
@@ -817,10 +826,12 @@ describe("CountyView: Know your county (#1490)", () => {
       },
     });
     render(<CountyView fips="06097" />);
-    expect(screen.queryByText("Know your county")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Every figure, with its source"),
+    ).not.toBeInTheDocument();
   });
 
-  it("says the meetings and measures couldn't be read, in their theme alone", () => {
+  it("says the meetings and measures couldn't be read, and the figures stand", () => {
     answer({ statistics: [SHARE], activityError: true });
     render(<CountyView fips="06097" />);
     expect(
@@ -828,7 +839,9 @@ describe("CountyView: Know your county (#1490)", () => {
         "This county's meetings and measures couldn't be loaded just now.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("live outside any city")).toBeInTheDocument();
+    expect(
+      screen.getByText("Share living outside any city"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -930,14 +943,15 @@ describe("CountyView: the next election in your Act band (#1490)", () => {
     );
   });
 
-  it("doesn't ask for another county's election: its Act stays one line (Q10)", () => {
+  it("keeps another county's Act to one line, and dates its seats from the election (Q10, #1553)", () => {
     answer({ election: ELECTION });
     render(<CountyView fips="06097" />);
     expect(screen.queryByText("Next election")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Register to vote by/)).not.toBeInTheDocument();
     const asked = mockUseQuery.mock.calls.filter(
       ([doc]) => doc === GET_NEXT_ELECTION,
     );
-    expect(asked.every(([, options]) => options?.skip)).toBe(true);
+    expect(asked.some(([, options]) => !options?.skip)).toBe(true);
   });
 });
 

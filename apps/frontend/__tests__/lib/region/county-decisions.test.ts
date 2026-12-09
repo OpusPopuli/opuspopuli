@@ -2,7 +2,10 @@ import type { CountyStatistic, CountyThreshold } from "@/lib/graphql/counties";
 import {
   apportion,
   ballotStakeOf,
+  landStakeOf,
   moneyStakeOf,
+  seatsStakeOf,
+  servedOf,
   SPENDING_AREAS,
 } from "@/lib/region/county-decisions";
 
@@ -208,5 +211,112 @@ describe("ballotStakeOf (#1553)", () => {
       oneIn: null,
       perHundredVoted: null,
     });
+  });
+});
+
+describe("seatsStakeOf (#1553)", () => {
+  const election = { vintage: "June 2, 2026 primary", unit: "people" };
+  const registered = figure("registered_voters", 320_619, election);
+  const ballots = figure("ballots_cast", 174_913, election);
+
+  it("gives who voted and who didn't of every 100 registered, summing to 100", () => {
+    expect(seatsStakeOf([registered, ballots])).toMatchObject({
+      voted: 55,
+      skipped: 45,
+    });
+  });
+
+  it("is nothing without both figures of one election", () => {
+    expect(seatsStakeOf([registered])).toBeNull();
+    expect(seatsStakeOf([ballots])).toBeNull();
+    expect(
+      seatsStakeOf([
+        registered,
+        { ...ballots, vintage: "November 5, 2024 general" },
+      ]),
+    ).toBeNull();
+  });
+
+  it("draws nothing when the figures don't agree: more ballots than voters, or no voters", () => {
+    expect(
+      seatsStakeOf([registered, { ...ballots, value: 400_000 }]),
+    ).toBeNull();
+    expect(seatsStakeOf([{ ...registered, value: 0 }, ballots])).toBeNull();
+  });
+});
+
+describe("landStakeOf (#1553)", () => {
+  const acs = { vintage: "2020–2024 ACS 5-year", unit: "percent" };
+  const dof = { vintage: "January 1, 2026" };
+  const renters = figure("renter_share", 37.4, acs);
+  const burden = figure("rent_burden", 54.8, acs);
+  const share = figure("unincorporated_share", 26.9, {
+    ...dof,
+    unit: "percent",
+  });
+  const people = figure("unincorporated_population", 130_309, {
+    ...dof,
+    unit: "people",
+  });
+  const rent = figure("median_gross_rent", 2158, { ...acs, unit: "usd" });
+
+  it("splits every 100 households: stretched renters, other renters, owners", () => {
+    const stake = landStakeOf([renters, burden]);
+    expect(stake?.households).toMatchObject({
+      burdened: 20,
+      otherRenters: 17,
+      owners: 63,
+    });
+  });
+
+  it("multiplies only shares of one survey year", () => {
+    const stake = landStakeOf([
+      renters,
+      { ...burden, vintage: "2019–2023 ACS 5-year" },
+      rent,
+    ]);
+    expect(stake?.households).toBeNull();
+    expect(stake?.rent?.value).toBe(2158);
+  });
+
+  it("leaves out a share that isn't one", () => {
+    expect(
+      landStakeOf([renters, { ...burden, value: 120 }])?.households ?? null,
+    ).toBeNull();
+  });
+
+  it("counts the people outside any city when their number is of the share's date", () => {
+    expect(landStakeOf([share, people])?.outside?.people?.value).toBe(130_309);
+    expect(
+      landStakeOf([share, { ...people, vintage: "January 1, 2025" }])?.outside
+        ?.people,
+    ).toBeNull();
+  });
+
+  it("keeps every figure it is built from, for their sources", () => {
+    expect(
+      landStakeOf([renters, burden, share, people, rent])?.sources,
+    ).toHaveLength(5);
+  });
+
+  it("is nothing with none of its figures", () => {
+    expect(landStakeOf([figure("median_age", 40)])).toBeNull();
+  });
+});
+
+describe("servedOf (#1553)", () => {
+  it("gives the loaded figures of who the county serves, in the row's order", () => {
+    expect(
+      servedOf([
+        figure("median_household_income", 104_674),
+        figure("median_age", 42.9),
+        figure("language_other_than_english", 27),
+        figure("rent_burden", 54.8),
+      ]).map((s) => s.metric),
+    ).toEqual([
+      "language_other_than_english",
+      "median_age",
+      "median_household_income",
+    ]);
   });
 });

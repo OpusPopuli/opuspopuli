@@ -22,8 +22,8 @@ export type CountySection =
    * county page always has it.
    */
   | "decisions"
-  /** "Know your county": the sourced figures, in themes (#1490). */
-  | "know";
+  /** Every figure, with its source, at the foot (#1553, R8). */
+  | "figures";
 
 export interface CountyFacts {
   /** Is this the reader's own county? */
@@ -45,11 +45,11 @@ export interface CountyFacts {
   /** Your state legislators resolved (your county only). */
   readonly hasLegislators: boolean;
   /**
-   * "Know your county" has something to show: a figure in a theme, civic
-   * activity, or a read that failed, which the section says rather than
-   * showing none (#1490).
+   * The list of every figure has something to show: a loaded figure, the
+   * meetings or measures, or a read that failed, which it says rather than
+   * showing none (#1553).
    */
-  readonly hasKnow: boolean;
+  readonly hasFigures: boolean;
 }
 
 /**
@@ -83,10 +83,11 @@ export function countySections(facts: CountyFacts): CountySection[] {
   const board: CountySection[] =
     facts.boardLoaded && !boardInAct(facts) ? ["board"] : [];
 
-  // Below the summary, wherever the county: the decisions, then the themes.
+  // Below the summary, wherever the county: the decisions, then every
+  // figure behind them.
   const below: CountySection[] = [
     "decisions",
-    ...(facts.hasKnow ? (["know"] as const) : []),
+    ...(facts.hasFigures ? (["figures"] as const) : []),
   ];
 
   if (facts.isHome) {

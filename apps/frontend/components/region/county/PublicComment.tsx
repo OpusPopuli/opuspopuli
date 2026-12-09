@@ -78,7 +78,7 @@ export function PublicComment({
           {t("countyView.act.commentSource")}
         </SourceLink>
         {", "}
-        {t("countyView.know.retrieved", {
+        {t("countyView.figures.retrieved", {
           date: retrievedOn(comment.retrievedAt),
         })}
       </p>

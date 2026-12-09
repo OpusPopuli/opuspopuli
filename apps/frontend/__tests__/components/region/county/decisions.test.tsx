@@ -10,7 +10,11 @@ import {
   Decisions,
   type DecisionReader,
 } from "@/components/region/county/Decisions";
-import type { CountyStatistic, CountyThreshold } from "@/lib/graphql/counties";
+import type {
+  CountyStatistic,
+  CountyThreshold,
+  NextElection,
+} from "@/lib/graphql/counties";
 import type { Representative } from "@/lib/graphql/region";
 
 const figure = (
@@ -54,6 +58,50 @@ const SONOMA: CountyStatistic[] = [
   figure("ballots_cast", 174_913, ELECTION),
 ];
 
+const ACS = {
+  vintage: "2020–2024 ACS 5-year",
+  unit: "percent",
+  sourceName: "Example Census",
+  sourceUrl: "https://census.example.gov/acs",
+};
+const DOF = {
+  vintage: "January 1, 2026",
+  sourceName: "Example Finance Department",
+  sourceUrl: "https://finance.example.gov/e1.xlsx",
+};
+
+/** Sonoma's figures for every row. */
+const FULL: CountyStatistic[] = [
+  ...SONOMA,
+  figure("renter_share", 37.4, ACS),
+  figure("rent_burden", 54.8, ACS),
+  figure("median_gross_rent", 2158, { ...ACS, unit: "usd", stateValue: 2036 }),
+  figure("unincorporated_share", 26.9, { ...DOF, unit: "percent" }),
+  figure("unincorporated_population", 130_309, { ...DOF, unit: "people" }),
+  figure("language_other_than_english", 27, { ...ACS, stateValue: 44.4 }),
+  figure("poverty_rate", 8.9, { ...ACS, stateValue: 12 }),
+  figure("median_age", 42.9, { ...ACS, unit: "years", stateValue: 37.9 }),
+  figure("median_household_income", 104_674, {
+    ...ACS,
+    unit: "usd",
+    stateValue: 99_122,
+  }),
+];
+
+const ELECTION_NEXT: NextElection = {
+  fips: "06097",
+  date: "2028-03-07",
+  kind: "PRIMARY",
+  name: "Presidential Primary",
+  countySpecial: false,
+  registrationDeadline: "2028-02-21",
+  vbmRequestDeadline: null,
+  sourceUrl: "https://sos.example.gov/calendar",
+  retrievedAt: "2026-12-01T00:00:00.000Z",
+  measuresLoaded: false,
+  measures: [],
+};
+
 const COUNTY = {
   fips: "06097",
   name: "Sonoma",
@@ -71,11 +119,12 @@ const HOME: DecisionReader = {
   ownSeat: null,
   boardContacts: true,
   homeHref: null,
+  commentOnPage: false,
 };
 
 const SEAT = {
   id: "rep-3",
-  name: "Chris Coursey",
+  name: "Member Three",
 } as Representative;
 
 const decision = (name: string) =>
@@ -88,11 +137,24 @@ describe("Decisions (#1553)", () => {
     await i18n.changeLanguage("en");
   });
 
-  it("puts where the money goes, then what goes on the ballot", () => {
-    render(<Decisions county={COUNTY} statistics={SONOMA} reader={HOME} />);
+  it("puts the seats, the money, land use, the ballot and who gets heard, in that order", () => {
+    render(
+      <Decisions
+        county={COUNTY}
+        statistics={FULL}
+        seatCount={5}
+        reader={HOME}
+      />,
+    );
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
-    ).toEqual(["Where $1.57B goes", "What goes on the ballot"]);
+    ).toEqual([
+      "Who holds the 5 seats",
+      "Where $1.57B goes",
+      "What gets built, and where",
+      "What goes on the ballot",
+      "Who the county serves, and who gets heard",
+    ]);
   });
 
   it("splits every $100 the county spent by area, in words a screen reader reads", () => {
@@ -173,7 +235,7 @@ describe("Decisions (#1553)", () => {
     );
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
-    ).toEqual(["What goes on the ballot"]);
+    ).toEqual(["Who holds the seats", "What goes on the ballot"]);
   });
 
   it("sets the signatures against the electorate, with the law and when", () => {
@@ -219,7 +281,7 @@ describe("Decisions (#1553)", () => {
     );
     expect(
       within(decision("Where $1.57B goes")).getByRole("link", {
-        name: "Write to Chris Coursey",
+        name: "Write to Member Three",
       }),
     ).toHaveAttribute("href", "/region/representatives/rep-3");
   });
@@ -300,11 +362,13 @@ describe("Decisions (#1553)", () => {
           ownSeat: null,
           boardContacts: false,
           homeHref: "/region/county/06001",
+          commentOnPage: false,
         }}
       />,
     );
     expect(screen.queryByText("Your move")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Is this your county?")).toHaveLength(2);
+    // One in place of each row's move: the seats, the money and the ballot.
+    expect(screen.getAllByText("Is this your county?")).toHaveLength(3);
     expect(
       screen.getAllByRole("link", { name: "Go to your county" })[0],
     ).toHaveAttribute("href", "/region/county/06001");
@@ -320,6 +384,7 @@ describe("Decisions (#1553)", () => {
           ownSeat: null,
           boardContacts: false,
           homeHref: null,
+          commentOnPage: false,
         }}
       />,
     );
@@ -342,6 +407,301 @@ describe("Decisions (#1553)", () => {
         "Saved copy: this couldn’t be updated just now.",
       ),
     ).toBeInTheDocument();
+  });
+
+  describe("who holds the seats", () => {
+    it("draws who didn't vote of every 100 registered, with its working", () => {
+      render(<Decisions county={COUNTY} statistics={SONOMA} reader={HOME} />);
+      const seats = decision("Who holds the seats");
+      expect(
+        within(seats).getByText(
+          "of every 100 registered voters didn't vote in the June 2, 2026 primary",
+        ),
+      ).toBeInTheDocument();
+      expect(within(seats).getByText("45")).toBeInTheDocument();
+      expect(
+        within(within(seats).getByTestId("turnout"))
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual(["Voted174,913", "Didn't vote145,706"]);
+      expect(
+        within(seats).getByText(
+          "Ballots cast divided by registered voters, in whole voters that add up to 100.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(seats).getAllByRole("link", {
+          name: /Example Secretary of State/,
+        }),
+      ).toHaveLength(1);
+    });
+
+    it("doesn't date the seats by a county special election, which may carry only measures (R4)", () => {
+      render(
+        <Decisions
+          county={COUNTY}
+          statistics={SONOMA}
+          election={{ ...ELECTION_NEXT, countySpecial: true }}
+          reader={HOME}
+        />,
+      );
+      expect(screen.queryByText(/Next election/)).not.toBeInTheDocument();
+    });
+
+    it("uses the published turnout when it's loaded, so the page gives one turnout", () => {
+      const turnout = {
+        ...SONOMA.find((s) => s.metric === "registered_voters")!,
+        metric: "turnout_registered",
+        value: 60,
+        unit: "percent",
+      };
+      render(
+        <Decisions
+          county={COUNTY}
+          statistics={[...SONOMA, turnout]}
+          reader={HOME}
+        />,
+      );
+      const seats = decision("Who holds the seats");
+      expect(within(seats).getByText("40")).toBeInTheDocument();
+      expect(
+        within(seats).getByText(
+          "The turnout of registered voters, as published, in whole voters that add up to 100.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("dates the next election, from its calendar", () => {
+      render(
+        <Decisions
+          county={COUNTY}
+          statistics={SONOMA}
+          election={ELECTION_NEXT}
+          reader={HOME}
+        />,
+      );
+      expect(
+        within(decision("Who holds the seats")).getByText(
+          "Next election: Mar 7, 2028",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(decision("Who holds the seats")).getByRole("link", {
+          name: /Election calendar/,
+        }),
+      ).toHaveAttribute("href", "https://sos.example.gov/calendar");
+    });
+
+    it("asks the reader to register by the calendar's deadline while it's ahead", () => {
+      jest.useFakeTimers({ now: new Date("2026-12-08T12:00:00") });
+      try {
+        render(
+          <Decisions
+            county={COUNTY}
+            statistics={SONOMA}
+            election={ELECTION_NEXT}
+            reader={HOME}
+          />,
+        );
+        const seats = decision("Who holds the seats");
+        expect(
+          within(seats).getByText(
+            "Register, or update your address, by Feb 21, 2028.",
+          ),
+        ).toBeInTheDocument();
+        expect(
+          within(seats).getByRole("link", {
+            name: "Election dates and deadlines",
+          }),
+        ).toHaveAttribute("href", "https://sos.example.gov/calendar");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("has no move once the deadline has passed, or without one (R4)", () => {
+      jest.useFakeTimers({ now: new Date("2028-02-22T12:00:00") });
+      try {
+        const { unmount } = render(
+          <Decisions
+            county={COUNTY}
+            statistics={SONOMA}
+            election={ELECTION_NEXT}
+            reader={HOME}
+          />,
+        );
+        expect(
+          within(decision("Who holds the seats")).queryByText("Your move"),
+        ).not.toBeInTheDocument();
+        unmount();
+        render(
+          <Decisions
+            county={COUNTY}
+            statistics={SONOMA}
+            election={{ ...ELECTION_NEXT, registrationDeadline: null }}
+            reader={HOME}
+          />,
+        );
+        expect(
+          within(decision("Who holds the seats")).queryByText("Your move"),
+        ).not.toBeInTheDocument();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("isn't drawn without both figures of one election (§3)", () => {
+      render(
+        <Decisions
+          county={COUNTY}
+          statistics={SONOMA.filter((s) => s.metric !== "ballots_cast")}
+          reader={HOME}
+        />,
+      );
+      expect(
+        screen.queryByRole("heading", { name: /Who holds/ }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe("what gets built", () => {
+    it("draws every 100 households, with its working, and who lives outside any city", () => {
+      render(<Decisions county={COUNTY} statistics={FULL} reader={HOME} />);
+      const land = decision("What gets built, and where");
+      expect(
+        within(within(land).getByTestId("households"))
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual([
+        "Rent, and pay 30% or more20 of 100",
+        "Other renters17 of 100",
+        "Own their home63 of 100",
+      ]);
+      expect(within(land).getByText("20")).toBeInTheDocument();
+      expect(
+        within(land).getByText(
+          "37.4% of households rent, and 54.8% of renters pay 30% or more of their income on rent: the two multiplied, in whole households that add up to 100.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(land).getByText("130,309 people (26.9%) live outside any city."),
+      ).toBeInTheDocument();
+      expect(within(land).getByText(/California: \$2,036/)).toBeInTheDocument();
+    });
+
+    it("doesn't draw households from an estimate as uncertain as a small county's", () => {
+      const uncertain = FULL.map((s) =>
+        s.metric === "rent_burden"
+          ? { ...s, value: 9.2, marginOfError: 10.3 }
+          : s,
+      );
+      render(
+        <Decisions county={COUNTY} statistics={uncertain} reader={HOME} />,
+      );
+      const land = decision("What gets built, and where");
+      expect(within(land).queryByTestId("households")).not.toBeInTheDocument();
+      expect(within(land).getByText(/median monthly rent/)).toBeInTheDocument();
+    });
+
+    it("asks the reader to write to their supervisor about it", () => {
+      render(
+        <Decisions
+          county={COUNTY}
+          statistics={FULL}
+          reader={{ ...HOME, ownSeat: SEAT }}
+        />,
+      );
+      expect(
+        within(decision("What gets built, and where")).getByRole("link", {
+          name: "Write to Member Three",
+        }),
+      ).toHaveAttribute("href", "/region/representatives/rep-3");
+    });
+  });
+
+  describe("who gets heard", () => {
+    const title = "Who the county serves, and who gets heard";
+
+    it("sets each figure beside the state's", () => {
+      render(<Decisions county={COUNTY} statistics={FULL} reader={HOME} />);
+      const served = within(decision(title)).getByTestId("served");
+      const language = within(served)
+        .getByText("speak a language other than English at home")
+        .closest("[data-metric]") as HTMLElement;
+      expect(within(language).getByText("27%")).toBeInTheDocument();
+      expect(
+        within(language).getByText("California: 44.4%"),
+      ).toBeInTheDocument();
+    });
+
+    it("says how often the board met, citing its record", () => {
+      render(
+        <Decisions
+          county={COUNTY}
+          statistics={[]}
+          activity={{
+            meetings: {
+              count: 48,
+              sourceUrl: "https://meetings.example.gov/events",
+              retrievedAt: "2026-12-05T00:00:00.000Z",
+            },
+            ballots: [],
+          }}
+          reader={HOME}
+        />,
+      );
+      const heard = decision(title);
+      expect(
+        within(heard).getByText(
+          "The board held 48 meetings in the last 12 months.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(heard).getByRole("link", { name: /Meeting record/ }),
+      ).toHaveAttribute("href", "https://meetings.example.gov/events");
+    });
+
+    it("points to how to comment when the agenda's words are on the page, and not otherwise (R4)", () => {
+      const { unmount } = render(
+        <Decisions
+          county={COUNTY}
+          statistics={FULL}
+          reader={{ ...HOME, commentOnPage: true }}
+        />,
+      );
+      expect(
+        within(decision(title)).getByRole("link", { name: "How to comment" }),
+      ).toHaveAttribute("href", "#county-act");
+      unmount();
+      render(<Decisions county={COUNTY} statistics={FULL} reader={HOME} />);
+      expect(
+        within(decision(title)).queryByText("Your move"),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("lists the measures on the county's recent ballots, under the ballot", () => {
+    render(
+      <Decisions
+        county={COUNTY}
+        statistics={SONOMA}
+        activity={{
+          meetings: null,
+          ballots: [
+            {
+              electionDate: "2026-06-02T00:00:00.000Z",
+              measures: [{ id: "m-a", title: "Measure A" }],
+            },
+          ],
+        }}
+        reader={HOME}
+      />,
+    );
+    expect(
+      within(decision("What goes on the ballot")).getByRole("link", {
+        name: "Measure A",
+      }),
+    ).toHaveAttribute("href", "/region/propositions/m-a");
   });
 
   it("reads in Spanish for a Spanish reader", async () => {
