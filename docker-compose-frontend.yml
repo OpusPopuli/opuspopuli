@@ -41,6 +41,9 @@ services:
         NEXT_PUBLIC_SITE_URL: http://localhost:3300
         NEXT_PUBLIC_HMAC_CLIENT_ID: frontend
         NEXT_PUBLIC_HMAC_SECRET: dev-frontend-secret-key-change-in-production
+        # The landing county (#1561), from your shell; unset opens on the
+        # region's first county. The core commits no county of its own.
+        NEXT_PUBLIC_DEFAULT_COUNTY_FIPS: ${NEXT_PUBLIC_DEFAULT_COUNTY_FIPS:-}
     container_name: opuspopuli-frontend
     logging: *logging
     # Server-side reads (page metadata, the sitemap, the map shapes). The

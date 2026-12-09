@@ -234,7 +234,8 @@
       "line1": "Dirección",
       "city": "Ciudad",
       "state": "Estado",
-      "postalCode": "Código postal"
+      "postalCode": "Código postal",
+      "chooseState": "Elige"
     },
     "findDistricts": "Buscar mis distritos",
     "finding": "Buscando…",

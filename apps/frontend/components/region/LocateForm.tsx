@@ -7,6 +7,7 @@ import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/Button";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
+import { stateOfCounty } from "@/lib/region/state-fips";
 import {
   LOCATE_JURISDICTIONS,
   type LocateJurisdictionsData,
@@ -113,12 +114,19 @@ interface AddressFields {
   postalCode: string;
 }
 
-const EMPTY_ADDRESS: AddressFields = {
-  line1: "",
-  city: "",
-  state: "CA",
-  postalCode: "",
-};
+/**
+ * An empty address, its state the one the reader's chosen county is in
+ * (step 1 of the where-flow), or none to choose: the core names no state of
+ * its own (#1561).
+ */
+function emptyAddress(homeFips: string | null): AddressFields {
+  return {
+    line1: "",
+    city: "",
+    state: (homeFips && stateOfCounty(homeFips)) ?? "",
+    postalCode: "",
+  };
+}
 
 /**
  * Find a visitor's districts without an account (#1456).
@@ -140,9 +148,11 @@ export function LocateForm({
   readonly onLocated?: () => void;
 }) {
   const { t } = useTranslation("region");
-  const { setLocation } = useJurisdictions();
+  const { setLocation, homeFips } = useJurisdictions();
   const formId = useId();
-  const [address, setAddress] = useState<AddressFields>(EMPTY_ADDRESS);
+  const [address, setAddress] = useState<AddressFields>(() =>
+    emptyAddress(homeFips),
+  );
   const [problem, setProblem] = useState<LocateProblem | null>(null);
   const [busy, setBusy] = useState<"position" | "address" | null>(null);
   const support = useSyncExternalStore(
@@ -170,7 +180,7 @@ export function LocateForm({
         return;
       }
       setLocation(rows);
-      setAddress(EMPTY_ADDRESS);
+      setAddress(emptyAddress(homeFips));
       onLocated?.();
     } catch (error) {
       setProblem(
@@ -291,6 +301,11 @@ export function LocateForm({
               onChange={update("state")}
               className={FIELD}
             >
+              {/* With no county chosen there's no state to assume: the
+                  reader picks one, and `required` asks them to. */}
+              <option value="" disabled>
+                {t("locate.fields.chooseState")}
+              </option>
               {US_STATES.map((s) => (
                 <option key={s} value={s}>
                   {s}

@@ -86,6 +86,9 @@ jobs:
       # `terraform output shapes_url`). Same localhost-fallback trap as the
       # two above, so it is required below too.
       NEXT_PUBLIC_SHAPES_URL: ${{ vars.US_CA_SHAPES_URL }}
+      # The county a reader who has chosen nothing lands on (#1561). Optional:
+      # unset, the landing page opens on the region's first county by name.
+      NEXT_PUBLIC_DEFAULT_COUNTY_FIPS: ${{ vars.US_CA_DEFAULT_COUNTY_FIPS }}
       # Shown in the site footer. `ref_name` is the tag on a frontend-v* push
       # and the branch name on a workflow_dispatch, so what the footer reads is
       # exactly what was deployed and what a rollback would target. Only the
