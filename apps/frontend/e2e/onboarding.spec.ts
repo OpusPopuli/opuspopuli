@@ -54,7 +54,7 @@ async function setupReturningUserSession(page: Page) {
 
 // The county step's skip offers a real alternative rather than a bare "Skip
 // this", so it has its own label.
-const SKIP_COUNTY = "Skip and show me California instead";
+const SKIP_COUNTY = "Skip and show me the whole state instead";
 
 /** Past the county form and the threshold screen, into the topics step. */
 async function advanceToTopics(page: Page) {

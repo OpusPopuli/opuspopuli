@@ -143,7 +143,7 @@
       "title": "United States of America",
       "meta": "U.S. House and Senate · {{district}}",
       "yourSeats": "Your seats",
-      "seatsPending": "Your representative for {{district}} and both U.S. senators will appear here. We do not extract members of Congress yet — the roster we hold covers California's Assembly, Senate and county boards."
+      "seatsPending": "Your representative for {{district}} and both U.S. senators will appear here. We do not extract members of Congress yet — the roster we hold covers the state legislature and county boards."
     },
     "when": "When"
   },
@@ -154,7 +154,7 @@
     "visitingNoHome": "You don't live here. Figures and public records are shown in full; the tools for acting stay with your own county, where your signature counts.",
     "unknown": {
       "title": "We don't recognise that county",
-      "body": "No California county matches the code “{{fips}}”. Nothing is broken — the link was probably mistyped or has gone stale.",
+      "body": "No county here matches the code “{{fips}}”. Nothing is broken — the link was probably mistyped or has gone stale.",
       "back": "Back to {{home}}"
     }
   },

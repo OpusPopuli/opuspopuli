@@ -99,7 +99,10 @@ export function ThresholdStep({ onComplete, onCorrect }: ThresholdStepProps) {
       </p>
 
       {county ? (
-        <Resolved county={county} />
+        <Resolved
+          county={county}
+          countyCount={thresholdData?.countyThresholds.length ?? 0}
+        />
       ) : (
         <Unresolved
           waiting={pending && !gaveUp}
@@ -130,7 +133,13 @@ export function ThresholdStep({ onComplete, onCorrect }: ThresholdStepProps) {
   );
 }
 
-function Resolved({ county }: { county: CountyThreshold }) {
+function Resolved({
+  county,
+  countyCount,
+}: {
+  county: CountyThreshold;
+  countyCount: number;
+}) {
   const { t } = useTranslation("onboarding");
 
   return (
@@ -147,7 +156,7 @@ function Resolved({ county }: { county: CountyThreshold }) {
 
       {/* Reused from the landing page rather than rebuilt: same figures, same
           formatting, same source link. A second copy would drift. */}
-      <CountyRail county={county} className="mt-6" />
+      <CountyRail county={county} countyCount={countyCount} className="mt-6" />
     </>
   );
 }

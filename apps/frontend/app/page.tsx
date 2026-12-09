@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     absolute: "Who governs your county? | Opus Populi",
   },
   description:
-    "Every California county publishes what it takes to put a measure on its own ballot. Look up yours, and see who is already close enough to use it.",
+    "Every county publishes what it takes to put a measure on its own ballot. Look up yours, and see who is already close enough to use it.",
 };
 
 /**

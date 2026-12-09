@@ -63,7 +63,7 @@
     "closeNotification": "Cerrar notificacion"
   },
   "footer": {
-    "notice": "Opus Populi es una herramienta de educación cívica con fines ilustrativos. Sus datos provienen de registros públicos oficiales (como la base de datos CAL-ACCESS de la Secretaría de Estado de California y la Comisión Federal Electoral de EE. UU.), siempre con su atribución. Esos registros son la fuente autorizada; los resúmenes que genera este sitio los produce la IA, y los vínculos que establece (incluidas las atribuciones de financiamiento de campaña) son automáticos, de mejor esfuerzo, y pueden estar incompletos o ser inexactos; no constituyen una acusación de conducta indebida. Verifica las fuentes oficiales antes de basarte en algo de este sitio o republicarlo.",
+    "notice": "Opus Populi es una herramienta de educación cívica con fines ilustrativos. Sus datos provienen de registros públicos oficiales (cada uno nombrado en la página que lo usa, como los registros de financiamiento de campañas del estado y la Comisión Federal Electoral de EE. UU.), siempre con su atribución. Esos registros son la fuente autorizada; los resúmenes que genera este sitio los produce la IA, y los vínculos que establece (incluidas las atribuciones de financiamiento de campaña) son automáticos, de mejor esfuerzo, y pueden estar incompletos o ser inexactos; no constituyen una acusación de conducta indebida. Verifica las fuentes oficiales antes de basarte en algo de este sitio o republicarlo.",
     "rights": "Todos los derechos reservados.",
     "privacyPolicy": "Política de Privacidad",
     "termsOfService": "Términos de Servicio",

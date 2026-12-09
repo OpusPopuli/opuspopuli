@@ -23,10 +23,9 @@
       "rampHigh": "Más"
     },
     "rail": {
-      "statewideHeading": "California",
       "selectPrompt": "Señala un condado para ver su requisito.",
       "signaturesRequired": "firmas obligan a la junta",
-      "rankValue": "{{rank}} de 58 condados",
+      "rankValue": "{{rank}} de {{total}} condados",
       "gubernatorialVotes": "Votos para Gobernador, {{year}}",
       "registeredVoters": "Personas inscritas para votar",
       "shareOfRegistered": "Proporción del electorado",

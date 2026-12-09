@@ -23,10 +23,9 @@
       "rampHigh": "More"
     },
     "rail": {
-      "statewideHeading": "California",
       "selectPrompt": "Point at a county to see what it requires.",
       "signaturesRequired": "signatures compel the board",
-      "rankValue": "{{rank}} of 58 counties",
+      "rankValue": "{{rank}} of {{total}} counties",
       "gubernatorialVotes": "Votes for Governor, {{year}}",
       "registeredVoters": "Registered voters",
       "shareOfRegistered": "Share of the electorate",

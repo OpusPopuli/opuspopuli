@@ -30,7 +30,7 @@
     "cite": "Tocqueville: local institutions are where citizens actually learn the practice of liberty. The county is not a design convenience.",
     "privacyLead": "Your address is never shown publicly.",
     "privacyBody": "It resolves to a county and a set of districts, and that is all it is used for. You can delete it at any time and keep the account.",
-    "skip": "Skip and show me California instead"
+    "skip": "Skip and show me the whole state instead"
   },
   "threshold": {
     "title": "Here is what it takes in {{county}}.",
@@ -42,7 +42,7 @@
     "noAddressTitle": "No address, no county number.",
     "noAddressBody": "You can add one later from settings, and the county figures are on the front page for every county in the state in the meantime.",
     "noMatchTitle": "We do not have a threshold for that county yet.",
-    "noMatchBody": "California counties are loaded and verified against the Secretary of State's own figures. If yours is outside California, or newly added, it is not there yet."
+    "noMatchBody": "This state's counties are loaded and checked against its own published figures. If yours is outside this state, or newly added, it is not there yet."
   },
   "topics": {
     "title": "What are you actually watching?",
@@ -142,7 +142,7 @@
       },
       "propositions": {
         "title": "State propositions",
-        "body": "Every measure on the California ballot, in plain language, beside the text it came from."
+        "body": "Every measure on the statewide ballot, in plain language, beside the text it came from."
       },
       "bills": {
         "title": "Statewide bills",
