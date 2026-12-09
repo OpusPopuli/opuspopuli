@@ -38,6 +38,7 @@ import { ActivitySummary } from "@/components/region/ActivitySummary";
 import { AiGeneratedBadge } from "@/components/ai/AiGeneratedBadge";
 import { AiReceipt } from "@/components/ai/AiReceipt";
 import { CivicTerm } from "@/components/civics/CivicTerm";
+import { useCivics } from "@/components/civics/CivicsContext";
 import { BillsList } from "@/components/region/BillListItem";
 
 const LAYERS = [
@@ -159,13 +160,16 @@ function CommitteeRow({ c }: { readonly c: CommitteeAssignment }) {
 
 function Bio({ rep }: { readonly rep: Representative }) {
   const { t } = useTranslation("common");
+  // The region's own name, never a state's written in (#1499).
+  const { regionName } = useCivics();
   const [showAttribution, setShowAttribution] = useState(false);
 
   if (!rep.bio) {
     return (
       <p className="text-sm text-content-dim italic mb-8">
         No biography on file. {rep.name} represents District {rep.district} in
-        the California {rep.chamber}.
+        the {regionName ? `${regionName} ` : ""}
+        {rep.chamber}.
       </p>
     );
   }

@@ -13,6 +13,7 @@
   "measureTypes": {
     "title": "Tipos de medidas",
     "description": "Cómo funcionan los diferentes tipos de legislación en {{regionName}}",
+    "descriptionUnnamed": "Cómo funcionan los distintos tipos de legislación aquí",
     "columns": {
       "code": "Código",
       "name": "Nombre",

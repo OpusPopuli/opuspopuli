@@ -1,0 +1,201 @@
+{
+  "$comment": "Lines the region-agnostic check (scripts/check-region-agnostic.mjs, #1499) allows. Each is the same for every region, the operator's own, or waits on the issue named. The list only shrinks: an entry that matches nothing fails the check.",
+  "allow": [
+    {
+      "file": "apps/frontend/locales/en/common.json",
+      "match": "^\\s*\"[A-Z]{2}\": \"",
+      "reason": "National reference data: every state, the same for every region."
+    },
+    {
+      "file": "apps/frontend/locales/es/common.json",
+      "match": "^\\s*\"[A-Z]{2}\": \"",
+      "reason": "National reference data: every state, the same for every region."
+    },
+    {
+      "file": "apps/frontend/locales/en/settings.json",
+      "match": "^\\s*\"(alaska|hawaii|mountain)\": \"",
+      "reason": "US time zones, national reference data: the same for every region."
+    },
+    {
+      "file": "apps/frontend/locales/es/settings.json",
+      "match": "^\\s*\"(alaska|hawaii|mountain)\": \"",
+      "reason": "US time zones, national reference data: the same for every region."
+    },
+    {
+      "file": "apps/frontend/app/privacy/page.tsx",
+      "match": "California Consumer Privacy Act",
+      "reason": "The operator's own privacy notice, not the region's."
+    },
+    {
+      "file": "apps/frontend/app/terms/page.tsx",
+      "match": "State of California|courts of California",
+      "reason": "The operator's own terms and governing law, not the region's."
+    },
+    {
+      "file": "apps/backend/src/apps/region/src/domains/dto/county-fips.args.ts",
+      "match": "e\\.g\\. \"06097\"",
+      "reason": "An example of the format in the API's field description."
+    },
+    {
+      "file": "packages/eval-harness/src/civics-eval.ts",
+      "match": "california",
+      "reason": "Developer tooling: the eval harness scores extraction on one region's corpus."
+    },
+    {
+      "file": "apps/backend/src/apps/region/src/domains/county-threshold-sync.service.ts",
+      "match": "§9118",
+      "reason": "California's county-initiative rule, to move to region config.",
+      "issue": "#1559"
+    },
+    {
+      "file": "apps/backend/src/apps/region/src/domains/models/county-threshold.model.ts",
+      "match": "§9118|California",
+      "reason": "California's county-initiative rule in the API's descriptions.",
+      "issue": "#1559"
+    },
+    {
+      "file": "apps/backend/src/apps/region/src/domains/region.resolver.ts",
+      "match": "Elections Code §9118",
+      "reason": "California's county-initiative rule in the API's descriptions.",
+      "issue": "#1559"
+    },
+    {
+      "file": "apps/frontend/locales/en/landing.json",
+      "match": "^\\s*\"(eyebrow|intro|statute)\": ",
+      "reason": "California's county-initiative rule in copy.",
+      "issue": "#1559"
+    },
+    {
+      "file": "apps/frontend/locales/es/landing.json",
+      "match": "^\\s*\"(eyebrow|intro|statute)\": ",
+      "reason": "California's county-initiative rule in copy.",
+      "issue": "#1559"
+    },
+    {
+      "file": "apps/frontend/locales/en/region.json",
+      "match": "^\\s*\"(threshold|thresholdSource)\": ",
+      "reason": "California's initiative rules in copy.",
+      "issue": "#1559"
+    },
+    {
+      "file": "apps/frontend/locales/es/region.json",
+      "match": "^\\s*\"(threshold|thresholdSource)\": ",
+      "reason": "California's initiative rules in copy.",
+      "issue": "#1559"
+    },
+    {
+      "file": "packages/scraping-pipeline/src/crawling/ag-summary.ts",
+      "match": "Attorney\\\\s\\+General\\\\s\\+of\\\\s\\+California",
+      "reason": "California's title-and-summary marker, to move to source config.",
+      "issue": "#1560"
+    },
+    {
+      "file": "packages/scraping-pipeline/src/crawling/legislative-digest.ts",
+      "match": "State\\\\s\\+of\\\\s\\+California",
+      "reason": "California's enacting clause, to move to source config.",
+      "issue": "#1560"
+    },
+    {
+      "file": "apps/frontend/app/page.tsx",
+      "match": "Every California county",
+      "reason": "Metadata naming California.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/components/landing/CountyHero.tsx",
+      "match": "DEFAULT_FIPS",
+      "reason": "Sonoma as the landing county: the node operator's choice.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/components/region/LocateForm.tsx",
+      "match": "state: \"CA\"",
+      "reason": "The address form's state default.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/app/region/representatives/[id]/page.tsx",
+      "match": "California State (Assembly|Senate)",
+      "reason": "California's roster pages by chamber.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/backend/src/apps/region/src/domains/models/region-search.model.ts",
+      "match": "'California'|'california'",
+      "reason": "The state jurisdiction search results carry.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/backend/src/apps/region/src/domains/representatives-sync.service.ts",
+      "match": "'california'",
+      "reason": "A regionId fallback.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/backend/src/apps/knowledge/src/domains/personalized-feed/llm-rerank.service.ts",
+      "match": "'california'",
+      "reason": "A regionId pinned for rerank (also #836).",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/en/common.json",
+      "match": "^\\s*\"notice\": ",
+      "reason": "The reading notice names California's sources.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/es/common.json",
+      "match": "^\\s*\"notice\": ",
+      "reason": "The reading notice names California's sources.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/en/civics.json",
+      "match": "^\\s*\"sources\": ",
+      "reason": "Names California's sources.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/es/civics.json",
+      "match": "^\\s*\"sources\": ",
+      "reason": "Names California's sources.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/en/onboarding.json",
+      "match": "^\\s*\"(skip|noMatchBody|body)\": ",
+      "reason": "Onboarding copy naming California.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/es/onboarding.json",
+      "match": "^\\s*\"(skip|noMatchBody|body)\": ",
+      "reason": "Onboarding copy naming California.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/en/region.json",
+      "match": "^\\s*\"(seatsPending|body)\": ",
+      "reason": "Region copy naming California.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/es/region.json",
+      "match": "^\\s*\"(seatsPending|body)\": ",
+      "reason": "Region copy naming California.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/en/landing.json",
+      "match": "^\\s*\"statewideHeading\": ",
+      "reason": "The statewide heading.",
+      "issue": "#1561"
+    },
+    {
+      "file": "apps/frontend/locales/es/landing.json",
+      "match": "^\\s*\"statewideHeading\": ",
+      "reason": "The statewide heading.",
+      "issue": "#1561"
+    }
+  ]
+}

@@ -10,11 +10,16 @@ import {
 } from "@/lib/graphql/region";
 
 interface RegionInfoData {
-  regionInfo: { civics?: CivicsBlock };
+  regionInfo: { name?: string; civics?: CivicsBlock };
 }
 
 interface CivicsContextValue {
   civics: CivicsBlock | null;
+  /**
+   * The active region's name, as its config gives it (#1499): what copy says
+   * in place of a state's name. Null until it loads, or without one.
+   */
+  regionName: string | null;
   /** Slug → GlossaryEntry lookup map. O(1) per tooltip lookup. */
   glossaryMap: Map<string, CivicsGlossaryEntry>;
   /** Term (lowercase) → GlossaryEntry lookup map. */
@@ -26,6 +31,7 @@ interface CivicsContextValue {
 
 const CivicsContext = createContext<CivicsContextValue>({
   civics: null,
+  regionName: null,
   glossaryMap: new Map(),
   glossaryByTerm: new Map(),
   measureTypeByCode: new Map(),
@@ -35,6 +41,7 @@ const CivicsContext = createContext<CivicsContextValue>({
 export function CivicsProvider({ children }: { children: ReactNode }) {
   const { data, loading } = useQuery<RegionInfoData>(GET_REGION_INFO);
   const civics = data?.regionInfo?.civics ?? null;
+  const regionName = data?.regionInfo?.name ?? null;
 
   const glossaryMap = useMemo(() => {
     const map = new Map<string, CivicsGlossaryEntry>();
@@ -57,8 +64,22 @@ export function CivicsProvider({ children }: { children: ReactNode }) {
   }, [civics]);
 
   const value = useMemo(
-    () => ({ civics, glossaryMap, glossaryByTerm, measureTypeByCode, loading }),
-    [civics, glossaryMap, glossaryByTerm, measureTypeByCode, loading],
+    () => ({
+      civics,
+      regionName,
+      glossaryMap,
+      glossaryByTerm,
+      measureTypeByCode,
+      loading,
+    }),
+    [
+      civics,
+      regionName,
+      glossaryMap,
+      glossaryByTerm,
+      measureTypeByCode,
+      loading,
+    ],
   );
 
   return (

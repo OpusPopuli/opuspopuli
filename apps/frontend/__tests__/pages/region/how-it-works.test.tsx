@@ -10,10 +10,12 @@ import type { CivicsBlock } from "@/lib/graphql/region";
  */
 
 let mockCivics: CivicsBlock | null = null;
+let mockRegionName: string | null = null;
 
 jest.mock("@/components/civics/CivicsContext", () => ({
   useCivics: () => ({
     civics: mockCivics,
+    regionName: mockRegionName,
     loading: false,
     glossaryByTerm: new Map(),
   }),
@@ -75,5 +77,34 @@ describe("HowItWorksPage — sources", () => {
     expect(
       screen.queryByRole("region", { name: "Where this comes from" }),
     ).toBeNull();
+  });
+});
+
+describe("HowItWorksPage — the region's own name (#1499)", () => {
+  const measureTypes = [
+    { code: "B", name: "Bill" },
+  ] as unknown as CivicsBlock["measureTypes"];
+
+  afterEach(() => {
+    mockRegionName = null;
+  });
+
+  it("names the region as its config does", () => {
+    mockRegionName = "Example State";
+    mockCivics = { ...civics([]), measureTypes };
+    render(<HowItWorksPage />);
+    expect(
+      screen.getByText(
+        "How different types of legislation work in Example State",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("names no state without one", () => {
+    mockCivics = { ...civics([]), measureTypes };
+    render(<HowItWorksPage />);
+    expect(
+      screen.getByText("How different types of legislation work here"),
+    ).toBeInTheDocument();
   });
 });

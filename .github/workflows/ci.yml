@@ -252,6 +252,16 @@ jobs:
         if: needs.changes.outputs.docs_only != 'true'
         run: pnpm lint
 
+      # The core names no region (#1499): a state's name, a county's code or a
+      # state's statute in non-test source fails, unless
+      # scripts/region-agnostic-allow.json says why it stays. No install
+      # needed: plain Node over `git ls-files`.
+      - name: Check the core names no region
+        if: needs.changes.outputs.docs_only != 'true'
+        run: |
+          node scripts/check-region-agnostic.mjs --self-test
+          node scripts/check-region-agnostic.mjs
+
   test:
     name: Test
     runs-on: ubuntu-latest
