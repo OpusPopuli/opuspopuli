@@ -33,8 +33,11 @@ jest.mock("@/components/region/JurisdictionsContext", () => ({
     error: null,
     setLocation: mockSetLocation,
     clearLocation: mockClearLocation,
+    // The county chosen at step 1: its state is the address's to start.
+    homeFips: mockHomeFips,
   }),
 }));
+let mockHomeFips: string | null = "06097";
 
 const mockUseMutation = useMutation as jest.Mock;
 const locate = jest.fn();
@@ -243,5 +246,36 @@ describe("LocateForm (#1456)", () => {
   it("has no axe violations", async () => {
     const { container } = render(<LocateForm />);
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  describe("the address's state (#1561)", () => {
+    afterEach(() => {
+      mockHomeFips = "06097";
+    });
+
+    it("starts at the state of the county chosen at step 1", () => {
+      render(<LocateForm />);
+      expect(screen.getByRole("combobox", { name: /state/i })).toHaveValue(
+        "CA",
+      );
+    });
+
+    it("takes the county's state when the county arrives after the form", () => {
+      mockHomeFips = null;
+      const { rerender } = render(<LocateForm />);
+      mockHomeFips = "06097";
+      rerender(<LocateForm />);
+      expect(screen.getByRole("combobox", { name: /state/i })).toHaveValue(
+        "CA",
+      );
+    });
+
+    it("assumes no state without a county, and asks for one", () => {
+      mockHomeFips = null;
+      render(<LocateForm />);
+      const state = screen.getByRole("combobox", { name: /state/i });
+      expect(state).toHaveValue("");
+      expect(state).toBeRequired();
+    });
   });
 });

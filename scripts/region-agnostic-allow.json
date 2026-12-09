@@ -96,18 +96,6 @@
       "issue": "#1560"
     },
     {
-      "file": "apps/frontend/components/landing/CountyHero.tsx",
-      "match": "DEFAULT_FIPS",
-      "reason": "Sonoma as the landing county: the node operator's choice.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/components/region/LocateForm.tsx",
-      "match": "state: \"CA\"",
-      "reason": "The address form's state default.",
-      "issue": "#1561"
-    },
-    {
       "file": "apps/frontend/app/region/representatives/[id]/page.tsx",
       "match": "California State (Assembly|Senate)",
       "reason": "California's roster pages by chamber.",

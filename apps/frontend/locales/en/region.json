@@ -234,7 +234,8 @@
       "line1": "Street address",
       "city": "City",
       "state": "State",
-      "postalCode": "ZIP code"
+      "postalCode": "ZIP code",
+      "chooseState": "Choose"
     },
     "findDistricts": "Find my districts",
     "finding": "Looking up…",

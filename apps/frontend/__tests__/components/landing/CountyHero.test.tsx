@@ -13,6 +13,18 @@ let browserShapes: unknown = null;
 const shapeQueries: { skip?: boolean }[] = [];
 const SHAPES = { viewBox: [0, 0, 1000, 1100], shapes: [] };
 
+// The operator's landing county, as NEXT_PUBLIC_DEFAULT_COUNTY_FIPS would
+// set it at build time (#1561); the fallback has its own test below.
+let mockConfiguredCounty = "06097";
+jest.mock("@/lib/region/default-county", () => {
+  const actual = jest.requireActual("@/lib/region/default-county");
+  return {
+    ...actual,
+    defaultCountyOf: (counties: { fips: string; name: string }[]) =>
+      actual.defaultCountyOf(counties, mockConfiguredCounty),
+  };
+});
+
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,
@@ -109,7 +121,20 @@ beforeEach(() => {
 });
 
 describe("CountyHero", () => {
-  it("opens on Sonoma, where this was built", () => {
+  it("opens on the region's first county by name, with none configured (#1561)", () => {
+    mockConfiguredCounty = "";
+    try {
+      render(<CountyHero />);
+      const first = [...COUNTIES].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      )[0];
+      expect(screen.getByTestId("highlighted")).toHaveTextContent(first.fips);
+    } finally {
+      mockConfiguredCounty = "06097";
+    }
+  });
+
+  it("opens on the operator's county", () => {
     render(<CountyHero />);
     expect(screen.getByTestId("highlighted")).toHaveTextContent("06097");
     expect(screen.getByRole("complementary")).toHaveAccessibleName(

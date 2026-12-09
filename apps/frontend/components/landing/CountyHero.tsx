@@ -17,9 +17,8 @@ import { CountyMap } from "./CountyMap";
 import { CountyRail } from "./CountyRail";
 import { MapModeToggle, type MapMode } from "./MapModeToggle";
 import { useFreshQuery } from "@/lib/use-fresh-query";
+import { defaultCountyOf } from "@/lib/region/default-county";
 
-/** Sonoma: where this was built, and where a reader who does nothing lands. */
-const DEFAULT_FIPS = "06097";
 const CYCLE_MS = 5000;
 
 /**
@@ -41,7 +40,8 @@ export function CountyHero({
   const reducedMotion = usePrefersReducedMotion();
   const hydrated = useHydrated();
   const [mode, setMode] = useState<MapMode>("share");
-  const [selectedFips, setSelectedFips] = useState(DEFAULT_FIPS);
+  // Null until the reader chooses: until then, the landing county.
+  const [selectedFips, setSelectedFips] = useState<string | null>(null);
   const [hoveredFips, setHoveredFips] = useState<string | null>(null);
   const [touring, setTouring] = useState(true);
 
@@ -55,12 +55,16 @@ export function CountyHero({
     () => data?.countyThresholds ?? [],
     [data?.countyThresholds],
   );
+  // Where a reader who does nothing lands: the operator's choice, or the
+  // region's first county (#1561).
+  const landing = useMemo(() => defaultCountyOf(counties) ?? "", [counties]);
+  const current = selectedFips ?? landing;
 
   // Hover previews without committing, so the pointer can wander the map and
   // the panel keeps up without the reader losing the county they chose.
   const shown = useMemo(
-    () => pickShown(counties, hoveredFips ?? selectedFips),
-    [counties, hoveredFips, selectedFips],
+    () => pickShown(counties, hoveredFips ?? current),
+    [counties, hoveredFips, current],
   );
 
   const choose = useCallback((fips: string) => {
@@ -71,7 +75,7 @@ export function CountyHero({
 
   useCountyTour({
     fipsList: counties.map((c) => c.fips),
-    startFips: DEFAULT_FIPS,
+    startFips: landing,
     // A signed-in reader has a county of their own and does not need to be
     // shown other people's. Held until the session resolves, so a signed-in
     // reader never sees one hop of a tour that should not have started.
@@ -125,7 +129,7 @@ export function CountyHero({
               counties={hasData ? counties : NO_COUNTIES}
               shapes={shapes}
               mode={mode}
-              selectedFips={hoveredFips ?? selectedFips}
+              selectedFips={hoveredFips ?? current}
               onSelect={choose}
               onHover={setHoveredFips}
               reducedMotion={reducedMotion}
