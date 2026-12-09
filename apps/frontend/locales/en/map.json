@@ -60,7 +60,7 @@
     },
     "voice": {
       "title": "How far your voice carries",
-      "lead": "Each dot is 10,000 residents sharing one elected official.",
+      "lead": "Each dot is {{residents}} residents sharing one elected official.",
       "perSeat": "Each supervisor",
       "chambers": {
         "STATE_ASSEMBLY_DISTRICT": "Each state Assembly member",
@@ -77,9 +77,10 @@
       },
       "working_one": "Each supervisor: the county's population, {{population}}, divided by its {{count}} seat.",
       "working_other": "Each supervisor: the county's population, {{population}}, divided by its {{count}} seats.",
-      "workingState": "Each state member: {{state}}'s population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand.",
+      "workingState": "{{member}}: {{state}}'s population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand.",
       "populationSource": "Population",
-      "nextMeeting": "Your next chance to be heard"
+      "nextMeeting": "Your next chance to be heard",
+      "workingStateUnnamed": "{{member}}: the state's population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand."
     },
     "board": {
       "title_one": "The board: {{count}} seat",

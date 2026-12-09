@@ -203,7 +203,7 @@ test.describe("County page (#1477), signed out", () => {
     await expect(
       page
         .getByRole("region", { name: "How far your voice carries" })
-        .getByText("Your next chance to be heard"),
+        .getByText("Next board meeting"),
     ).toBeVisible();
     const board = page.getByRole("region", { name: "The board: 5 seats" });
     await expect(board.getByRole("listitem")).toHaveCount(5);

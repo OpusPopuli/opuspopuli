@@ -20,6 +20,8 @@ export interface SourcedPopulation {
   /** The date or year it describes, when its source states one. */
   readonly vintage: string | null;
   readonly retrievedAt: string | null;
+  /** The statistic it is, when it is one: the state's comes with it. */
+  readonly statistic: CountyStatistic | null;
 }
 
 /**
@@ -40,6 +42,7 @@ export function countyPopulationOf(
       sourceUrl: stat.sourceUrl,
       vintage: stat.vintage,
       retrievedAt: stat.retrievedAt,
+      statistic: stat,
     };
   }
   if (county.population === null || county.population <= 0) return null;
@@ -50,6 +53,7 @@ export function countyPopulationOf(
     sourceUrl: county.populationSource,
     vintage: county.populationAsOf,
     retrievedAt: null,
+    statistic: null,
   };
 }
 
@@ -105,7 +109,9 @@ export function voiceOf(
   const population = countyPopulationOf(county, statistics);
   const perSeat = perSeatOf(population, seatCount);
   if (!population || perSeat === null) return null;
-  const stat = statistics.find((s) => s.metric === "population");
+  // The state's population from the same statistic as the county's, so the
+  // two are of one date; the threshold's own population has no state's.
+  const stat = population.statistic;
   const statePopulation =
     stat && stat.stateValue !== null && stat.stateValue > 0 ? stat : null;
   const shares: ChamberShare[] = statePopulation

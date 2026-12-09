@@ -395,9 +395,8 @@ describe("CountyView (#1477)", () => {
     const voice = screen.getByRole("region", {
       name: "How far your voice carries",
     });
-    expect(
-      within(voice).getByText("Your next chance to be heard"),
-    ).toBeInTheDocument();
+    // Another county's meeting, so not "your" chance (Q10).
+    expect(within(voice).getByText("Next board meeting")).toBeInTheDocument();
     expect(
       within(voice).getByRole("link", { name: "Agenda" }),
     ).toBeInTheDocument();

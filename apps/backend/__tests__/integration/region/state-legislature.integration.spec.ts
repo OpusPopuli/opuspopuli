@@ -83,6 +83,10 @@ describe('stateLegislature (#1553, real DB)', () => {
           stateCode,
         },
       });
+      await db.$executeRaw`
+        UPDATE jurisdictions
+           SET boundary = ST_GeomFromText('MULTIPOLYGON(((0 0,1 0,1 1,0 1,0 0)))', 4326)::geography
+         WHERE id = ${district.id}`;
       if (!drawn) continue;
       await db.jurisdictionShape.create({
         data: {
@@ -118,12 +122,13 @@ describe('stateLegislature (#1553, real DB)', () => {
     expect(lower.districts).toBe(6);
   });
 
-  it('counts only districts drawn on the map, which carry a source', async () => {
+  it('leaves out a chamber not wholly drawn: its count would overstate each share', async () => {
     await state('06', 'CA');
     await districts('CA', 'STATE_ASSEMBLY_DISTRICT', 3, LOWER);
     await districts('CA', 'STATE_ASSEMBLY_DISTRICT', 2, LOWER, false);
-    const [lower] = (await query.forCounty('06097')).chambers;
-    expect(lower.districts).toBe(3);
+    await districts('CA', 'STATE_SENATE_DISTRICT', 2, UPPER);
+    const { chambers } = await query.forCounty('06097');
+    expect(chambers.map((c) => c.type)).toEqual(['STATE_SENATE_DISTRICT']);
   });
 
   it('leaves out a chamber drawn from more than one source: its count has no one citation', async () => {

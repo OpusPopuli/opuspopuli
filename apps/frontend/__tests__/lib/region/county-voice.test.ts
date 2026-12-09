@@ -105,6 +105,12 @@ describe("voiceOf (#1553)", () => {
     expect(voice?.perSeat).toBe(96_804);
   });
 
+  it("takes the state's population only with the county's own statistic, so they're of one date", () => {
+    const voice = voiceOf(COUNTY, [{ ...POPULATION, value: 0 }], 5, CHAMBERS);
+    expect(voice?.population.value).toBe(485_375);
+    expect(voice?.chambers).toEqual([]);
+  });
+
   it("is nothing without a roster", () => {
     expect(voiceOf(COUNTY, [POPULATION], 0, CHAMBERS)).toBeNull();
   });

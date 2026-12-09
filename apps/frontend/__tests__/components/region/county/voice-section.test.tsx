@@ -133,7 +133,7 @@ describe("VoiceSection (#1553)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Each state member: California's population, 39,592,978, divided by its 40 Senate districts, to the nearest thousand.",
+        "Each state senator: California's population, 39,592,978, divided by its 40 Senate districts, to the nearest thousand.",
       ),
     ).toBeInTheDocument();
     expect(
@@ -164,6 +164,44 @@ describe("VoiceSection (#1553)", () => {
     expect(next).toHaveAttribute("id", "county-next-meeting");
   });
 
+  it("draws no dot for a seat of fewer than 5,000 residents, which one would overstate", () => {
+    const small = voiceOf(
+      COUNTY,
+      [{ ...POPULATION, value: 1_200, stateValue: null }],
+      5,
+      [],
+    );
+    const { container } = render(
+      <VoiceSection
+        voice={small}
+        countyFips="06097"
+        meeting={null}
+        showComment
+      />,
+    );
+    expect(container.querySelector("[data-dots]")).toHaveAttribute(
+      "data-dots",
+      "0",
+    );
+    expect(shares()).toEqual(["Each supervisor: 240"]);
+  });
+
+  it("shows its working without the state's name where it has none to give", () => {
+    render(
+      <VoiceSection
+        voice={VOICE}
+        countyFips="99001"
+        meeting={null}
+        showComment
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Each state Assembly member: the state's population, 39,592,978, divided by its 80 Assembly districts, to the nearest thousand.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("keeps how to comment with the reader's own county (Q10)", () => {
     render(
       <VoiceSection
@@ -174,6 +212,11 @@ describe("VoiceSection (#1553)", () => {
       />,
     );
     expect(screen.queryByTestId("public-comment")).not.toBeInTheDocument();
+    // Another county's meeting isn't "yours".
+    expect(screen.getByText("Next board meeting")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Your next chance to be heard"),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Agenda" })).toBeInTheDocument();
   });
 

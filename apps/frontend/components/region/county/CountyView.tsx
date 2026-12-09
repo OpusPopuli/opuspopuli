@@ -88,7 +88,8 @@ function placement(section: CountySection, hasTopRow: boolean): string {
 /**
  * Any county, for anyone (#1477). In the reader's own county, what they can
  * act on comes first (R3); another county leads with its shape, board and
- * leverage. A section without sourced data isn't rendered (§3).
+ * how far your voice carries. A section without sourced data isn't
+ * rendered (§3).
  */
 export function CountyView({ fips }: Readonly<{ fips: string }>) {
   const { t } = useTranslation("map");
@@ -255,7 +256,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         meeting={meeting}
         meetingFailed={meetingFailed}
         showComment={isHome}
-        saved={thresholds.stale || stats.stale}
+        saved={thresholds.stale || stats.stale || legislature.stale}
       />
     ),
     board: () =>

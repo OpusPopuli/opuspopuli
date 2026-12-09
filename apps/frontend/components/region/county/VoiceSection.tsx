@@ -72,7 +72,9 @@ function Shares({
   const stateName = useStateName(countyFips);
   return (
     <div className="space-y-4">
-      <p className="text-sm text-content-dim">{t("countyView.voice.lead")}</p>
+      <p className="text-sm text-content-dim">
+        {t("countyView.voice.lead", { residents: format(PER_DOT, "number") })}
+      </p>
       <dl className="space-y-4" data-testid="voice-shares">
         <Share
           label={t("countyView.voice.perSeat")}
@@ -94,7 +96,7 @@ function Shares({
       {voice.times && (
         <p className="text-sm text-content">
           {t(`countyView.voice.times.${voice.times.chamber}`, {
-            times: voice.times.times,
+            times: format(voice.times.times, "number"),
           })}
         </p>
       )}
@@ -114,7 +116,8 @@ function Share({
   residents: number;
   ink?: boolean;
 }>) {
-  const dots = Math.max(1, Math.round(residents / PER_DOT));
+  // Under half a dot's worth, none: one dot would overstate the share.
+  const dots = Math.round(residents / PER_DOT);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 text-sm">
       <dt className="text-content">{label}</dt>
@@ -123,6 +126,7 @@ function Share({
         aria-hidden="true"
         className="col-span-2 mt-1 flex flex-wrap gap-0.5"
         data-dots={dots}
+        hidden={dots === 0}
       >
         {Array.from({ length: dots }, (_, i) => (
           <span
@@ -153,18 +157,23 @@ function Working({
         })}
       </p>
       {statePopulation &&
-        stateName &&
         voice.chambers.map(({ chamber }) => (
           <p key={chamber.type}>
-            {t("countyView.voice.workingState", {
-              state: stateName,
-              population: format(
-                statePopulation.stateValue as number,
-                "number",
-              ),
-              districts: chamber.districts,
-              chamber: t(`countyView.voice.chamberNames.${chamber.type}`),
-            })}
+            {t(
+              stateName
+                ? "countyView.voice.workingState"
+                : "countyView.voice.workingStateUnnamed",
+              {
+                member: t(`countyView.voice.chambers.${chamber.type}`),
+                state: stateName,
+                population: format(
+                  statePopulation.stateValue as number,
+                  "number",
+                ),
+                districts: format(chamber.districts, "number"),
+                chamber: t(`countyView.voice.chamberNames.${chamber.type}`),
+              },
+            )}
           </p>
         ))}
       <p>
@@ -222,7 +231,10 @@ function NextMeeting({
       className="rounded-lg border-l-[3px] border-accent bg-surface-sunk p-4"
     >
       <h3 className="text-sm font-semibold text-content">
-        {t("countyView.voice.nextMeeting")}
+        {/* "Your" only in the reader's own county (Q10). */}
+        {showComment
+          ? t("countyView.voice.nextMeeting")
+          : t("countyView.act.nextMeeting")}
       </h3>
       {meeting ? (
         <>
