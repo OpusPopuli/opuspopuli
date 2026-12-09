@@ -260,6 +260,16 @@ describe("LocateForm (#1456)", () => {
       );
     });
 
+    it("takes the county's state when the county arrives after the form", () => {
+      mockHomeFips = null;
+      const { rerender } = render(<LocateForm />);
+      mockHomeFips = "06097";
+      rerender(<LocateForm />);
+      expect(screen.getByRole("combobox", { name: /state/i })).toHaveValue(
+        "CA",
+      );
+    });
+
     it("assumes no state without a county, and asks for one", () => {
       mockHomeFips = null;
       render(<LocateForm />);

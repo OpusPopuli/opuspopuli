@@ -114,19 +114,12 @@ interface AddressFields {
   postalCode: string;
 }
 
-/**
- * An empty address, its state the one the reader's chosen county is in
- * (step 1 of the where-flow), or none to choose: the core names no state of
- * its own (#1561).
- */
-function emptyAddress(homeFips: string | null): AddressFields {
-  return {
-    line1: "",
-    city: "",
-    state: (homeFips && stateOfCounty(homeFips)) ?? "",
-    postalCode: "",
-  };
-}
+const EMPTY_ADDRESS: AddressFields = {
+  line1: "",
+  city: "",
+  state: "",
+  postalCode: "",
+};
 
 /**
  * Find a visitor's districts without an account (#1456).
@@ -150,9 +143,12 @@ export function LocateForm({
   const { t } = useTranslation("region");
   const { setLocation, homeFips } = useJurisdictions();
   const formId = useId();
-  const [address, setAddress] = useState<AddressFields>(() =>
-    emptyAddress(homeFips),
-  );
+  const [address, setAddress] = useState<AddressFields>(EMPTY_ADDRESS);
+  // Until the reader picks one, the state the county they chose at step 1 is
+  // in, read at each render so a county that arrives later still counts; or
+  // none, which the form then asks for. The core names no state (#1561).
+  const state =
+    address.state || (homeFips ? (stateOfCounty(homeFips) ?? "") : "");
   const [problem, setProblem] = useState<LocateProblem | null>(null);
   const [busy, setBusy] = useState<"position" | "address" | null>(null);
   const support = useSyncExternalStore(
@@ -180,7 +176,7 @@ export function LocateForm({
         return;
       }
       setLocation(rows);
-      setAddress(emptyAddress(homeFips));
+      setAddress(EMPTY_ADDRESS);
       onLocated?.();
     } catch (error) {
       setProblem(
@@ -212,7 +208,7 @@ export function LocateForm({
     const trimmed = {
       line1: address.line1.trim(),
       city: address.city.trim(),
-      state: address.state,
+      state,
       postalCode: address.postalCode.trim(),
     };
     void run("address", async () => ({ address: trimmed }));
@@ -297,7 +293,7 @@ export function LocateForm({
               id={`${formId}-state`}
               required
               autoComplete="address-level1"
-              value={address.state}
+              value={state}
               onChange={update("state")}
               className={FIELD}
             >
