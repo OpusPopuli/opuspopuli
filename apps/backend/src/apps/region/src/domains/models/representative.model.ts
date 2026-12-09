@@ -158,6 +158,20 @@ export class RepresentativeModel {
   })
   activitySummaryProvenance?: AiProvenanceModel;
 
+  // Where the member's record was read (#1561): the archived page's own
+  // address, so the page cites what it read rather than a roster address
+  // kept in code. No date with it: an archived page keeps the date its bytes
+  // were first fetched, not the last time they were checked. Set on
+  // `representative(id)` only; a member with no archived page (a county
+  // supervisor) has none.
+
+  @Field({
+    nullable: true,
+    description:
+      'The page this member was read from. Set on `representative(id)` only.',
+  })
+  sourceUrl?: string;
+
   @Field()
   createdAt!: Date;
 

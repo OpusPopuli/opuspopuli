@@ -56,16 +56,10 @@ export const RegionSearchEntity = createUnionType({
 /**
  * Which jurisdiction a result belongs to (#1180).
  *
- * Constant today — every bill and proposition in the corpus is state-level
- * California — and derived in the resolver rather than stored, so this
- * needs no column and no migration.
- *
- * It exists now because of what happens when county minutes are indexed:
- * jurisdiction has to be recorded **at ingest**, on the row. Inferring a
- * county from document text at query time is the kind of guess this
- * platform does not make. Shipping the field now gives that ingest work an
- * obvious slot to fill; adding it later means re-versioning a query the
- * frontend already consumes.
+ * From the region each row was ingested under, recorded on the row at
+ * ingest (`result-jurisdiction.ts`, #1561): a county's measure is the
+ * county's. Inferring a jurisdiction from document text at query time is
+ * the kind of guess this platform does not make.
  */
 @ObjectType('ResultJurisdiction')
 export class ResultJurisdictionModel {
@@ -94,22 +88,6 @@ export class SearchTypeCountModel {
   @Field(() => Int)
   count!: number;
 }
-
-/**
- * Every bill and proposition in the corpus is a California statewide
- * record, so jurisdiction is a constant rather than a column (#1180).
- *
- * Deliberately one shared object, not a per-row lookup: the moment county
- * minutes are indexed, jurisdiction must come from the INDEXED ROW,
- * stamped at ingest. When that lands this constant should disappear
- * rather than grow a branch — inferring a county at query time is the
- * guess this field exists to prevent.
- */
-export const STATE_JURISDICTION: ResultJurisdictionModel = {
-  level: JurisdictionLevelGQL.STATE,
-  name: 'California',
-  id: 'california',
-};
 
 @ObjectType('RegionSearchItem')
 export class RegionSearchItemModel {

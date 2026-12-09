@@ -630,6 +630,7 @@ export class RegionResolver {
         result.activitySummaryGeneratedAt ?? undefined,
       activitySummaryWindowDays: result.activitySummaryWindowDays ?? undefined,
       ...representativeProvenance(result),
+      sourceUrl: result.sourceVersion?.sourceUrl ?? undefined,
     };
   }
 

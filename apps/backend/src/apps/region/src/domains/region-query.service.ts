@@ -44,7 +44,6 @@ import {
   PaginatedRegionSearchModel,
   RegionSearchItemModel,
   SearchResultType,
-  STATE_JURISDICTION,
   type RegionSearchResult,
 } from './models/region-search.model';
 import type { LegislativeCommitteeModel } from './models/legislative-committee.model';
@@ -2383,7 +2382,7 @@ export class RegionQueryService {
       result,
       snippet,
       rank: row.rank,
-      jurisdiction: STATE_JURISDICTION,
+      jurisdiction: row.jurisdiction,
     };
   }
 

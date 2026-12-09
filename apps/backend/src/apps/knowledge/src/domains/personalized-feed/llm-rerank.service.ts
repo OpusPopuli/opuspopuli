@@ -614,6 +614,9 @@ export class LlmRerankService {
         fiscalImpact: true,
         yesOutcome: true,
         noOutcome: true,
+        // The region that ingested it (#1561): a county's measure is the
+        // county's, and the prompt is told so.
+        regionPluginName: true,
       },
     });
     const propById = new Map(propositions.map((p) => [p.id, p]));
@@ -771,9 +774,20 @@ export class LlmRerankService {
         chamber: true,
         description: true,
         activitySummary: true,
+        // A committee has no region column; its members do (#1561). One
+        // seat is enough: a committee sits in one legislature.
+        assignments: {
+          take: 1,
+          select: { representative: { select: { regionId: true } } },
+        },
       },
     });
-    const committeeById = new Map(committees.map((c) => [c.id, c]));
+    const committeeById = new Map(
+      committees.map(({ assignments, ...c }) => [
+        c.id,
+        { ...c, regionId: assignments[0]?.representative.regionId ?? null },
+      ]),
+    );
 
     const counters: RerankCounters = {
       writesWith: 0,
@@ -835,6 +849,7 @@ export class LlmRerankService {
           fiscalImpact: string | null;
           yesOutcome: string | null;
           noOutcome: string | null;
+          regionPluginName: string;
         }
       | undefined;
     input: PersonalizationInputDto;
@@ -868,14 +883,8 @@ export class LlmRerankService {
       counters.budgetExhausted = true;
     }
 
-    // Note (opuspopuli#839 tracks the fix): regionId is hardcoded to 'california'
-    // here and in processCommittee. The Proposition + LegislativeCommittee
-    // models don't carry a `regionId` column today (CA-only ingest), so the
-    // prompt input pins to "california". When local/county data lands,
-    // surface the region from the row + drop this hardcode.
-    this.warnIfRegionHardcoded('proposition', propositionId);
     const params: PropositionRelevanceExplanationParams = {
-      regionId: 'california',
+      regionId: proposition.regionPluginName,
       propositionNumber: proposition.externalId,
       electionDate: proposition.electionDate.toISOString().slice(0, 10),
       title: proposition.title,
@@ -1069,6 +1078,7 @@ export class LlmRerankService {
           chamber: string;
           description: string | null;
           activitySummary: string | null;
+          regionId: string | null;
         }
       | undefined;
     input: PersonalizationInputDto;
@@ -1086,7 +1096,8 @@ export class LlmRerankService {
       counters,
     } = args;
 
-    if (!committee) {
+    // No member, no legislature to name: skipped rather than guessed.
+    if (!committee?.regionId) {
       counters.writesSkipped++;
       return;
     }
@@ -1098,12 +1109,11 @@ export class LlmRerankService {
       counters.budgetExhausted = true;
     }
 
-    this.warnIfRegionHardcoded('committee', candidate.legislativeCommitteeId);
     // Privacy contract: pass membersOnUserSlate verbatim from the caller.
     // The caller MUST have intersected this with the user's rep slate; the
     // prompt-service cannot validate. See opuspopuli#836 + prompt-service#81.
     const params: CommitteeRelevanceExplanationParams = {
-      regionId: 'california',
+      regionId: committee.regionId,
       committeeName: committee.name,
       jurisdiction: this.coerceCommitteeJurisdiction(committee.chamber),
       mandateSummary:
@@ -1287,26 +1297,6 @@ export class LlmRerankService {
     if (c.includes('county')) return 'county';
     if (c.includes('city') || c.includes('council')) return 'city';
     return 'state';
-  }
-
-  /**
-   * One-shot warn log per process for the hardcoded regionId in the
-   * proposition + committee param builders. Tracked via the Set so the
-   * warning fires once per entity type per process boot rather than
-   * spamming logs on every per-candidate iteration.
-   */
-  private readonly hardcodedRegionWarned = new Set<string>();
-  private warnIfRegionHardcoded(entityType: string, entityId: string): void {
-    if (this.hardcodedRegionWarned.has(entityType)) return;
-    this.hardcodedRegionWarned.add(entityType);
-    this.logger.warn(
-      {
-        event: 'llm_rerank_region_hardcoded',
-        entityType,
-        sampleEntityId: entityId,
-      },
-      `regionId pinned to 'california' for ${entityType} rerank — surface via row column when multi-region data lands (opuspopuli#836 follow-up)`,
-    );
   }
 
   private coerceCommitteeJurisdiction(

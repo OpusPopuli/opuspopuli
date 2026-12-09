@@ -6,8 +6,12 @@ import {
   SearchResultType,
   SearchSuggestionKind,
   SearchSuggestionModel,
-  STATE_JURISDICTION,
+  type ResultJurisdictionModel,
 } from './models/region-search.model';
+import {
+  jurisdictionLookup,
+  type JurisdictionLookup,
+} from './result-jurisdiction';
 
 /**
  * Lexical search over bills, propositions and legislative committees
@@ -122,7 +126,19 @@ export interface UnifiedSearchRow {
   kind: UnifiedSearchKind;
   rank: number;
   snippet: string | null;
+  /** The region the row was ingested under (#1561). */
+  jurisdiction: ResultJurisdictionModel;
 }
+
+/** A typeahead row before its jurisdiction is looked up. */
+type SuggestionRow = Omit<SearchSuggestionModel, 'jurisdiction'> & {
+  regionId: string | null;
+};
+
+/** A page row as the SQL returns it, before its jurisdiction is looked up. */
+type UnifiedSearchSqlRow = Omit<UnifiedSearchRow, 'jurisdiction'> & {
+  region_id: string | null;
+};
 
 export interface UnifiedSearchPage {
   rows: UnifiedSearchRow[];
@@ -354,13 +370,26 @@ export class RegionSearchService {
       return { rows: [], ...counts, matched };
     }
 
-    const rows = await this.unifiedPage(
-      query,
-      include,
-      window.skip,
-      window.take,
-    );
+    const [page, jurisdictionOf] = await Promise.all([
+      this.unifiedPage(query, include, window.skip, window.take),
+      this.jurisdictions(),
+    ]);
+    const rows = page.map(({ region_id, ...row }) => ({
+      ...row,
+      jurisdiction: jurisdictionOf(region_id),
+    }));
     return { rows, ...counts, matched };
+  }
+
+  /**
+   * Each result's jurisdiction, from the region it was ingested under
+   * (#1561): one read of the region plugins' records, a few dozen rows.
+   */
+  private async jurisdictions(): Promise<JurisdictionLookup> {
+    const plugins = await this.db.regionPlugin.findMany({
+      select: { name: true, displayName: true, fipsCode: true, enabled: true },
+    });
+    return jurisdictionLookup(plugins);
   }
 
   /** Every facet count in one round trip, always across the full corpus. */
@@ -398,7 +427,7 @@ export class RegionSearchService {
     include: { bills: boolean; props: boolean; committees: boolean },
     skip: number,
     take: number,
-  ): Promise<UnifiedSearchRow[]> {
+  ): Promise<UnifiedSearchSqlRow[]> {
     // `WHERE FALSE` arms keep the UNION shape stable while a type filter
     // is active — the planner prunes them; only the SQL stays simple.
     const billArm = include.bills
@@ -452,7 +481,7 @@ export class RegionSearchService {
     // window yields an unhighlighted leading fragment (accepted cost —
     // headlining 256 KiB per row is not). ts_headline runs on the
     // LIMITed page only, never the full match set.
-    return this.db.$queryRaw<UnifiedSearchRow[]>`
+    return this.db.$queryRaw<UnifiedSearchSqlRow[]>`
       WITH matches AS (
         ${billArm} UNION ALL ${propArm} UNION ALL ${committeeArm}
       ),
@@ -474,7 +503,9 @@ export class RegionSearchService {
         ) ELSE ts_headline(
           'english', coalesce(c.description, ''),
           ${this.tsquery(query)}, ${HEADLINE_OPTIONS}
-        ) END AS snippet
+        ) END AS snippet,
+        CASE page.kind WHEN 'BILL' THEN b.region_id
+          WHEN 'PROPOSITION' THEN p.region_plugin_name END AS region_id
       FROM page
       LEFT JOIN bills b ON page.kind = 'BILL' AND b.id = page.id
       LEFT JOIN propositions p ON page.kind = 'PROPOSITION' AND p.id = page.id
@@ -498,12 +529,20 @@ export class RegionSearchService {
     const query = sanitizeSearchQuery(rawQuery);
     if (query.length === 0) return [];
 
-    const direct = await this.directMatches(query, take);
+    const [direct, jurisdictionOf] = await Promise.all([
+      this.directMatches(query, take),
+      this.jurisdictions(),
+    ]);
+    const placed = (rows: SuggestionRow[]): SearchSuggestionModel[] =>
+      rows.map(({ regionId, ...row }) => ({
+        ...row,
+        jurisdiction: jurisdictionOf(regionId),
+      }));
     const remaining = Math.max(take - direct.length, 0);
     // Single numnode probe for both FTS legs (typeahead fires per
     // keystroke; the legs must not each re-pay it).
     if (remaining === 0 || (await this.isEmptyQuery(query))) {
-      return direct.slice(0, take);
+      return placed(direct.slice(0, take));
     }
 
     // Reserve slots for propositions and committees or the (much larger)
@@ -528,27 +567,33 @@ export class RegionSearchService {
       c.label.toLowerCase().startsWith(typed),
     );
     const others = committees.filter((c) => !named.includes(c));
-    return [
+    return placed([
       ...direct,
       ...named,
       ...bills.slice(0, billTake),
       ...props,
       ...others,
-    ];
+    ]);
   }
 
   private async directMatches(
     query: string,
     take: number,
-  ): Promise<SearchSuggestionModel[]> {
+  ): Promise<SuggestionRow[]> {
     const normalized = normalizeMeasureNumberQuery(query);
     if (!normalized) return [];
     const prefix = `${normalized}%`;
     const limit = Math.min(3, take);
     const rows = await this.db.$queryRaw<
-      { id: string; bill_number: string; session_year: string; title: string }[]
+      {
+        id: string;
+        bill_number: string;
+        session_year: string;
+        title: string;
+        region_id: string;
+      }[]
     >`
-      SELECT id, bill_number, session_year, title
+      SELECT id, bill_number, session_year, title, region_id
       FROM bills
       WHERE bill_number ILIKE ${prefix}
       ORDER BY session_year DESC, bill_number ASC
@@ -559,24 +604,30 @@ export class RegionSearchService {
       kind: SearchSuggestionKind.DIRECT,
       label: r.title,
       sublabel: `${r.bill_number} · ${r.session_year}`,
-      jurisdiction: STATE_JURISDICTION,
+      regionId: r.region_id,
     }));
   }
 
   private async suggestBills(
     query: string,
-    exclude: SearchSuggestionModel[],
+    exclude: readonly SuggestionRow[],
     limit: number,
-  ): Promise<SearchSuggestionModel[]> {
+  ): Promise<SuggestionRow[]> {
     const excludeIdFragments = exclude.map((s) => Prisma.sql`${s.id}::text`);
     const excludeCond =
       excludeIdFragments.length > 0
         ? Prisma.sql`AND b.id NOT IN (${Prisma.join(excludeIdFragments)})`
         : Prisma.empty;
     const rows = await this.db.$queryRaw<
-      { id: string; bill_number: string; session_year: string; title: string }[]
+      {
+        id: string;
+        bill_number: string;
+        session_year: string;
+        title: string;
+        region_id: string;
+      }[]
     >`
-      SELECT b.id, b.bill_number, b.session_year, b.title
+      SELECT b.id, b.bill_number, b.session_year, b.title, b.region_id
       FROM bills b
       WHERE b.search_vector @@ ${this.tsquery(query)} ${excludeCond}
       ORDER BY ts_rank_cd(b.search_vector, ${this.tsquery(query)}) DESC,
@@ -588,18 +639,23 @@ export class RegionSearchService {
       kind: SearchSuggestionKind.BILL,
       label: r.title,
       sublabel: `${r.bill_number} · ${r.session_year}`,
-      jurisdiction: STATE_JURISDICTION,
+      regionId: r.region_id,
     }));
   }
 
   private async suggestPropositions(
     query: string,
     limit: number,
-  ): Promise<SearchSuggestionModel[]> {
+  ): Promise<SuggestionRow[]> {
     const rows = await this.db.$queryRaw<
-      { id: string; external_id: string; title: string }[]
+      {
+        id: string;
+        external_id: string;
+        title: string;
+        region_plugin_name: string;
+      }[]
     >`
-      SELECT p.id, p.external_id, p.title
+      SELECT p.id, p.external_id, p.title, p.region_plugin_name
       FROM propositions p
       WHERE p.search_vector @@ ${this.tsquery(query)}
         AND p.deleted_at IS NULL
@@ -612,7 +668,7 @@ export class RegionSearchService {
       kind: SearchSuggestionKind.PROPOSITION,
       label: r.title,
       sublabel: r.external_id,
-      jurisdiction: STATE_JURISDICTION,
+      regionId: r.region_plugin_name,
     }));
   }
 
@@ -624,7 +680,7 @@ export class RegionSearchService {
   private async suggestCommittees(
     query: string,
     limit: number,
-  ): Promise<SearchSuggestionModel[]> {
+  ): Promise<SuggestionRow[]> {
     const pattern = containsPattern(query);
     const rows = await this.db.$queryRaw<
       { id: string; name: string; chamber: string }[]
@@ -644,7 +700,8 @@ export class RegionSearchService {
       kind: SearchSuggestionKind.COMMITTEE,
       label: r.name,
       sublabel: r.chamber,
-      jurisdiction: STATE_JURISDICTION,
+      // No region column: the state legislature's (result-jurisdiction.ts).
+      regionId: null,
     }));
   }
 }

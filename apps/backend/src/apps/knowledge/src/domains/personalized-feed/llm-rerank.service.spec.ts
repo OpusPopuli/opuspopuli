@@ -409,6 +409,7 @@ describe('LlmRerankService', () => {
       fiscalImpact: '$50M annual cost.',
       yesOutcome: 'Renters gain protections.',
       noOutcome: 'Status quo.',
+      regionPluginName: 'state-one-county',
     };
 
     it('writes an explained cache row on a positive LLM response', async () => {
@@ -444,6 +445,14 @@ describe('LlmRerankService', () => {
 
       expect(summary.cacheWritesWithExplanation).toBe(1);
       expect(summary.cacheWritesWithoutExplanation).toBe(0);
+      // The region that ingested the measure, never one pinned in code (#1561).
+      expect(
+        (
+          deps.promptClient as unknown as {
+            getPropositionRelevanceExplanationPrompt: jest.Mock;
+          }
+        ).getPropositionRelevanceExplanationPrompt.mock.calls[0][0].regionId,
+      ).toBe('state-one-county');
       const upsertCall = (
         deps.db as unknown as {
           propositionRelevanceCache: { upsert: jest.Mock; findMany: jest.Mock };
@@ -623,7 +632,60 @@ describe('LlmRerankService', () => {
       chamber: 'Assembly',
       description: 'Reviews civil + criminal procedure legislation.',
       activitySummary: null,
+      assignments: [{ representative: { regionId: 'state-one' } }],
     };
+
+    it("names the committee's legislature from its members' region (#1561)", async () => {
+      const deps = makeMultiEntityMocks();
+      (
+        deps.db as unknown as { legislativeCommittee: { findMany: jest.Mock } }
+      ).legislativeCommittee.findMany.mockResolvedValue([COMMITTEE_ROW]);
+      const promptMock = (
+        deps.promptClient as unknown as {
+          getCommitteeRelevanceExplanationPrompt: jest.Mock;
+        }
+      ).getCommitteeRelevanceExplanationPrompt;
+      promptMock.mockResolvedValue({
+        promptText: 'PROMPT',
+        promptHash: 'h'.repeat(64),
+        promptVersion: 'v1',
+      });
+      deps.llm.generate.mockResolvedValue({
+        text: JSON.stringify({ skip: true, reason: 'no overlap' }),
+        tokensUsed: 6,
+        finishReason: 'stop',
+      });
+
+      const service = await makeService(deps);
+      await service.rerankCommitteesForUser('u-1', BASE_INPUT, [
+        { legislativeCommitteeId: 'c-1', membersOnUserSlate: ['Lofgren'] },
+      ]);
+
+      expect(promptMock.mock.calls[0][0].regionId).toBe('state-one');
+    });
+
+    it('skips a committee with no member to name its legislature', async () => {
+      const deps = makeMultiEntityMocks();
+      (
+        deps.db as unknown as { legislativeCommittee: { findMany: jest.Mock } }
+      ).legislativeCommittee.findMany.mockResolvedValue([
+        { ...COMMITTEE_ROW, assignments: [] },
+      ]);
+      const promptMock = (
+        deps.promptClient as unknown as {
+          getCommitteeRelevanceExplanationPrompt: jest.Mock;
+        }
+      ).getCommitteeRelevanceExplanationPrompt;
+
+      const service = await makeService(deps);
+      const summary = await service.rerankCommitteesForUser('u-1', BASE_INPUT, [
+        { legislativeCommitteeId: 'c-1', membersOnUserSlate: [] },
+      ]);
+
+      expect(promptMock).not.toHaveBeenCalled();
+      expect(summary.cacheWritesWithExplanation).toBe(0);
+      expect(summary.cacheWritesWithoutExplanation).toBe(0);
+    });
 
     it('PRIVACY CONTRACT: passes membersOnUserSlate verbatim — does NOT mutate, does NOT extend, does NOT fabricate', async () => {
       // This test is the keystone enforcement of the prompt-service#81
