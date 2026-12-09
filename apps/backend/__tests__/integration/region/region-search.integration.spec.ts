@@ -630,6 +630,64 @@ describe('Region search (#1153, real DB)', () => {
     expect(page.rows[0].rank).toBeLessThan(10);
   });
 
+  it("names each result's jurisdiction from the region it was ingested under (#1561)", async () => {
+    // The regions' own records: a state and one of its counties. Upserted,
+    // as plugin rows may outlive a clean.
+    for (const plugin of [
+      { name: 'california', displayName: 'State One', fipsCode: '06' },
+      {
+        name: 'california-sonoma',
+        displayName: 'County One',
+        fipsCode: '06097',
+        parentRegionId: 'california',
+      },
+    ]) {
+      await db.regionPlugin.upsert({
+        where: { name: plugin.name },
+        create: { ...plugin, version: '1.0.0', enabled: true },
+        update: { ...plugin, enabled: true },
+      });
+    }
+    await db.proposition.create({
+      data: {
+        externalId: 'county-measure-w',
+        regionPluginName: 'california-sonoma',
+        title: 'Measure W: wildfire prevention parcel tax',
+        summary: 'A parcel tax for county fire prevention.',
+        status: 'pending',
+        electionDate: new Date('2026-11-03'),
+      },
+    });
+
+    const result = await query.searchRegion('wildfire', undefined, 0, 10);
+    const byTitle = new Map(
+      result.items.map((i) => [
+        (i.result as { title: string }).title,
+        i.jurisdiction,
+      ]),
+    );
+    expect(byTitle.get('Measure W: wildfire prevention parcel tax')).toEqual({
+      level: 'COUNTY',
+      name: 'County One',
+      id: 'california-sonoma',
+    });
+    expect(byTitle.get('Wildfire Response Bond Act')).toEqual({
+      level: 'STATE',
+      name: 'State One',
+      id: 'california',
+    });
+
+    const rows = await search.suggest('insur', 8);
+    // A committee has no region column: the state legislature's.
+    expect(
+      rows.find((r) => r.kind === SearchSuggestionKind.COMMITTEE)?.jurisdiction,
+    ).toEqual({ level: 'STATE', name: 'State One', id: 'california' });
+    const county = (await search.suggest('parcel tax', 8)).find(
+      (r) => r.kind === SearchSuggestionKind.PROPOSITION,
+    );
+    expect(county?.jurisdiction.name).toBe('County One');
+  });
+
   it('reserves committee slots in the typeahead alongside bills', async () => {
     await db.bill.createMany({
       data: Array.from({ length: 12 }, (_, i) =>

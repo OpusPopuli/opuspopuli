@@ -404,7 +404,7 @@ export class RepresentativesSyncService {
           return this.db.representative.upsert({
             where: { externalId: rep.externalId },
             update: {
-              regionId: regionId ?? rep.regionId ?? 'california',
+              regionId: regionId ?? rep.regionId ?? resolvedRegionId,
               name: rep.name,
               lastName,
               chamber: rep.chamber,
@@ -437,7 +437,7 @@ export class RepresentativesSyncService {
             },
             create: {
               externalId: rep.externalId,
-              regionId: regionId ?? rep.regionId ?? 'california',
+              regionId: regionId ?? rep.regionId ?? resolvedRegionId,
               name: rep.name,
               lastName,
               chamber: rep.chamber,

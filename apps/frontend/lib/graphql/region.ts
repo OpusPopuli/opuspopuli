@@ -264,6 +264,8 @@ export interface Representative {
   bioProvenance?: AiProvenance | null;
   committeesSummaryProvenance?: AiProvenance | null;
   activitySummaryProvenance?: AiProvenance | null;
+  /** The page this member was read from (#1561); detail query only. */
+  sourceUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -1247,6 +1249,7 @@ export const GET_REPRESENTATIVE = gql`
       bioProvenance { ${AI_PROVENANCE_FIELDS} }
       committeesSummaryProvenance { ${AI_PROVENANCE_FIELDS} }
       activitySummaryProvenance { ${AI_PROVENANCE_FIELDS} }
+      sourceUrl
       createdAt
       updatedAt
     }

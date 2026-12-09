@@ -1127,3 +1127,48 @@ describe('representatives sync — the cached lists after the AI phases', () => 
     }
   });
 });
+
+/**
+ * A representative's region when neither the sync nor the record names one
+ * (#1561): the plugin running the sync, never a region written in code.
+ */
+describe('representatives sync — region of a record that names none', () => {
+  it('files the member under the plugin running the sync', async () => {
+    const upsertRow = jest.fn().mockResolvedValue({});
+    const db = {
+      representative: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(1),
+        upsert: upsertRow,
+      },
+    };
+    const upsert = jest.fn(async (reps, _existing, write) => {
+      await Promise.all(write(reps));
+      return { processed: reps.length, created: reps.length, updated: 0 };
+    });
+    const service = new RepresentativesSyncService(db as never);
+
+    await service.sync(
+      {
+        fetchRepresentatives: jest.fn().mockResolvedValue([
+          {
+            externalId: 'member-1',
+            name: 'Test Member',
+            chamber: 'Assembly',
+            district: '1',
+          },
+        ]),
+        getName: () => 'state-one',
+      } as never,
+      undefined,
+      undefined,
+      { regionName: 'State One', regionId: 'state-one' } as never,
+      upsert as never,
+      () => '1',
+    );
+
+    const call = upsertRow.mock.calls[0][0];
+    expect(call.create.regionId).toBe('state-one');
+    expect(call.update.regionId).toBe('state-one');
+  });
+});

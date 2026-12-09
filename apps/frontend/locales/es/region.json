@@ -278,5 +278,10 @@
     "youAreInNamed": "Estás en {{name}}.",
     "yourDistrict": "Tu distrito",
     "otherDistricts": "Otros distritos"
+  },
+  "representative": {
+    "source": "Fuente:",
+    "lastSynced": "Última sincronización: {{date}}",
+    "officialPage": "Su página oficial"
   }
 }

@@ -94,30 +94,6 @@
       "match": "State\\\\s\\+of\\\\s\\+California",
       "reason": "California's enacting clause, to move to source config.",
       "issue": "#1560"
-    },
-    {
-      "file": "apps/frontend/app/region/representatives/[id]/page.tsx",
-      "match": "California State (Assembly|Senate)",
-      "reason": "California's roster pages by chamber.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/backend/src/apps/region/src/domains/models/region-search.model.ts",
-      "match": "'California'|'california'",
-      "reason": "The state jurisdiction search results carry.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/backend/src/apps/region/src/domains/representatives-sync.service.ts",
-      "match": "'california'",
-      "reason": "A regionId fallback.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/backend/src/apps/knowledge/src/domains/personalized-feed/llm-rerank.service.ts",
-      "match": "'california'",
-      "reason": "A regionId pinned for rerank (also #836).",
-      "issue": "#1561"
     }
   ]
 }

@@ -21809,6 +21809,17 @@
             "args": [],
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "sourceUrl",
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "updatedAt",
             "type": {
               "kind": "NON_NULL",

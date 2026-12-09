@@ -53,7 +53,10 @@ describe('RegionSearchService', () => {
   describe('short-circuits', () => {
     function serviceWithNodes(nodes: number) {
       const queryRaw = jest.fn().mockResolvedValue([{ nodes }]);
-      const db = { $queryRaw: queryRaw } as unknown as DbService;
+      const db = {
+        $queryRaw: queryRaw,
+        regionPlugin: { findMany: jest.fn().mockResolvedValue([]) },
+      } as unknown as DbService;
       return { svc: new RegionSearchService(db), queryRaw };
     }
 
@@ -94,7 +97,10 @@ describe('RegionSearchService', () => {
         title: `Bill ${n}`,
       }));
       const queryRaw = jest.fn().mockResolvedValue(directRows);
-      const db = { $queryRaw: queryRaw } as unknown as DbService;
+      const db = {
+        $queryRaw: queryRaw,
+        regionPlugin: { findMany: jest.fn().mockResolvedValue([]) },
+      } as unknown as DbService;
       const svc = new RegionSearchService(db);
 
       const rows = await svc.suggest('ab 123', 3);

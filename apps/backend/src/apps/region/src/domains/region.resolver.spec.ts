@@ -785,6 +785,31 @@ describe('RegionResolver', () => {
       expect(result?.bioProvenance?.sourceUrl).toBeUndefined();
     });
 
+    it('cites the page the member was read from (#1561)', async () => {
+      regionService.getRepresentative.mockResolvedValue({
+        ...mockRepresentative,
+        sourceVersion: {
+          sourceUrl: 'https://example.gov/member',
+          fetchedAt: new Date('2026-10-30T00:00:00Z'),
+        },
+      });
+
+      const result = await resolver.representative('1');
+
+      expect(result?.sourceUrl).toBe('https://example.gov/member');
+    });
+
+    it('cites no page for a member with no archived page', async () => {
+      regionService.getRepresentative.mockResolvedValue({
+        ...mockRepresentative,
+        sourceVersion: null,
+      });
+
+      const result = await resolver.representative('1');
+
+      expect(result?.sourceUrl).toBeUndefined();
+    });
+
     it('should return null if representative not found', async () => {
       regionService.getRepresentative.mockResolvedValue(null);
 
