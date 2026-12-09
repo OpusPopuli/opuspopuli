@@ -142,7 +142,7 @@ function Meetings({
 
 /**
  * The move: give public comment at the next meeting, pointing to the
- * agenda's own words on how, quoted in the Act band. Without them on the
+ * agenda's own words on how, quoted with the next meeting. Without them on the
  * page, no move (R4).
  */
 function HeardMove({ reader }: Readonly<{ reader: DecisionReader }>) {
@@ -155,7 +155,7 @@ function HeardMove({ reader }: Readonly<{ reader: DecisionReader }>) {
       body={t("countyView.decisions.heard.move.body")}
       effort={t("countyView.decisions.heard.move.effort")}
     >
-      <a href="#county-act" className={PRIMARY}>
+      <a href="#county-next-meeting" className={PRIMARY}>
         {t("countyView.decisions.heard.move.how")}
       </a>
     </Move>

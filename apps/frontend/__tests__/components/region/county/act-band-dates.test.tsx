@@ -8,6 +8,7 @@ import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import i18n from "@/lib/i18n";
 import { ActBand } from "@/components/region/county/CountySections";
+import { VoiceSection } from "@/components/region/county/VoiceSection";
 import type { CountyMeeting, NextElection } from "@/lib/graphql/counties";
 
 const ELECTION: NextElection = {
@@ -34,15 +35,23 @@ const MEETING: CountyMeeting = {
   publicComment: null,
 };
 
+/** The Act band, and the next meeting beside the voice figures (#1553). */
 const renderBand = () =>
   render(
-    <ActBand
-      meeting={MEETING}
-      election={ELECTION}
-      ownSeat={null}
-      board={null}
-      legislators={[]}
-    />,
+    <>
+      <ActBand
+        election={ELECTION}
+        ownSeat={null}
+        board={null}
+        legislators={[]}
+      />
+      <VoiceSection
+        voice={null}
+        countyFips="06097"
+        meeting={MEETING}
+        showComment
+      />
+    </>,
   );
 
 describe("Act band dates in the reader's language (#1541)", () => {

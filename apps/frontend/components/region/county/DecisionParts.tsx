@@ -31,7 +31,7 @@ export interface DecisionReader {
   /** Where their own county's page is, when they have one elsewhere. */
   readonly homeHref: string | null;
   /**
-   * The Act band (`#county-act`) quotes the next meeting's agenda on how to
+   * The next meeting (`#county-next-meeting`) quotes its agenda on how to
    * give public comment: the "be heard" move points there only when it does.
    */
   readonly commentOnPage: boolean;

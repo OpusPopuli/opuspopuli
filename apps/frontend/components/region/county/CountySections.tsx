@@ -1,19 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type {
   CountyBoardMember,
   CountyMeeting,
-  CountyThreshold,
   NextElection,
 } from "@/lib/graphql/counties";
 import { SourceLink } from "@/components/map/ShapeSources";
 import type { Representative } from "@/lib/graphql/region";
-import { residentsPerSeat } from "@/lib/region/county-sections";
-import { SourcedFigure } from "@/components/region/SourcedFigure";
-import { PublicComment } from "./PublicComment";
 import { useDates } from "@/lib/use-dates";
 import { SavedCopyNote } from "@/components/region/SavedCopyNote";
 
@@ -43,50 +38,6 @@ function Section({
   );
 }
 
-function useNumber() {
-  const { i18n } = useTranslation("map");
-  return useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
-}
-
-/**
- * Where your effort counts (§2.7): residents per board seat. The signatures
- * a county initiative needs are the ballot decision's (#1553).
- */
-export function LeverageSection({
-  county,
-  seatCount,
-  saved = false,
-}: Readonly<{ county: CountyThreshold; seatCount: number; saved?: boolean }>) {
-  const { t } = useTranslation("map");
-  const nf = useNumber();
-  const perSeat = residentsPerSeat(
-    county.population,
-    Boolean(county.populationSource),
-    seatCount,
-  );
-  return (
-    <Section
-      id="county-leverage"
-      title={t("countyView.leverage.title")}
-      saved={saved}
-    >
-      <dl className="space-y-3 text-sm">
-        {perSeat !== null && county.populationSource && (
-          <SourcedFigure
-            label={t("countyView.leverage.perSeat", { count: seatCount })}
-            value={nf.format(perSeat)}
-            source={{
-              url: county.populationSource,
-              date: county.populationAsOf ?? null,
-              dateKind: "asOf",
-            }}
-          />
-        )}
-      </dl>
-    </Section>
-  );
-}
-
 /**
  * The law behind the signature figure, when the region names one, and what
  * qualifying means (#1113): it puts a question to the voters, who decide it.
@@ -104,7 +55,7 @@ export function LawNote({
         <p>
           <Trans
             t={t}
-            i18nKey="countyView.leverage.law"
+            i18nKey="countyView.law.citation"
             values={{ citation: cited.citation }}
             components={[
               <a
@@ -118,7 +69,7 @@ export function LawNote({
           />
         </p>
       )}
-      <p>{t("countyView.leverage.notPassing")}</p>
+      <p>{t("countyView.law.notPassing")}</p>
     </div>
   );
 }
@@ -210,7 +161,7 @@ export function BoardSection({
   );
 }
 
-function MeetingLine({ meeting }: Readonly<{ meeting: CountyMeeting }>) {
+export function MeetingLine({ meeting }: Readonly<{ meeting: CountyMeeting }>) {
   const { formatDate } = useDates();
   const { t } = useTranslation("map");
   return (
@@ -238,12 +189,11 @@ function MeetingLine({ meeting }: Readonly<{ meeting: CountyMeeting }>) {
 }
 
 /**
- * Your county, first (R3, §2.9): your next chance to be heard, who to
- * contact, your state legislators. Each part only when sourced.
+ * Your county, first (R3, §2.9): who to contact, the next election, your
+ * state legislators. Each part only when sourced. The next meeting is in
+ * "How far your voice carries", beside the figures (#1553).
  */
 export function ActBand({
-  meeting,
-  meetingFailed = false,
   election,
   electionFailed = false,
   ownSeat,
@@ -251,9 +201,6 @@ export function ActBand({
   boardSaved = false,
   legislators,
 }: Readonly<{
-  meeting: CountyMeeting | null;
-  /** The next meeting couldn't be read: said, rather than shown as none. */
-  meetingFailed?: boolean;
   /** The next election on the calendar, with its stated deadlines. */
   election: NextElection | null;
   /** The calendar couldn't be read: said, rather than shown as none. */
@@ -274,27 +221,6 @@ export function ActBand({
       className="rounded-lg border-l-[3px] border-accent bg-surface-sunk p-5"
     >
       <div className="space-y-5">
-        {meeting && (
-          <div>
-            <h3 className="text-sm font-semibold text-content-dim">
-              {t("countyView.act.nextMeeting")}
-            </h3>
-            <MeetingLine meeting={meeting} />
-            {meeting.publicComment && (
-              <PublicComment comment={meeting.publicComment} />
-            )}
-          </div>
-        )}
-        {!meeting && meetingFailed && (
-          <div>
-            <h3 className="text-sm font-semibold text-content-dim">
-              {t("countyView.act.nextMeeting")}
-            </h3>
-            <p role="status" className="text-sm text-content-dim">
-              {t("countyView.act.meetingFailed")}
-            </p>
-          </div>
-        )}
         {ownSeat && (
           <div>
             <h3 className="text-sm font-semibold text-content-dim">
@@ -484,31 +410,5 @@ export function MeasureLinks({
         </li>
       ))}
     </ul>
-  );
-}
-
-/**
- * Another county: the next meeting in one line (Q10), or that it couldn't
- * be read.
- */
-export function ActLine({
-  meeting,
-  failed = false,
-}: Readonly<{ meeting: CountyMeeting | null; failed?: boolean }>) {
-  const { formatDate } = useDates();
-  const { t } = useTranslation("map");
-  if (!meeting) {
-    return failed ? (
-      <p role="status" className="text-sm text-content-dim">
-        {t("countyView.act.meetingFailed")}
-      </p>
-    ) : null;
-  }
-  return (
-    <p className="text-sm text-content-dim">
-      {t("countyView.act.nextMeetingLine", {
-        when: formatDate(meeting.scheduledAt),
-      })}
-    </p>
   );
 }

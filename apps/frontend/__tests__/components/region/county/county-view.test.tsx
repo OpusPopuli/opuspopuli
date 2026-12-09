@@ -386,19 +386,20 @@ describe("CountyView (#1477)", () => {
     expect(screen.getByText("62")).toBeInTheDocument();
   });
 
-  it("leads another county with its shape, board and leverage, and a one-line Act (Q10)", () => {
+  it("reads another county's outline, its voice and next meeting, then its board, with no Act band (R8, Q10)", () => {
     mockShapes = { fips: "06097" } as CountyShapes;
     answer({ board: BOARD, meetings: [MEETING] });
     render(<CountyView fips="06097" />);
 
-    expect(sections()).toEqual([
-      "actLine",
-      "shape",
-      "board",
-      "leverage",
-      "decisions",
-    ]);
-    expect(screen.getByText(/Next board meeting: /)).toBeInTheDocument();
+    expect(sections()).toEqual(["shape", "voice", "board", "decisions"]);
+    const voice = screen.getByRole("region", {
+      name: "How far your voice carries",
+    });
+    // Another county's meeting, so not "your" chance (Q10).
+    expect(within(voice).getByText("Next board meeting")).toBeInTheDocument();
+    expect(
+      within(voice).getByRole("link", { name: "Agenda" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("What you can do")).not.toBeInTheDocument();
     const board = screen.getByRole("region", { name: "The board: 5 seats" });
     expect(within(board).getAllByRole("listitem")).toHaveLength(5);
@@ -433,7 +434,7 @@ describe("CountyView (#1477)", () => {
     answer({ board: BOARD });
     render(<CountyView fips="06097" />);
     expect(
-      document.querySelector('[data-section="leverage"]')?.className,
+      document.querySelector('[data-section="voice"]')?.className,
     ).toContain("min-[1000px]:row-start-1");
   });
 
@@ -447,21 +448,17 @@ describe("CountyView (#1477)", () => {
     answer({ board: BOARD, meetings: [MEETING], seat: [member("m3", "3")] });
     render(<CountyView fips="06097" />);
 
-    expect(sections()).toEqual([
-      "act",
-      "leverage",
-      "shape",
-      "board",
-      "decisions",
-    ]);
+    expect(sections()).toEqual(["act", "shape", "voice", "board", "decisions"]);
     const act = screen.getByRole("region", { name: "What you can do" });
     expect(within(act).getByText("Your board member")).toBeInTheDocument();
     expect(within(act).getByText("Member 3")).toBeInTheDocument();
     expect(within(act).getByText("Jim Wood")).toBeInTheDocument();
-    expect(within(act).getByRole("link", { name: "Agenda" })).toHaveAttribute(
-      "href",
-      "https://county.example/agenda",
-    );
+    // The next meeting is with how far your voice carries (#1553).
+    expect(
+      within(
+        screen.getByRole("region", { name: "How far your voice carries" }),
+      ).getByRole("link", { name: "Agenda" }),
+    ).toHaveAttribute("href", "https://county.example/agenda");
   });
 
   it("lists the whole board in your Act band when no district lines place you", () => {
@@ -1118,11 +1115,11 @@ describe("CountyView: a saved copy, said as one (#1551)", () => {
   it("says the thresholds are the device's saved copy when their check failed", () => {
     answer({ board: BOARD, thresholdsSaved: true });
     render(<CountyView fips="06097" />);
-    const leverage = screen
-      .getByRole("heading", { name: "Where your effort counts" })
-      .closest("section") as HTMLElement;
-    expect(within(leverage).getByText(SAVED)).toBeInTheDocument();
-    expect(within(leverage).getByText("97,075")).toBeInTheDocument();
+    const voice = screen.getByRole("region", {
+      name: "How far your voice carries",
+    });
+    expect(within(voice).getByText(SAVED)).toBeInTheDocument();
+    expect(within(voice).getByText("97,075")).toBeInTheDocument();
     // The signatures are the thresholds' too, in the ballot decision.
     const ballot = screen
       .getByRole("heading", { name: "What goes on the ballot" })

@@ -115,6 +115,8 @@ import {
 import { CountyThresholdQueryService } from './county-threshold-query.service';
 import { CountyGovernmentsQueryService } from './county-governments-query.service';
 import { CountyStatisticsQueryService } from './county-statistics-query.service';
+import { StateLegislatureQueryService } from './state-legislature-query.service';
+import { StateLegislatureModel } from './models/state-legislature.model';
 import { CountyStatisticModel } from './models/county-statistic.model';
 import { CountyGovernmentsModel } from './models/county-governments.model';
 import { CountyBoardModel } from './models/county-board.model';
@@ -198,6 +200,7 @@ export class RegionResolver {
     private readonly searchService: RegionSearchService,
     private readonly countyGovernmentsQuery: CountyGovernmentsQueryService,
     private readonly countyStatisticsQuery: CountyStatisticsQueryService,
+    private readonly stateLegislatureQuery: StateLegislatureQueryService,
   ) {}
 
   /**
@@ -1324,6 +1327,23 @@ export class RegionResolver {
     @Args() { fips }: CountyFipsArgs,
   ): Promise<CountyGovernmentsModel> {
     return this.countyGovernmentsQuery.forCounty(fips);
+  }
+
+  /**
+   * The legislature of the state a county is in (#1553): how many districts
+   * each chamber's map draws, and where it comes from. Any county, for
+   * anyone; an ordinary public read.
+   */
+  @Public()
+  @Query(() => StateLegislatureModel, {
+    description:
+      "The legislature of the state a county is in: each chamber's count of districts, with their boundary source.",
+  })
+  @Extensions({ complexity: 10 })
+  async stateLegislature(
+    @Args() { fips }: CountyFipsArgs,
+  ): Promise<StateLegislatureModel> {
+    return this.stateLegislatureQuery.forCounty(fips);
   }
 
   /**

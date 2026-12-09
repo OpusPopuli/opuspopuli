@@ -7,6 +7,7 @@ import { fireEvent, render } from "@testing-library/react";
 import { axe, toHaveNoViolations } from "jest-axe";
 import "@/lib/i18n";
 import { ActBand } from "@/components/region/county/CountySections";
+import { VoiceSection } from "@/components/region/county/VoiceSection";
 import type { CountyMeeting, NextElection } from "@/lib/graphql/counties";
 
 expect.extend(toHaveNoViolations);
@@ -30,7 +31,6 @@ describe("Act band: the next election, accessibility", () => {
     const { container } = render(
       <main>
         <ActBand
-          meeting={null}
           election={ELECTION}
           ownSeat={null}
           board={null}
@@ -45,7 +45,6 @@ describe("Act band: the next election, accessibility", () => {
     const { container } = render(
       <main>
         <ActBand
-          meeting={null}
           election={null}
           electionFailed
           ownSeat={null}
@@ -58,7 +57,7 @@ describe("Act band: the next election, accessibility", () => {
   });
 });
 
-describe("Act band: how to comment at the next meeting, accessibility (#1495)", () => {
+describe("The next meeting: how to comment, accessibility (#1495, #1553)", () => {
   const MEETING: CountyMeeting = {
     id: "m1",
     title: "Board of Supervisors — Jan 5, 2027",
@@ -76,12 +75,11 @@ describe("Act band: how to comment at the next meeting, accessibility (#1495)", 
   it("has no violations with the agenda's passage, its links and its source, closed and open", async () => {
     const { container } = render(
       <main>
-        <ActBand
+        <VoiceSection
+          voice={null}
+          countyFips="06097"
           meeting={MEETING}
-          election={null}
-          ownSeat={null}
-          board={null}
-          legislators={[]}
+          showComment
         />
       </main>,
     );

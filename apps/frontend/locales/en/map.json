@@ -35,7 +35,6 @@
     "act": {
       "title": "What you can do",
       "nextMeeting": "Next board meeting",
-      "nextMeetingLine": "Next board meeting: {{when}}",
       "agenda": "Agenda",
       "yourSupervisor": "Your board member",
       "yourBoard": "Your board: write to any member",
@@ -59,12 +58,29 @@
       "commentMore": "Show the agenda's full instructions",
       "commentLess": "Show less"
     },
-    "leverage": {
-      "title": "Where your effort counts",
-      "perSeat_one": "Residents per seat ({{count}} seat)",
-      "perSeat_other": "Residents per seat ({{count}} seats)",
-      "law": "Set by <0>{{citation}}</0>.",
-      "notPassing": "Qualifying a measure is not passing one: the voters decide."
+    "voice": {
+      "title": "How far your voice carries",
+      "lead": "Each dot is {{residents}} residents sharing one elected official.",
+      "perSeat": "Each supervisor",
+      "chambers": {
+        "STATE_ASSEMBLY_DISTRICT": "Each state Assembly member",
+        "STATE_SENATE_DISTRICT": "Each state senator"
+      },
+      "chamberNames": {
+        "STATE_ASSEMBLY_DISTRICT": "Assembly",
+        "STATE_SENATE_DISTRICT": "Senate"
+      },
+      "about": "about {{value}}",
+      "times": {
+        "STATE_ASSEMBLY_DISTRICT": "Each state Assembly member answers to about {{times}} times as many people as each supervisor here.",
+        "STATE_SENATE_DISTRICT": "Each state senator answers to about {{times}} times as many people as each supervisor here."
+      },
+      "working_one": "Each supervisor: the county's population, {{population}}, divided by its {{count}} seat.",
+      "working_other": "Each supervisor: the county's population, {{population}}, divided by its {{count}} seats.",
+      "workingState": "{{member}}: {{state}}'s population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand.",
+      "populationSource": "Population",
+      "nextMeeting": "Your next chance to be heard",
+      "workingStateUnnamed": "{{member}}: the state's population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand."
     },
     "board": {
       "title_one": "The board: {{count}} seat",
@@ -229,6 +245,10 @@
         "spending_debt_service": "Debt payments"
       },
       "measuresWhere": "Each is listed, with its page, under “What goes on the ballot”."
+    },
+    "law": {
+      "citation": "Set by <0>{{citation}}</0>.",
+      "notPassing": "Qualifying a measure is not passing one: the voters decide."
     }
   },
   "countiesTitle": "All counties",
