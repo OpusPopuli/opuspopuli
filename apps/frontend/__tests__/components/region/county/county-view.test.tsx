@@ -62,7 +62,9 @@ jest.mock("@/lib/shapes/use-shape-file", () => ({
 }));
 // The drawing has its own tests; here only whether it's on the page.
 jest.mock("@/components/map/CountyShape", () => ({
-  CountyShape: () => <div data-testid="county-shape" />,
+  CountyShape: ({ highlightId }: { highlightId?: string }) => (
+    <div data-testid="county-shape" data-highlight={highlightId ?? ""} />
+  ),
 }));
 
 let mockPlace: {
@@ -1142,5 +1144,29 @@ describe("CountyView: a saved copy, said as one (#1551)", () => {
     answer({ board: BOARD });
     render(<CountyView fips="06097" />);
     expect(screen.queryByText(SAVED)).not.toBeInTheDocument();
+  });
+});
+
+describe("CountyView: your district on the map (#1553)", () => {
+  it("fills the reader's own supervisor district in their own county", () => {
+    mockShapes = { fips: "06097" } as CountyShapes;
+    homeInSonoma();
+    answer({ board: BOARD });
+    render(<CountyView fips="06097" />);
+    expect(screen.getByTestId("county-shape")).toHaveAttribute(
+      "data-highlight",
+      "s",
+    );
+  });
+
+  it("fills none in another county", () => {
+    mockShapes = { fips: "06097" } as CountyShapes;
+    homeInSonoma();
+    answer({ board: BOARD });
+    render(<CountyView fips="06003" />);
+    expect(screen.getByTestId("county-shape")).toHaveAttribute(
+      "data-highlight",
+      "",
+    );
   });
 });

@@ -5,7 +5,8 @@ import type { CountyShapes, MapShape } from "@/lib/shapes";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, vars?: Record<string, unknown>) =>
+      vars ? `${key}(${JSON.stringify(vars)})` : key,
     i18n: { language: "en" },
   }),
 }));
@@ -126,5 +127,60 @@ describe("CountyShape (#1498)", () => {
     expect(
       screen.queryByRole("link", { name: "src http://example.gov/plain" }),
     ).not.toBeInTheDocument();
+  });
+
+  describe("the reader's district, said in words (#1553)", () => {
+    const sonoma = () =>
+      county({
+        districts: [
+          shape("d1", {
+            name: "Example County Supervisorial District 1",
+            path: "M0 0 100 0 100 100 0 100Z",
+          }),
+          shape("d3", {
+            name: "Example County Supervisorial District 3",
+            path: "M200 0 300 0 300 100 200 100Z",
+          }),
+        ],
+      });
+
+    it("numbers each district inside its shape", () => {
+      render(<CountyShape shapes={sonoma()} />);
+      const labels = [
+        ...screen.getByTestId("shapes").querySelectorAll("text"),
+      ].map((t) => [t.textContent, t.getAttribute("x"), t.getAttribute("y")]);
+      expect(labels).toEqual([
+        ["1", "50", "50"],
+        ["3", "250", "50"],
+      ]);
+    });
+
+    it("says which district is the reader's, with a legend for the fill", () => {
+      render(<CountyShape shapes={sonoma()} highlightId="d3" />);
+      const yours = screen.getByTestId("your-district");
+      expect(yours).toHaveTextContent('shapes.youAreIn({"number":"3"})');
+      expect(yours).toHaveTextContent("shapes.yourDistrict");
+      expect(yours).toHaveTextContent("shapes.otherDistricts");
+    });
+
+    it("says nothing of a district that isn't drawn here, or with none given", () => {
+      const { unmount } = render(
+        <CountyShape shapes={sonoma()} highlightId="elsewhere" />,
+      );
+      expect(screen.queryByTestId("your-district")).toBeNull();
+      unmount();
+      render(<CountyShape shapes={sonoma()} />);
+      expect(screen.queryByTestId("your-district")).toBeNull();
+    });
+
+    it("names the district when its name carries no number", () => {
+      const named = county({
+        districts: [shape("d1", { name: "Coastal Ward" })],
+      });
+      render(<CountyShape shapes={named} highlightId="d1" />);
+      expect(screen.getByTestId("your-district")).toHaveTextContent(
+        'shapes.youAreInNamed({"name":"Coastal Ward"})',
+      );
+    });
   });
 });

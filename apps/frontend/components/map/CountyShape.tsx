@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { CountyShapes, MapShape } from "@/lib/shapes";
 import { ShapeSources, SourceLink, distinctSources } from "./ShapeSources";
 import { Shapes, type ShapeItem } from "./Shapes";
+import { districtNumber } from "@/lib/region-stack";
 
 export interface CountyShapeProps {
   readonly shapes: CountyShapes;
@@ -13,14 +14,22 @@ export interface CountyShapeProps {
 
 /**
  * One county drawn from its stored shapes (#1498): the outline, its
- * districts, the parts far offshore in an inset, and where the lines come
- * from. When the districts don't fit the outline within tolerance, a
- * one-line note says the map is a best effort (R5) and links its source.
+ * districts, each numbered, the parts far offshore in an inset, and where
+ * the lines come from. When the districts don't fit the outline within
+ * tolerance, a one-line note says the map is a best effort (R5) and links
+ * its source.
+ *
+ * The reader's own district, when it is drawn here, is filled and said in
+ * words beside the map, with a legend (#1553): the map is `aria-hidden`, so
+ * the words are how everyone learns it.
  */
 export function CountyShape({ shapes, highlightId }: CountyShapeProps) {
   const { t } = useTranslation("region");
   const district = shapes.districts[0];
   const bestEffort = shapes.fit?.bestEffort === true;
+  const yours = shapes.districts.find(
+    (shape) => shape.jurisdictionId === highlightId,
+  );
 
   return (
     <figure className="mx-auto w-full max-w-[420px]">
@@ -42,6 +51,7 @@ export function CountyShape({ shapes, highlightId }: CountyShapeProps) {
           </div>
         )}
       </div>
+      {yours && <YourDistrict shape={yours} />}
       <figcaption className="mt-3 space-y-1 text-xs text-content-dim">
         {bestEffort && district && (
           <p data-testid="shapes-best-effort">
@@ -72,7 +82,40 @@ function itemsFor(
         id: shape.jurisdictionId,
         d: d(shape),
         tone: shape.jurisdictionId === highlightId ? "highlight" : "district",
+        // Numbered on the main map only: the inset's parts are too small.
+        label: key === "path" ? districtNumber(shape.name) : undefined,
       }),
     ),
   ];
+}
+
+/** "You're in District 3", and the legend for the fill that shows it. */
+function YourDistrict({ shape }: Readonly<{ shape: MapShape }>) {
+  const { t } = useTranslation("region");
+  const number = districtNumber(shape.name);
+  return (
+    <div className="mt-3 space-y-2" data-testid="your-district">
+      <p className="text-sm font-semibold text-content">
+        {number
+          ? t("shapes.youAreIn", { number })
+          : t("shapes.youAreInNamed", { name: shape.name })}
+      </p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-content-dim">
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-sm border border-content bg-accent"
+          />
+          {t("shapes.yourDistrict")}
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-sm border border-content-dim bg-surface-sunk"
+          />
+          {t("shapes.otherDistricts")}
+        </li>
+      </ul>
+    </div>
+  );
 }
