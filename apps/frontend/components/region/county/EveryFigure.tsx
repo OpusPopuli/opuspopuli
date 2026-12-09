@@ -12,7 +12,11 @@ import {
   type ListedFigure,
 } from "@/lib/region/county-figures";
 import { SPENDING_AREAS } from "@/lib/region/county-decisions";
-import { residentsPerSeat } from "@/lib/region/county-sections";
+import {
+  countyPopulationOf,
+  perSeatOf,
+  type SourcedPopulation,
+} from "@/lib/region/county-voice";
 import { SourceLink } from "@/components/map/ShapeSources";
 import { useDates } from "@/lib/use-dates";
 import { useFigureFormat } from "./useFigureFormat";
@@ -45,6 +49,7 @@ export function EveryFigure({
 }>) {
   const { t } = useTranslation("map");
   const rows = failed ? [] : listOf(statistics);
+  const population = countyPopulationOf(county, statistics);
   // The Census API's terms ask for its notice wherever its figures show,
   // the decision rows above included: they show the same ones.
   const census = rows.some(
@@ -69,7 +74,11 @@ export function EveryFigure({
           switch (row.kind) {
             case "perSeat":
               return (
-                <PerSeat key="perSeat" county={county} seatCount={seatCount} />
+                <PerSeat
+                  key="perSeat"
+                  population={population}
+                  seatCount={seatCount}
+                />
               );
             case "signatures":
               return <Signatures key="signatures" county={county} />;
@@ -181,19 +190,18 @@ function Listed({
   );
 }
 
-/** Residents per seat: derived, so it says how, beside the population's source. */
+/**
+ * Residents per seat: derived, so it says how, beside the population's
+ * source: the same population the voice section divides (#1553).
+ */
 function PerSeat({
-  county,
+  population,
   seatCount,
-}: Readonly<{ county: CountyThreshold; seatCount: number }>) {
+}: Readonly<{ population: SourcedPopulation | null; seatCount: number }>) {
   const { t } = useTranslation("map");
   const format = useFigureFormat();
-  const perSeat = residentsPerSeat(
-    county.population,
-    Boolean(county.populationSource),
-    seatCount,
-  );
-  if (perSeat === null || !county.populationSource) return null;
+  const perSeat = perSeatOf(population, seatCount);
+  if (perSeat === null || !population) return null;
   const label = t("countyView.figures.labels.residentsPerSeat");
   return (
     <Row
@@ -203,9 +211,13 @@ function PerSeat({
     >
       {t("countyView.figures.residentsPerSeatWorking", { count: seatCount })}{" "}
       <SourceLink
-        source={{ name: label, url: county.populationSource, retrievedAt: "" }}
+        source={{
+          name: label,
+          url: population.sourceUrl,
+          retrievedAt: population.retrievedAt ?? "",
+        }}
       >
-        {t("countyView.figures.labels.population")}
+        {population.sourceName ?? t("countyView.figures.labels.population")}
         <span className="sr-only">
           {" "}
           {t("countyView.figures.sourceFor", { figure: label })}

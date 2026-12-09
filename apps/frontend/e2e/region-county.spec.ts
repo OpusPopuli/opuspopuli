@@ -200,7 +200,11 @@ test.describe("County page (#1477), signed out", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toBeVisible();
-    await expect(page.getByText(/Next board meeting:/)).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "How far your voice carries" })
+        .getByText("Your next chance to be heard"),
+    ).toBeVisible();
     const board = page.getByRole("region", { name: "The board: 5 seats" });
     await expect(board.getByRole("listitem")).toHaveCount(5);
     // Not your county: no Act band, whose tools stay with your own county.
@@ -275,7 +279,12 @@ test.describe("County page (#1477), signed in, living in Sonoma", () => {
     await expect(act).toBeVisible();
     await expect(act.getByText("Your board member")).toBeVisible();
     await expect(act.getByText("Lynda Hopkins")).toBeVisible();
-    await expect(act.getByRole("link", { name: "Agenda" })).toBeVisible();
+    // The next meeting is beside how far your voice carries (#1553).
+    await expect(
+      page
+        .getByRole("region", { name: "How far your voice carries" })
+        .getByRole("link", { name: "Agenda" }),
+    ).toBeVisible();
     expect((await sectionsInOrder(page))[0]).toBe("act");
   });
 

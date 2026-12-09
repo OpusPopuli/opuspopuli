@@ -35,7 +35,6 @@
     "act": {
       "title": "Lo que puedes hacer",
       "nextMeeting": "Próxima reunión de la junta",
-      "nextMeetingLine": "Próxima reunión de la junta: {{when}}",
       "agenda": "Agenda",
       "yourSupervisor": "Tu miembro de la junta",
       "yourBoard": "Tu junta: escribe a cualquier miembro",
@@ -59,12 +58,28 @@
       "commentMore": "Mostrar las instrucciones completas de la agenda",
       "commentLess": "Mostrar menos"
     },
-    "leverage": {
-      "title": "Donde tu esfuerzo cuenta",
-      "perSeat_one": "Residentes por escaño ({{count}} escaño)",
-      "perSeat_other": "Residentes por escaño ({{count}} escaños)",
-      "law": "Lo establece <0>{{citation}}</0>.",
-      "notPassing": "Calificar una medida no es aprobarla: deciden los votantes."
+    "voice": {
+      "title": "Hasta dónde llega tu voz",
+      "lead": "Cada punto son 10,000 residentes que comparten un mismo cargo electo.",
+      "perSeat": "Cada supervisor",
+      "chambers": {
+        "STATE_ASSEMBLY_DISTRICT": "Cada miembro de la Asamblea estatal",
+        "STATE_SENATE_DISTRICT": "Cada senador estatal"
+      },
+      "chamberNames": {
+        "STATE_ASSEMBLY_DISTRICT": "de la Asamblea",
+        "STATE_SENATE_DISTRICT": "del Senado"
+      },
+      "about": "unos {{value}}",
+      "times": {
+        "STATE_ASSEMBLY_DISTRICT": "Cada miembro de la Asamblea estatal responde ante unas {{times}} veces más personas que cada supervisor de aquí.",
+        "STATE_SENATE_DISTRICT": "Cada senador estatal responde ante unas {{times}} veces más personas que cada supervisor de aquí."
+      },
+      "working_one": "Cada supervisor: la población del condado, {{population}}, dividida entre su {{count}} escaño.",
+      "working_other": "Cada supervisor: la población del condado, {{population}}, dividida entre sus {{count}} escaños.",
+      "workingState": "Cada miembro estatal: la población de {{state}}, {{population}}, dividida entre sus {{districts}} distritos {{chamber}}, al millar más cercano.",
+      "populationSource": "Población",
+      "nextMeeting": "Tu próxima oportunidad de ser escuchado"
     },
     "board": {
       "title_one": "La junta: {{count}} escaño",
@@ -229,6 +244,10 @@
         "spending_debt_service": "Pago de deudas"
       },
       "measuresWhere": "Cada una aparece, con su página, en “Qué llega a la boleta”."
+    },
+    "law": {
+      "citation": "Lo establece <0>{{citation}}</0>.",
+      "notPassing": "Calificar una medida no es aprobarla: deciden los votantes."
     }
   },
   "countiesTitle": "Todos los condados",

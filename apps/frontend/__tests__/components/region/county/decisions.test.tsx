@@ -671,7 +671,7 @@ describe("Decisions (#1553)", () => {
       );
       expect(
         within(decision(title)).getByRole("link", { name: "How to comment" }),
-      ).toHaveAttribute("href", "#county-act");
+      ).toHaveAttribute("href", "#county-next-meeting");
       unmount();
       render(<Decisions county={COUNTY} statistics={FULL} reader={HOME} />);
       expect(

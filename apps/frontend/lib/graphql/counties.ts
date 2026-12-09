@@ -390,3 +390,36 @@ export const GET_NEXT_ELECTION = gql`
     }
   }
 `;
+
+// ============================================
+// The state's legislature (#1553)
+// ============================================
+
+/** One chamber's district map, as drawn, with its source. */
+export interface LegislativeChamber {
+  type: "STATE_ASSEMBLY_DISTRICT" | "STATE_SENATE_DISTRICT";
+  districts: number;
+  sourceName: string;
+  sourceUrl: string;
+  retrievedAt: string;
+}
+
+export interface StateLegislatureData {
+  stateLegislature: { fips: string; chambers: LegislativeChamber[] };
+}
+
+/** How many districts each chamber of the county's state has. Public. */
+export const GET_STATE_LEGISLATURE = gql`
+  query GetStateLegislature($fips: String!) {
+    stateLegislature(fips: $fips) {
+      fips
+      chambers {
+        type
+        districts
+        sourceName
+        sourceUrl
+        retrievedAt
+      }
+    }
+  }
+`;

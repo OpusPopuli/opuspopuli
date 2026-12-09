@@ -11,9 +11,11 @@
 export type CountySection =
   /** Your county: what you can do, first (R3). */
   | "act"
-  /** Another county: one line, "Next board meeting: …" (Q10). */
-  | "actLine"
-  | "leverage"
+  /**
+   * How far your voice carries, with the next chance to be heard (#1553,
+   * R8): what "Where your effort counts" became.
+   */
+  | "voice"
   | "shape"
   | "board"
   /**
@@ -30,10 +32,9 @@ export interface CountyFacts {
   readonly isHome: boolean;
   /**
    * Residents per seat can be worked out: a sourced population and a loaded
-   * roster. The leverage section's only figure since the signatures moved
-   * to the ballot decision (#1553).
+   * roster. With the next meeting, what "How far your voice carries" holds.
    */
-  readonly hasLeverage: boolean;
+  readonly hasVoice: boolean;
   readonly hasShape: boolean;
   /** A board roster is loaded for this county. */
   readonly boardLoaded: boolean;
@@ -58,8 +59,8 @@ export interface CountyFacts {
  * rather than "find yours" (§2.9).
  */
 export function actHasContent(facts: CountyFacts): boolean {
+  // The next meeting is in "How far your voice carries" (#1553).
   return (
-    facts.hasNextMeeting ||
     facts.hasNextElection ||
     facts.hasOwnSeat ||
     facts.boardLoaded ||
@@ -76,9 +77,13 @@ export function boardInAct(facts: CountyFacts): boolean {
   return facts.isHome && facts.boardLoaded && !facts.hasOwnSeat;
 }
 
-/** The sections, in reading order (§2.7). */
+/**
+ * The sections, in reading order (§2.7): the outline, then how far your
+ * voice carries, then the board (R8), after your county's Act band.
+ */
 export function countySections(facts: CountyFacts): CountySection[] {
-  const leverage: CountySection[] = facts.hasLeverage ? ["leverage"] : [];
+  const voice: CountySection[] =
+    facts.hasVoice || facts.hasNextMeeting ? ["voice"] : [];
   const shape: CountySection[] = facts.hasShape ? ["shape"] : [];
   const board: CountySection[] =
     facts.boardLoaded && !boardInAct(facts) ? ["board"] : [];
@@ -90,24 +95,7 @@ export function countySections(facts: CountyFacts): CountySection[] {
     ...(facts.hasFigures ? (["figures"] as const) : []),
   ];
 
-  if (facts.isHome) {
-    const act: CountySection[] = actHasContent(facts) ? ["act"] : [];
-    return [...act, ...leverage, ...shape, ...board, ...below];
-  }
-  const actLine: CountySection[] = facts.hasNextMeeting ? ["actLine"] : [];
-  return [...actLine, ...shape, ...board, ...leverage, ...below];
-}
-
-/**
- * Residents per seat on the board: how many people each member answers to.
- * Only from a sourced population and a loaded roster; null otherwise, and
- * then the figure isn't shown.
- */
-export function residentsPerSeat(
-  population: number | null,
-  populationSourced: boolean,
-  seatCount: number,
-): number | null {
-  if (population === null || !populationSourced || seatCount <= 0) return null;
-  return Math.round(population / seatCount);
+  const act: CountySection[] =
+    facts.isHome && actHasContent(facts) ? ["act"] : [];
+  return [...act, ...shape, ...voice, ...board, ...below];
 }

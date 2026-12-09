@@ -12,7 +12,9 @@ import {
   GET_COUNTY_THRESHOLDS,
   GET_COUNTY_VIEW,
   GET_NEXT_ELECTION,
+  GET_STATE_LEGISLATURE,
   type NextElectionData,
+  type StateLegislatureData,
   type CountyActivityData,
   type NextMeetingData,
   type CountyStatisticsData,
@@ -31,7 +33,6 @@ import { useCountyShapesFileState } from "@/lib/shapes/use-shape-file";
 import {
   boardInAct,
   countySections,
-  residentsPerSeat,
   type CountyFacts,
   type CountySection,
 } from "@/lib/region/county-sections";
@@ -44,19 +45,16 @@ import { LevelNav } from "@/components/region/LevelNav";
 import { CountyShape } from "@/components/map/CountyShape";
 import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
-import {
-  ActBand,
-  ActLine,
-  BoardSection,
-  LeverageSection,
-} from "./CountySections";
+import { ActBand, BoardSection } from "./CountySections";
+import { VoiceSection } from "./VoiceSection";
+import { voiceOf } from "@/lib/region/county-voice";
 import { Decisions } from "./Decisions";
 import { EveryFigure } from "./EveryFigure";
 
 /**
  * Where each section sits on a wide screen (§2.8): the Act band across the
- * top, then leverage on the left, the shape in the centre, the board on the
- * right. The document itself is in reading order, the order a phone shows
+ * top, then how far your voice carries on the left, the shape in the
+ * centre, the board on the right. The document itself is in reading order, the order a phone shows
  * and a screen reader or the Tab key follows (WCAG 1.3.2, 2.4.3); the grid
  * only places it. With no Act row, the columns take the first row, so no
  * empty row sits above them.
@@ -67,9 +65,8 @@ function placement(section: CountySection, hasTopRow: boolean): string {
     : "min-[1000px]:row-start-1";
   switch (section) {
     case "act":
-    case "actLine":
       return "min-[1000px]:col-span-3 min-[1000px]:row-start-1";
-    case "leverage":
+    case "voice":
       return `min-[1000px]:col-start-1 ${row}`;
     case "shape":
       return `min-[1000px]:col-start-2 ${row}`;
@@ -109,6 +106,13 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     variables: { fips },
     skip: !valid,
   });
+  // How many districts the state's chambers have, from its drawn map: moves
+  // only when the lines are redrawn. Its own read; without it, the voice
+  // section gives the board's share alone.
+  const legislature = useFreshQuery<StateLegislatureData>(
+    GET_STATE_LEGISLATURE,
+    { variables: { fips }, skip: !valid },
+  );
   // Its own read, so a failure here can't take the board and meetings with it.
   const stats = useFreshQuery<CountyStatisticsData>(GET_COUNTY_STATISTICS, {
     variables: { fips },
@@ -174,6 +178,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     view.loading ||
     nextMeeting.loading ||
     stats.loading ||
+    legislature.loading ||
     activityRead.loading ||
     nextElection.loading ||
     placeLoading ||
@@ -202,16 +207,18 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       : null;
 
   const statistics = stats.data?.countyStatistics ?? [];
+  const seatCount = board?.loaded ? board.seatCount : 0;
+  const voice = voiceOf(
+    county,
+    statistics,
+    seatCount,
+    legislature.data?.stateLegislature?.chambers ?? [],
+  );
   const activity = civicActivityOf(activityRead.data);
   const activityFailed = Boolean(activityRead.error);
   const facts: CountyFacts = {
     isHome,
-    hasLeverage:
-      residentsPerSeat(
-        county.population,
-        Boolean(county.populationSource),
-        board?.seatCount ?? 0,
-      ) !== null,
+    hasVoice: voice !== null,
     hasShape: shapes !== null,
     boardLoaded: Boolean(board?.loaded),
     hasNextMeeting: meeting !== null || meetingFailed,
@@ -226,14 +233,12 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       activity !== null,
   };
   const sections = countySections(facts);
-  const hasTopRow = sections[0] === "act" || sections[0] === "actLine";
+  const hasTopRow = sections[0] === "act";
   const name = label(county.name);
 
   const render: Record<CountySection, () => React.ReactNode> = {
     act: () => (
       <ActBand
-        meeting={meeting}
-        meetingFailed={meetingFailed}
         election={election}
         electionFailed={electionFailed}
         ownSeat={ownSeat}
@@ -242,13 +247,15 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         legislators={legislators}
       />
     ),
-    actLine: () => <ActLine meeting={meeting} failed={meetingFailed} />,
     shape: () => (shapes ? <CountyShape shapes={shapes} /> : null),
-    leverage: () => (
-      <LeverageSection
-        county={county}
-        seatCount={board?.seatCount ?? 0}
-        saved={thresholds.stale}
+    voice: () => (
+      <VoiceSection
+        voice={voice}
+        countyFips={county.fips}
+        meeting={meeting}
+        meetingFailed={meetingFailed}
+        showComment={isHome}
+        saved={thresholds.stale || stats.stale}
       />
     ),
     board: () =>
@@ -264,7 +271,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         county={county}
         statistics={statistics}
         thresholdsSaved={thresholds.stale}
-        seatCount={board?.loaded ? board.seatCount : 0}
+        seatCount={seatCount}
         election={upcoming}
         activity={activity}
         reader={{
@@ -282,7 +289,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       <EveryFigure
         county={county}
         statistics={statistics}
-        seatCount={board?.loaded ? board.seatCount : 0}
+        seatCount={seatCount}
         failed={Boolean(stats.error)}
         activity={activity}
         activityFailed={activityFailed}

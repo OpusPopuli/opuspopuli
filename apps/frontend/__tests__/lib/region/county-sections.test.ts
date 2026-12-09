@@ -2,13 +2,12 @@ import {
   actHasContent,
   boardInAct,
   countySections,
-  residentsPerSeat,
   type CountyFacts,
 } from "@/lib/region/county-sections";
 
 const NOTHING: CountyFacts = {
   isHome: false,
-  hasLeverage: true,
+  hasVoice: true,
   hasShape: false,
   boardLoaded: false,
   hasNextMeeting: false,
@@ -20,19 +19,22 @@ const NOTHING: CountyFacts = {
 
 describe("county sections (#1477, plan §2.7, §3)", () => {
   it("gives a county with only its threshold the ballot decision and nothing else (#1553)", () => {
-    const bare = { ...NOTHING, hasLeverage: false };
+    const bare = { ...NOTHING, hasVoice: false };
     expect(countySections(bare)).toEqual(["decisions"]);
     expect(countySections({ ...bare, isHome: true })).toEqual(["decisions"]);
   });
 
-  it("shows where your effort counts only when residents per seat can be worked out", () => {
-    expect(countySections(NOTHING)).toEqual(["leverage", "decisions"]);
-    expect(countySections({ ...NOTHING, hasLeverage: false })).not.toContain(
-      "leverage",
-    );
+  it("shows how far your voice carries with residents per seat, or the next meeting (#1553)", () => {
+    expect(countySections(NOTHING)).toEqual(["voice", "decisions"]);
+    const none = { ...NOTHING, hasVoice: false };
+    expect(countySections(none)).not.toContain("voice");
+    expect(countySections({ ...none, hasNextMeeting: true })).toEqual([
+      "voice",
+      "decisions",
+    ]);
   });
 
-  it("leads another county with its next meeting line, shape, board, then leverage", () => {
+  it("reads another county's outline, then its voice and next meeting, then its board (R8)", () => {
     expect(
       countySections({
         ...NOTHING,
@@ -40,7 +42,7 @@ describe("county sections (#1477, plan §2.7, §3)", () => {
         boardLoaded: true,
         hasNextMeeting: true,
       }),
-    ).toEqual(["actLine", "shape", "board", "leverage", "decisions"]);
+    ).toEqual(["shape", "voice", "board", "decisions"]);
   });
 
   it("leads your county with what you can do (R3)", () => {
@@ -53,47 +55,33 @@ describe("county sections (#1477, plan §2.7, §3)", () => {
         hasOwnSeat: true,
         hasLegislators: true,
       }),
-    ).toEqual(["act", "leverage", "shape", "board", "decisions"]);
+    ).toEqual(["act", "shape", "voice", "board", "decisions"]);
   });
 
   it("puts the board in your Act band when no single seat is yours, and not twice", () => {
     const facts = { ...NOTHING, isHome: true, boardLoaded: true };
     expect(boardInAct(facts)).toBe(true);
-    expect(countySections(facts)).toEqual(["act", "leverage", "decisions"]);
+    expect(countySections(facts)).toEqual(["act", "voice", "decisions"]);
   });
 
-  it("gives another county no Act band, only the compact line", () => {
+  it("gives another county no Act band", () => {
     const facts = { ...NOTHING, boardLoaded: true, hasNextMeeting: true };
     expect(countySections(facts)).not.toContain("act");
     expect(boardInAct(facts)).toBe(false);
   });
 
-  it("has an Act band only with something to act on", () => {
+  it("has an Act band only with something to act on, the next meeting being the voice section's (#1553)", () => {
     expect(actHasContent({ ...NOTHING, isHome: true })).toBe(false);
+    expect(
+      actHasContent({ ...NOTHING, isHome: true, hasNextMeeting: true }),
+    ).toBe(false);
     expect(
       actHasContent({ ...NOTHING, isHome: true, hasLegislators: true }),
     ).toBe(true);
   });
-
-  describe("residentsPerSeat", () => {
-    it("divides a sourced population by the seats", () => {
-      expect(residentsPerSeat(485_375, true, 5)).toBe(97_075);
-    });
-
-    it.each([
-      [null, true, 5],
-      [485_375, false, 5],
-      [485_375, true, 0],
-    ])(
-      "is null without a sourced population and a roster (%p, %p, %p)",
-      (pop, sourced, seats) => {
-        expect(residentsPerSeat(pop, sourced, seats)).toBeNull();
-      },
-    );
-  });
 });
 
-describe("Know your county's place (#1490)", () => {
+describe("every figure's place (#1553)", () => {
   it("comes last, below everything else, in your county and another", () => {
     const full = {
       ...NOTHING,
@@ -120,7 +108,7 @@ describe("the next election in your Act band (#1490)", () => {
 
   it("gives another county no Act line for an election (Q10)", () => {
     expect(countySections({ ...NOTHING, hasNextElection: true })).toEqual([
-      "leverage",
+      "voice",
       "decisions",
     ]);
   });
