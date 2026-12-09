@@ -97,6 +97,7 @@ describe("CountyRail", () => {
     // null registration must not become "0" or a division that invents a share.
     render(
       <CountyRail
+        countyCount={58}
         county={{
           ...NEVADA,
           registeredVoters: null,
@@ -121,5 +122,10 @@ describe("CountyRail — locale", () => {
 
     // es-ES groups with a period: 50.737 rather than 50,737.
     expect(screen.getByText("50.737")).toBeInTheDocument();
+  });
+
+  it("gives no rank without the region's count of counties to rank it among", () => {
+    render(<CountyRail county={NEVADA} countyCount={0} />);
+    expect(screen.queryByText(/counties\.rail\.rankValue/)).toBeNull();
   });
 });
