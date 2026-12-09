@@ -231,7 +231,7 @@ function run() {
     process.exit(1);
   }
   console.log(
-    `region-agnostic: ${findings.length} known line(s), all allowed; nothing new.`,
+    `region-agnostic: ${findings.length} known finding(s), all allowed; nothing new.`,
   );
 }
 
