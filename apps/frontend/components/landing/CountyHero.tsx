@@ -148,7 +148,11 @@ export function CountyHero({
         <div className="flex flex-col gap-8 lg:[grid-area:panel]">
           <HeroCta signedIn={isAuthenticated} loading={authLoading} />
           {hasData && shown && (
-            <CountyRail county={shown} onSelectFips={choose} />
+            <CountyRail
+              county={shown}
+              countyCount={counties.length}
+              onSelectFips={choose}
+            />
           )}
         </div>
       </div>

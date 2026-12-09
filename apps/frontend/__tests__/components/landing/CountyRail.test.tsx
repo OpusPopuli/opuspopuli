@@ -43,7 +43,7 @@ describe("CountyRail", () => {
     // WCAG 1.4.1: a value carried only by hue is unreadable to a colour-blind
     // reader and invisible to a screen reader. The rail is what makes the
     // map's information actually available.
-    render(<CountyRail county={NEVADA} />);
+    render(<CountyRail county={NEVADA} countyCount={58} />);
 
     expect(screen.getByText("5,074")).toBeInTheDocument(); // signatures
     expect(screen.getByText("50,737")).toBeInTheDocument(); // votes
@@ -51,19 +51,19 @@ describe("CountyRail", () => {
     expect(screen.getByText("102,241")).toBeInTheDocument(); // population
     expect(screen.getByText("6.64%")).toBeInTheDocument(); // share
     expect(
-      screen.getByText(/counties\.rail\.rankValue\(rank=12\)/),
+      screen.getByText(/counties\.rail\.rankValue\(rank=12,total=58\)/),
     ).toBeInTheDocument();
   });
 
   it("labels the region with the county name", () => {
-    render(<CountyRail county={NEVADA} />);
+    render(<CountyRail county={NEVADA} countyCount={58} />);
     expect(
       screen.getByRole("complementary", { name: "Nevada County" }),
     ).toBeInTheDocument();
   });
 
   it("links the source record so the figure can be checked", () => {
-    render(<CountyRail county={NEVADA} />);
+    render(<CountyRail county={NEVADA} countyCount={58} />);
 
     const link = screen.getByRole("link", { name: "counties.rail.sources" });
     expect(link).toHaveAttribute("href", NEVADA.sourceUrl);
@@ -72,7 +72,13 @@ describe("CountyRail", () => {
 
   it("makes the cheapest neighbour selectable", async () => {
     const onSelectFips = jest.fn();
-    render(<CountyRail county={NEVADA} onSelectFips={onSelectFips} />);
+    render(
+      <CountyRail
+        county={NEVADA}
+        countyCount={58}
+        onSelectFips={onSelectFips}
+      />,
+    );
 
     await userEvent.click(
       screen.getByRole("button", { name: /Sierra County/ }),
@@ -82,7 +88,7 @@ describe("CountyRail", () => {
   });
 
   it("renders the neighbour as text when selection is not wired", () => {
-    render(<CountyRail county={NEVADA} />);
+    render(<CountyRail county={NEVADA} countyCount={58} />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByText(/Sierra County/)).toBeInTheDocument();
   });
@@ -111,7 +117,7 @@ describe("CountyRail — locale", () => {
 
   it("formats numbers for the active locale, not the server's", () => {
     language = "es";
-    render(<CountyRail county={NEVADA} />);
+    render(<CountyRail county={NEVADA} countyCount={58} />);
 
     // es-ES groups with a period: 50.737 rather than 50,737.
     expect(screen.getByText("50.737")).toBeInTheDocument();

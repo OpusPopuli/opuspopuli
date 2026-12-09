@@ -8,7 +8,9 @@ describe("FinanceDisclaimer (#962)", () => {
     render(<FinanceDisclaimer />);
     expect(screen.getByText(/official public records/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/CAL-ACCESS.*Federal Election Commission/i),
+      screen.getByText(
+        /campaign-finance filings.*Federal Election Commission/i,
+      ),
     ).toBeInTheDocument();
   });
 

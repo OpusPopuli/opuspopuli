@@ -96,12 +96,6 @@
       "issue": "#1560"
     },
     {
-      "file": "apps/frontend/app/page.tsx",
-      "match": "Every California county",
-      "reason": "Metadata naming California.",
-      "issue": "#1561"
-    },
-    {
       "file": "apps/frontend/components/landing/CountyHero.tsx",
       "match": "DEFAULT_FIPS",
       "reason": "Sonoma as the landing county: the node operator's choice.",
@@ -135,66 +129,6 @@
       "file": "apps/backend/src/apps/knowledge/src/domains/personalized-feed/llm-rerank.service.ts",
       "match": "'california'",
       "reason": "A regionId pinned for rerank (also #836).",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/en/common.json",
-      "match": "^\\s*\"notice\": ",
-      "reason": "The reading notice names California's sources.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/es/common.json",
-      "match": "^\\s*\"notice\": ",
-      "reason": "The reading notice names California's sources.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/en/civics.json",
-      "match": "^\\s*\"sources\": ",
-      "reason": "Names California's sources.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/es/civics.json",
-      "match": "^\\s*\"sources\": ",
-      "reason": "Names California's sources.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/en/onboarding.json",
-      "match": "^\\s*\"(skip|noMatchBody|body)\": ",
-      "reason": "Onboarding copy naming California.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/es/onboarding.json",
-      "match": "^\\s*\"(skip|noMatchBody|body)\": ",
-      "reason": "Onboarding copy naming California.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/en/region.json",
-      "match": "^\\s*\"(seatsPending|body)\": ",
-      "reason": "Region copy naming California.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/es/region.json",
-      "match": "^\\s*\"(seatsPending|body)\": ",
-      "reason": "Region copy naming California.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/en/landing.json",
-      "match": "^\\s*\"statewideHeading\": ",
-      "reason": "The statewide heading.",
-      "issue": "#1561"
-    },
-    {
-      "file": "apps/frontend/locales/es/landing.json",
-      "match": "^\\s*\"statewideHeading\": ",
-      "reason": "The statewide heading.",
       "issue": "#1561"
     }
   ]

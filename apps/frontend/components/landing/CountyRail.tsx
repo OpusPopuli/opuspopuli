@@ -6,6 +6,8 @@ import type { CountyThreshold } from "@/lib/graphql/counties";
 
 export interface CountyRailProps {
   county: CountyThreshold;
+  /** How many counties the rank is out of: the region's, as loaded. */
+  countyCount: number;
   /** Selecting the cheapest neighbour moves the map with the panel. */
   onSelectFips?: (fips: string) => void;
   className?: string;
@@ -24,6 +26,7 @@ export interface CountyRailProps {
  */
 export function CountyRail({
   county,
+  countyCount,
   onSelectFips,
   className,
 }: CountyRailProps) {
@@ -53,7 +56,10 @@ export function CountyRail({
         {county.name}
       </h2>
       <p className="mt-1 text-xs uppercase tracking-wide text-content-dim">
-        {t("counties.rail.rankValue", { rank: nf.format(county.rank) })}
+        {t("counties.rail.rankValue", {
+          rank: nf.format(county.rank),
+          total: nf.format(countyCount),
+        })}
       </p>
 
       {/* The requirement is the figure the page exists to state, so it is the

@@ -30,7 +30,7 @@
     "cite": "Tocqueville: las instituciones locales son donde la ciudadanía aprende de verdad la práctica de la libertad. El condado no es una conveniencia de diseño.",
     "privacyLead": "Tu dirección nunca se muestra públicamente.",
     "privacyBody": "Se traduce en un condado y un conjunto de distritos, y para nada más se usa. Puedes borrarla cuando quieras y conservar la cuenta.",
-    "skip": "Omitir y mostrarme California"
+    "skip": "Omitir y mostrarme todo el estado"
   },
   "threshold": {
     "title": "Esto es lo que hace falta en {{county}}.",
@@ -42,7 +42,7 @@
     "noAddressTitle": "Sin dirección no hay cifra del condado.",
     "noAddressBody": "Puedes añadirla después desde ajustes; mientras tanto, la portada tiene las cifras de los 58 condados del estado.",
     "noMatchTitle": "Todavía no tenemos el umbral de ese condado.",
-    "noMatchBody": "Los condados de California están cargados y verificados contra las cifras de la Secretaría de Estado. Si el tuyo está fuera de California, o es nuevo, aún no está."
+    "noMatchBody": "Los condados de este estado están cargados y verificados contra sus propias cifras publicadas. Si el tuyo está fuera de este estado, o es nuevo, aún no está."
   },
   "topics": {
     "title": "¿Qué sigues de verdad?",
@@ -142,7 +142,7 @@
       },
       "propositions": {
         "title": "Propuestas estatales",
-        "body": "Cada medida de la boleta de California, en lenguaje llano, junto al texto del que procede."
+        "body": "Cada medida de la boleta estatal, en lenguaje llano, junto al texto del que procede."
       },
       "bills": {
         "title": "Proyectos de ley estatales",
