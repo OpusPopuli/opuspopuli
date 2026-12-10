@@ -129,7 +129,10 @@ import {
   MeetingsCountArgs,
   UpcomingMeetingsArgs,
 } from './dto/county-fips.args';
-import { CountyThresholdModel } from './models/county-threshold.model';
+import {
+  CountyThresholdModel,
+  StatewideInitiativeModel,
+} from './models/county-threshold.model';
 import { toPublicContribution } from './region-query.service';
 import { committeeCandidateFields } from './committee-candidate-display';
 
@@ -231,10 +234,24 @@ export class RegionResolver {
   @Public()
   @Query(() => [CountyThresholdModel], {
     description:
-      'County initiative signature thresholds under Elections Code §9118, ordered by signatures required (fewest first).',
+      "County initiative signature thresholds under each county's region rule, ordered by signatures required (fewest first).",
   })
   async countyThresholds(): Promise<CountyThresholdModel[]> {
     return this.countyThresholdQuery.findAll();
+  }
+
+  /**
+   * The state's own initiative requirements (#1559), beside which a county's
+   * reads as small. Public, from the same records as `countyThresholds`.
+   */
+  @Public()
+  @Query(() => StatewideInitiativeModel, {
+    nullable: true,
+    description:
+      "The signatures a statewide initiative statute and constitutional amendment need, under the enabled state region's rule. Null where it declares none.",
+  })
+  async statewideInitiative(): Promise<StatewideInitiativeModel | null> {
+    return this.countyThresholdQuery.statewide();
   }
 
   /**

@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { IStorageProvider } from '@opuspopuli/common';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
-import { CountyThresholdQueryService } from '../county-threshold-query.service';
+import { countyRules, signaturesFor } from '../initiative-rules';
 import {
   type CountyCardInput,
   findFontDir,
@@ -219,21 +219,28 @@ export class ShapesPublisherService {
     // All or none, and never at the map's expense: a render that throws (the
     // native binding missing from an image, a path resvg refuses) publishes
     // the shapes without cards, rather than fail the whole publication.
+    // The region's rule, as the read path applies it (#1559): a county whose
+    // region declares none gets no card rather than another region's figure.
+    const rules = await countyRules(
+      tx,
+      thresholds.map((t) => t.fips),
+    );
     const cards: RenderedFiles = new Map();
     try {
       for (const row of thresholds) {
-        if (!SAFE_FIPS.test(row.fips)) continue;
+        const rule = rules.get(row.fips);
+        if (!SAFE_FIPS.test(row.fips) || !rule) continue;
         const card = await renderCountyCard(
           {
             name: row.jurisdiction.name,
-            signaturesRequired: CountyThresholdQueryService.signaturesFor(
+            signaturesRequired: signaturesFor(
               row.gubernatorialVotes,
+              rule.share,
+              rule.rounding,
             ),
             electionYear: row.gubernatorialYear,
             sourceUrl: row.sourceUrl,
-            legalBasis: row.legalBasisCitation
-              ? { citation: row.legalBasisCitation }
-              : null,
+            legalBasis: { citation: rule.citation },
             outline: outlines.get(row.fips) ?? null,
           },
           this.fontDir,

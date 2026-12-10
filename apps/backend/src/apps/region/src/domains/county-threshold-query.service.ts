@@ -3,10 +3,18 @@ import { DbService } from '@opuspopuli/relationaldb-provider';
 import type {
   CheapestNeighborModel,
   CountyThresholdModel,
+  InitiativeDenominatorGQL,
+  StatewideInitiativeModel,
 } from './models/county-threshold.model';
+import {
+  countyRules,
+  signaturesFor,
+  statewideRuleOf,
+  type StatewideInitiativeRule,
+} from './initiative-rules';
 
-/** Elections Code §9118: 10% of votes cast for all gubernatorial candidates. */
-const COUNTY_INITIATIVE_RATE = 0.1;
+/** A state's region plugin is the one whose FIPS code is two digits. */
+const STATE_FIPS = /^\d{2}$/;
 
 /** The county fields the read path needs, before derivation. */
 interface ThresholdRow {
@@ -20,8 +28,6 @@ interface ThresholdRow {
   populationAsOf: Date | null;
   sourceUrl: string;
   retrievedAt: Date;
-  legalBasisCitation: string | null;
-  legalBasisUrl: string | null;
 }
 
 /**
@@ -38,12 +44,6 @@ interface ThresholdRow {
 @Injectable()
 export class CountyThresholdQueryService {
   constructor(private readonly db: DbService) {}
-
-  /** ceil, because a fractional signature is not a thing and rounding down
-   *  would understate a legal requirement. */
-  static signaturesFor(gubernatorialVotes: number): number {
-    return Math.ceil(gubernatorialVotes * COUNTY_INITIATIVE_RATE);
-  }
 
   /**
    * All counties with thresholds, cheapest first.
@@ -63,41 +63,125 @@ export class CountyThresholdQueryService {
              t.population_source    AS "populationSource",
              t.population_as_of     AS "populationAsOf",
              t.source_url           AS "sourceUrl",
-             t.retrieved_at         AS "retrievedAt",
-             t.legal_basis_citation AS "legalBasisCitation",
-             t.legal_basis_url      AS "legalBasisUrl"
+             t.retrieved_at         AS "retrievedAt"
       FROM county_thresholds t
       JOIN jurisdictions j ON j.fips_code = t.fips AND j.type = 'COUNTY'
       ORDER BY t.gubernatorial_votes ASC, j.name ASC
     `;
 
-    const signaturesByFips = new Map(
-      rows.map((r) => [
-        r.fips,
-        CountyThresholdQueryService.signaturesFor(r.gubernatorialVotes),
-      ]),
+    // The rule is the region's (#1559): its share, rounding and law, from
+    // the state's config. A county whose state declares none shows no
+    // requirement rather than one computed under another state's law.
+    const rules = await countyRules(
+      this.db,
+      rows.map((r) => r.fips),
     );
-    const nameByFips = new Map(rows.map((r) => [r.fips, r.name]));
+    const ruled = rows.flatMap((row) => {
+      const rule = rules.get(row.fips);
+      if (!rule) return [];
+      const signaturesRequired = signaturesFor(
+        row.gubernatorialVotes,
+        rule.share,
+        rule.rounding,
+      );
+      return [{ row, rule, signaturesRequired }];
+    });
+    // Fewest first, as the page asks "where is this achievable"; rank is the
+    // position in this order.
+    ruled.sort(
+      (a, b) =>
+        a.signaturesRequired - b.signaturesRequired ||
+        a.row.gubernatorialVotes - b.row.gubernatorialVotes ||
+        a.row.name.localeCompare(b.row.name),
+    );
+
+    const signaturesByFips = new Map(
+      ruled.map((r) => [r.row.fips, r.signaturesRequired]),
+    );
+    const nameByFips = new Map(ruled.map((r) => [r.row.fips, r.row.name]));
     const cheapest = await this.cheapestNeighbors(signaturesByFips, nameByFips);
 
-    return rows.map(({ legalBasisCitation, legalBasisUrl, ...row }, index) => {
-      const signaturesRequired = signaturesByFips.get(row.fips)!;
-      return {
-        ...row,
-        legalBasis:
-          legalBasisCitation && legalBasisUrl
-            ? { citation: legalBasisCitation, url: legalBasisUrl }
-            : null,
-        signaturesRequired,
-        shareOfRegistered: row.registeredVoters
-          ? signaturesRequired / row.registeredVoters
-          : null,
-        // Rows are ordered by the same value rank expresses, so position is
-        // the rank. 1-based because "rank 0" reads as an error, not a winner.
-        rank: index + 1,
-        cheapestNeighbor: cheapest.get(row.fips) ?? null,
-      };
+    return ruled.map(({ row, rule, signaturesRequired }, index) => ({
+      ...row,
+      legalBasis: {
+        citation: rule.citation,
+        url: rule.url,
+        share: rule.share,
+        specialElectionShare: rule.specialElectionShare,
+        denominator: rule.denominator as InitiativeDenominatorGQL,
+      },
+      signaturesRequired,
+      shareOfRegistered: row.registeredVoters
+        ? signaturesRequired / row.registeredVoters
+        : null,
+      // 1-based because "rank 0" reads as an error, not a winner.
+      rank: index + 1,
+      cheapestNeighbor: cheapest.get(row.fips) ?? null,
+    }));
+  }
+
+  /**
+   * The state's own initiative requirements (#1559), under the rule the
+   * enabled state region declares, from its counties' vote totals summed.
+   *
+   * Null without a rule, without every county's total from one record and
+   * one election, or with no counties at all: a sum across two records or
+   * two cycles is no figure anyone published.
+   */
+  async statewide(): Promise<StatewideInitiativeModel | null> {
+    const plugins = await this.db.regionPlugin.findMany({
+      where: { enabled: true, fipsCode: { not: null } },
+      select: { fipsCode: true, config: true },
+      orderBy: { fipsCode: 'asc' },
     });
+    for (const plugin of plugins) {
+      const state = plugin.fipsCode ?? '';
+      const rule = STATE_FIPS.test(state)
+        ? statewideRuleOf(plugin.config)
+        : null;
+      if (rule) return this.statewideFor(state, rule);
+    }
+    return null;
+  }
+
+  private async statewideFor(
+    state: string,
+    rule: StatewideInitiativeRule,
+  ): Promise<StatewideInitiativeModel | null> {
+    const rows = await this.db.countyThreshold.findMany({
+      where: { fips: { startsWith: state } },
+      select: {
+        gubernatorialVotes: true,
+        gubernatorialYear: true,
+        sourceUrl: true,
+        retrievedAt: true,
+      },
+    });
+    const years = new Set(rows.map((r) => r.gubernatorialYear));
+    const sources = new Set(rows.map((r) => r.sourceUrl));
+    if (rows.length === 0 || years.size !== 1 || sources.size !== 1) {
+      return null;
+    }
+    const votes = rows.reduce((sum, r) => sum + r.gubernatorialVotes, 0);
+    return {
+      statuteSignatures: signaturesFor(votes, rule.statuteShare, rule.rounding),
+      amendmentSignatures: signaturesFor(
+        votes,
+        rule.amendmentShare,
+        rule.rounding,
+      ),
+      statuteShare: rule.statuteShare,
+      amendmentShare: rule.amendmentShare,
+      denominator: rule.denominator as InitiativeDenominatorGQL,
+      votes,
+      year: rows[0].gubernatorialYear,
+      citation: rule.citation,
+      url: rule.url,
+      sourceUrl: rows[0].sourceUrl,
+      retrievedAt: new Date(
+        Math.max(...rows.map((r) => r.retrievedAt.getTime())),
+      ),
+    };
   }
 
   /**

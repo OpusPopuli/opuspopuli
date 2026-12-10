@@ -38,6 +38,9 @@
 // Database cleanup utilities
 export { cleanDatabase, disconnectDatabase, getDbService } from './db-cleanup';
 
+// A state region's real config, with its initiative rules (#1559)
+export { loadStateRegion } from './region-config';
+
 // Fixture factories
 export {
   // Helpers
