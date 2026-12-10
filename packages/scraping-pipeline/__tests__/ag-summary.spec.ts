@@ -1,4 +1,10 @@
-import { extractAgSummary } from "../src/crawling/ag-summary";
+import { extractAgSummary as extract } from "../src/crawling/ag-summary";
+import { titleAndSummaryMarkersOf } from "../src/crawling/document-markers";
+import { CALIFORNIA_TITLE_AND_SUMMARY } from "./fixtures/california-markers";
+
+/** Under California's configured markers, as production runs (#1560). */
+const extractAgSummary = (text: string) =>
+  extract(text, CALIFORNIA_TITLE_AND_SUMMARY);
 
 /** Verbatim head of the real 26-0004 PDF, fetched 2026-09-13. */
 const REAL =
@@ -108,5 +114,37 @@ describe("extractAgSummary (#1219)", () => {
     const { text } = extractAgSummary(REAL.replace(/ /g, "\n  "));
 
     expect(text).not.toMatch(/\s{2,}/);
+  });
+});
+
+describe("extractAgSummary — the region's own wording (#1560)", () => {
+  const BODY =
+    "PROVIDES FUNDING FOR PARKS. Authorizes bonds for the acquisition and " +
+    "repair of state and local parks, trails and open space. ".repeat(6);
+
+  it("strips another region's preamble, by its config", () => {
+    const markers = titleAndSummaryMarkersOf({
+      preamble:
+        "The\\s+Secretary\\s+of\\s+State\\s+certifies\\s+this\\s+summary:",
+    })!;
+    const { text } = extract(
+      "The Secretary of State certifies this summary: " + BODY,
+      markers,
+    );
+
+    expect(text?.startsWith("PROVIDES FUNDING FOR PARKS")).toBe(true);
+  });
+
+  it("refuses a document without the preamble when no title pattern is declared", () => {
+    const markers = titleAndSummaryMarkersOf({ preamble: "Certified:" })!;
+
+    expect(extract("INITIATIVE STATUTE. " + BODY, markers).reason).toBe(
+      "no_preamble_or_title",
+    );
+  });
+
+  it("compiles no markers from a missing or broken pattern", () => {
+    expect(titleAndSummaryMarkersOf(undefined)).toBeNull();
+    expect(titleAndSummaryMarkersOf({ preamble: "(unclosed" })).toBeNull();
   });
 });

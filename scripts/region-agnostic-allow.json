@@ -40,18 +40,6 @@
       "file": "packages/eval-harness/src/civics-eval.ts",
       "match": "california",
       "reason": "Developer tooling: the eval harness scores extraction on one region's corpus."
-    },
-    {
-      "file": "packages/scraping-pipeline/src/crawling/ag-summary.ts",
-      "match": "Attorney\\\\s\\+General\\\\s\\+of\\\\s\\+California",
-      "reason": "California's title-and-summary marker, to move to source config.",
-      "issue": "#1560"
-    },
-    {
-      "file": "packages/scraping-pipeline/src/crawling/legislative-digest.ts",
-      "match": "State\\\\s\\+of\\\\s\\+California",
-      "reason": "California's enacting clause, to move to source config.",
-      "issue": "#1560"
     }
   ]
 }

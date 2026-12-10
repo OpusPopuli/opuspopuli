@@ -44,6 +44,7 @@ import { PdfExtractHandler } from "../handlers/pdf-extract.handler.js";
 import { MinutesIngestHandler } from "../handlers/minutes-ingest.handler.js";
 import { DetailCrawlerService } from "../crawling/detail-crawler.service.js";
 import { extractLegislativeDigest } from "../crawling/legislative-digest.js";
+import { legislativeDigestMarkersOf } from "../crawling/document-markers.js";
 import { LinkDiscoveryService } from "../crawling/link-discovery.service.js";
 import {
   MANIFEST_MISSING_CALLBACK,
@@ -855,7 +856,7 @@ export class ScrapingPipelineService {
       );
     }
     if (source.dataType === DataType.PROPOSITIONS) {
-      this.deriveSummariesFromDigest(result);
+      this.deriveSummariesFromDigest(result, source);
     }
     return result;
   }
@@ -874,7 +875,14 @@ export class ScrapingPipelineService {
    * eight live Secretary of State rows: five held a title echo and three were
    * empty; all eight yield a digest of 441-5,780 characters.
    */
-  private deriveSummariesFromDigest(result: RawExtractionResult): void {
+  private deriveSummariesFromDigest(
+    result: RawExtractionResult,
+    source: DataSourceConfig,
+  ): void {
+    // Where the digest sits is the region's wording (#1560): a source that
+    // declares none derives no summary from it.
+    const markers = legislativeDigestMarkersOf(source.legislativeDigest);
+    if (!markers) return;
     let written = 0;
     let truncatedCount = 0;
     for (const item of result.items) {
@@ -886,6 +894,7 @@ export class ScrapingPipelineService {
         typeof item.externalId === "string" ? item.externalId : undefined;
       const { text, droppedFraction, truncated } = extractLegislativeDigest(
         item.fullText,
+        markers,
         billId,
       );
       if (!text) continue;

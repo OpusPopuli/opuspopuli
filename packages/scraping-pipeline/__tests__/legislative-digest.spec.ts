@@ -1,4 +1,10 @@
-import { extractLegislativeDigest } from "../src/crawling/legislative-digest";
+import { extractLegislativeDigest as extract } from "../src/crawling/legislative-digest";
+import { legislativeDigestMarkersOf } from "../src/crawling/document-markers";
+import { CALIFORNIA_DIGEST } from "./fixtures/california-markers";
+
+/** Under California's configured markers, as production runs (#1560). */
+const extractLegislativeDigest = (text: string, billId?: string) =>
+  extract(text, CALIFORNIA_DIGEST, billId);
 
 /**
  * Verbatim head of the real ACA 7 enrolled-bill PDF text, as stored on
@@ -273,5 +279,32 @@ describe("extractLegislativeDigest — run-on text", () => {
 
     expect(truncated).toBe(true);
     expect(text!.length).toBeLessThanOrEqual(1800);
+  });
+});
+
+describe("extractLegislativeDigest — the region's own wording (#1560)", () => {
+  const BODY =
+    "SUMMARY OF BILL HB 9. This bill would require the department to " +
+    "publish its inspection reports, and would make other changes. ".repeat(4);
+
+  it("reads another region's digest, by its config", () => {
+    const markers = legislativeDigestMarkersOf({
+      start: "SUMMARY\\s+OF\\s+BILL",
+      end: "\\bBe\\s+it\\s+enacted\\b",
+    })!;
+    const { text } = extract(
+      BODY + "Be it enacted by the General Assembly: Section 1.",
+      markers,
+      "HB 9",
+    );
+
+    expect(text).toContain("publish its inspection reports");
+    expect(text).not.toContain("Be it enacted");
+  });
+
+  it("compiles no markers without both a start and an end", () => {
+    expect(legislativeDigestMarkersOf(undefined)).toBeNull();
+    expect(legislativeDigestMarkersOf({ start: "DIGEST", end: "" })).toBeNull();
+    expect(legislativeDigestMarkersOf({ start: "[", end: "x" })).toBeNull();
   });
 });

@@ -1,8 +1,10 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+  DataType,
   METRICS_OBSERVER,
   PipelineMetric,
   PipelineStage,
+  type DataSourceConfig,
   type MetricsObserver,
 } from '@opuspopuli/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
@@ -24,6 +26,8 @@ import { propositionSyncTracker } from './sync-phase-logger';
 import {
   detectSummaryEcho,
   extractLegislativeDigest,
+  legislativeDigestMarkersOf,
+  type LegislativeDigestMarkers,
 } from '@opuspopuli/scraping-pipeline';
 import { rowProvenance } from './row-provenance';
 import { SourceVersionService } from './source-version.service';
@@ -540,6 +544,32 @@ export class PropositionsSyncService {
    * @param limit - cap the number of rows examined, for a cautious first run.
    * @returns how many summaries were written.
    */
+  /**
+   * Each region's digest markers (#1560): from the first of its proposition
+   * sources that declares them, by region plugin name.
+   */
+  private async digestMarkersByRegion(
+    regions: readonly string[],
+  ): Promise<Map<string, LegislativeDigestMarkers>> {
+    if (regions.length === 0) return new Map();
+    const plugins = await this.db.regionPlugin.findMany({
+      where: { name: { in: [...new Set(regions)] } },
+      select: { name: true, config: true },
+    });
+    return new Map(
+      plugins.flatMap((plugin) => {
+        const sources =
+          (plugin.config as { dataSources?: DataSourceConfig[] } | null)
+            ?.dataSources ?? [];
+        const markers = sources
+          .filter((s) => s.dataType === DataType.PROPOSITIONS)
+          .map((s) => legislativeDigestMarkersOf(s.legislativeDigest))
+          .find((m) => m !== null);
+        return markers ? [[plugin.name, markers] as const] : [];
+      }),
+    );
+  }
+
   async backfillSummariesFromDigest(limit?: number): Promise<number> {
     // Two passes on purpose. `fullText` runs to 115,000 characters on a
     // filing, and most rows do not need repairing — selecting it for every
@@ -548,16 +578,29 @@ export class PropositionsSyncService {
     // read the text only for those.
     const rows = await this.db.proposition.findMany({
       where: { deletedAt: null, fullText: { not: null } },
-      select: { id: true, externalId: true, title: true, summary: true },
+      select: {
+        id: true,
+        externalId: true,
+        title: true,
+        summary: true,
+        regionPluginName: true,
+      },
       ...(limit && limit > 0 ? { take: limit } : {}),
     });
     const candidates = rows.filter((r) =>
       this.needsSummaryRepair(r.title, r.summary),
     );
+    // Where the digest sits is the wording of the region that ingested the
+    // row (#1560); a row whose region declares none is left alone.
+    const markersByRegion = await this.digestMarkersByRegion(
+      candidates.map((c) => c.regionPluginName),
+    );
 
     let written = 0;
     let degraded = 0;
     for (const prop of candidates) {
+      const markers = markersByRegion.get(prop.regionPluginName);
+      if (!markers) continue;
       const stored = await this.db.proposition.findUnique({
         where: { id: prop.id },
         select: { fullText: true },
@@ -565,6 +608,7 @@ export class PropositionsSyncService {
 
       const { text, droppedFraction } = extractLegislativeDigest(
         stored?.fullText ?? '',
+        markers,
         prop.externalId ?? undefined,
       );
       if (!text) continue;
