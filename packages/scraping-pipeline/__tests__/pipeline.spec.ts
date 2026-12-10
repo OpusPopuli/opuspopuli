@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { CALIFORNIA_DIGEST_CONFIG } from "./fixtures/california-markers";
 import { ExecutionTrackerService } from "../src/pipeline/execution-tracker.service.js";
 import { ScrapingPipelineService } from "../src/pipeline/pipeline.service";
 import type { StructuralAnalyzerService } from "../src/analysis/structural-analyzer.service";
@@ -1370,10 +1371,15 @@ describe("legislative digest fallback (#1261)", () => {
     "This measure would instead limit that prohibition, as specified. " +
     "Resolved by the Assembly, the Senate concurring, that the Legislature";
 
-  const build = (item: Record<string, unknown>, dataType = "propositions") => {
+  const build = (
+    item: Record<string, unknown>,
+    dataType = "propositions",
+    legislativeDigest: unknown = CALIFORNIA_DIGEST_CONFIG,
+  ) => {
     const source = {
       url: "https://www.sos.ca.gov/elections/ballot-measures/qualified-ballot-measures",
       dataType,
+      legislativeDigest,
       staticManifest: {
         containerSelector: "table.views-table tbody",
         itemSelector: "tr",
@@ -1414,6 +1420,22 @@ describe("legislative digest fallback (#1261)", () => {
     );
     return { pipeline, source };
   };
+
+  it("derives nothing from a source that declares no digest (#1560)", async () => {
+    // Another region's documents are not read by this one's wording.
+    const { pipeline, source } = build(
+      { externalId: "ACA 7", fullText: DIGEST_PDF },
+      "propositions",
+      null,
+    );
+
+    const result = await pipeline.execute(source, "california");
+
+    expect(summaryOf(result)).toBeUndefined();
+    expect(result.warnings.join(" ")).toMatch(
+      /declares no legislativeDigest markers/,
+    );
+  });
 
   it("fills a blank summary from the digest already on fullText", async () => {
     const { pipeline, source } = build({

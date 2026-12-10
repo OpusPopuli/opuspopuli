@@ -505,6 +505,26 @@ export interface LegalBasisConfig {
 }
 
 /**
+ * How a source's title-and-summary documents are worded (#1560): the
+ * preamble each opens with, and the shape of a measure title. Regular
+ * expressions, matched case-insensitively against whitespace-collapsed text.
+ */
+export interface TitleAndSummaryConfig {
+  preamble: string;
+  titlePattern?: string;
+}
+
+/**
+ * Where the legislative digest sits in a source's detail documents (#1560).
+ * Regular expressions, matched case-insensitively against
+ * whitespace-collapsed text; the earliest `end` match closes the digest.
+ */
+export interface LegislativeDigestConfig {
+  start: string;
+  end: string;
+}
+
+/**
  * The state's own initiative rule (#1559), on the county-threshold source
  * whose figures, summed over the counties, are its denominator.
  */
@@ -540,6 +560,10 @@ export interface DataSourceConfig {
   legalBasis?: LegalBasisConfig;
   /** The state's initiative rule, on the same county-threshold source (#1559). */
   statewideInitiative?: StatewideInitiativeConfig;
+  /** How this source's title-and-summary documents are worded (#1560). */
+  titleAndSummary?: TitleAndSummaryConfig;
+  /** Where the digest sits in this source's detail documents (#1560). */
+  legislativeDigest?: LegislativeDigestConfig;
   /**
    * Optional: which county figures a `county_statistics` source supplies
    * (#1485). The file layout stays in `bulk.csv` or `bulk.xlsx`.

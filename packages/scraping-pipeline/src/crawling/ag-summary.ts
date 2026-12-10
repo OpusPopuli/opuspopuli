@@ -1,11 +1,15 @@
+import type { TitleAndSummaryMarkers } from "./document-markers.js";
+
 /**
- * Turn the Attorney General's title-and-summary PDF into embeddable text
+ * Turn an official title-and-summary PDF into embeddable text
  * (opuspopuli#1219).
  *
- * Every one of these PDFs opens with the same sentence:
- *
- *   "The Attorney General of California has prepared the following title and
- *    summary of the chief purpose and points of the proposed measure:"
+ * Every one of a region's title-and-summary PDFs opens with the same
+ * sentence. California's Attorney General, for one, writes "The Attorney
+ * General of California has prepared the following title and summary of the
+ * chief purpose and points of the proposed measure:". The wording is the
+ * region's, so it comes from the source's config (#1560), as does the shape
+ * of a measure title used when the sentence is missing.
  *
  * ── Why the preamble is stripped ─────────────────────────────────────────
  *
@@ -28,10 +32,6 @@
  * neighbours "only by a date" (#1219) — so the date is load-bearing signal for
  * exactly the rows most at risk of collapsing together.
  */
-
-/** The invariant AG preamble, tolerant of the line breaks a PDF introduces. */
-const PREAMBLE =
-  /The\s+Attorney\s+General\s+of\s+California\s+has\s+prepared\s+the\s+following\s+(?:circulating\s+)?title\s+and\s+summary\s+of\s+the\s+chief\s+purpose\s+and\s+points\s+of\s+the\s+proposed\s+measure[:.]?/i;
 
 /**
  * A page-footer artefact PDF extraction leaves behind. Safe to drop: it is
@@ -57,18 +57,21 @@ export interface AgSummaryResult {
  */
 const MIN_USEFUL_CHARS = 300;
 
-export function extractAgSummary(pdfText: string): AgSummaryResult {
+export function extractAgSummary(
+  pdfText: string,
+  markers: TitleAndSummaryMarkers,
+): AgSummaryResult {
   const normalised = pdfText
     .replace(/\s+/g, " ")
     .replace(PAGE_FOOTER, " ")
     .trim();
 
-  const match = PREAMBLE.exec(normalised);
+  const match = markers.preamble.exec(normalised);
   const body = match
     ? normalised.slice(match.index + match[0].length).trim()
     : normalised;
 
-  if (!match && !looksLikeMeasureTitle(body)) {
+  if (!match && !looksLikeMeasureTitle(body, markers.titlePattern)) {
     // Neither the preamble nor a measure-shaped title: this is not the
     // document we think it is. Refuse rather than guess.
     return { text: null, reason: "no_preamble_or_title" };
@@ -82,13 +85,15 @@ export function extractAgSummary(pdfText: string): AgSummaryResult {
 }
 
 /**
- * AG titles are set in capitals and end with the measure class, e.g.
- * "... INITIATIVE CONSTITUTIONAL AMENDMENT." Used only as a fallback when the
- * preamble is missing — some older PDFs word it differently, and rejecting
- * those outright would lose real summaries.
+ * A measure-shaped title near the top, by the region's own pattern (e.g.
+ * California's "... INITIATIVE CONSTITUTIONAL AMENDMENT."). Used only as a
+ * fallback when the preamble is missing — some older PDFs word it
+ * differently, and rejecting those outright would lose real summaries. With
+ * no pattern configured, a document without its preamble is refused.
  */
-function looksLikeMeasureTitle(text: string): boolean {
-  return /\b(INITIATIVE|REFERENDUM)\s+(CONSTITUTIONAL\s+AMENDMENT|STATUTE)/i.test(
-    text.slice(0, 600),
-  );
+function looksLikeMeasureTitle(
+  text: string,
+  titlePattern: RegExp | null,
+): boolean {
+  return titlePattern?.test(text.slice(0, 600)) ?? false;
 }

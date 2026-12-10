@@ -64,6 +64,13 @@ export {
   extractLegislativeDigest,
   type LegislativeDigestResult,
 } from "./crawling/legislative-digest.js";
+export {
+  compileMarker,
+  legislativeDigestMarkersOf,
+  titleAndSummaryMarkersOf,
+  type LegislativeDigestMarkers,
+  type TitleAndSummaryMarkers,
+} from "./crawling/document-markers.js";
 
 // Self-healing
 export { SelfHealingService } from "./healing/self-healing.service.js";

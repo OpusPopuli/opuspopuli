@@ -1,6 +1,12 @@
+import type { LegislativeDigestMarkers } from "./document-markers.js";
+
 /**
  * Recover the Legislative Counsel's Digest from an enrolled-bill PDF and use
  * it as the measure `summary` (opuspopuli#1261).
+ *
+ * Where the digest starts and ends is the region's own wording, so both come
+ * from the source's config (#1560). The figures and spellings below are
+ * California's, measured on its live rows; its config carries the patterns.
  *
  * ── The gap this fills ───────────────────────────────────────────────────
  *
@@ -30,21 +36,18 @@
  * exactly once per document, so the anchor is unambiguous.
  */
 
-/** Tolerant of every OCR spelling of "COUNSEL'S" measured on live rows. */
-const DIGEST_START = /LEGISLATIVE\s+COUNSE\S*\s+DIGEST/i;
-
-/**
- * Where the digest stops and the operative text begins.
+/*
+ * The start marker, so California's config writes it, is tolerant of every
+ * OCR spelling of "COUNSEL'S" measured on live rows.
  *
- * The earliest match wins. All five markers are needed: measured on the live
- * rows, `Vote:` terminates ACA 21 and ACA 22, `Resolved by the` terminates
- * ACA 7, ACA 20 and SCA 1, the enacting clause terminates SB 42 and SB 417,
- * and only `WHEREAS` terminates ACA 13 — without it ACA 13 runs 1,553 chars
- * past the digest into the resolution preamble ("now, therefore, be it
- * Resolved, That this measure shall be known as...").
+ * The end marker is where the digest stops and the operative text begins;
+ * the earliest match wins. All five of California's are needed: measured on
+ * the live rows, `Vote:` terminates ACA 21 and ACA 22, `Resolved by the`
+ * terminates ACA 7, ACA 20 and SCA 1, the enacting clause terminates SB 42
+ * and SB 417, and only `WHEREAS` terminates ACA 13 — without it ACA 13 runs
+ * 1,553 chars past the digest into the resolution preamble ("now, therefore,
+ * be it Resolved, That this measure shall be known as...").
  */
-const DIGEST_END =
-  /\bVote:\s*\S|\bResolved\s+by\s+the\b|\bThe\s+people\s+of\s+the\s+State\s+of\s+California\b|\bdo\s+enact\s+as\s+follows\b|\bWHEREAS\b/i;
 
 /**
  * Page furniture the PDF text layer interleaves with the prose: "-- 2 of 6 --"
@@ -112,11 +115,13 @@ export interface LegislativeDigestResult {
 
 /**
  * @param fullText  the detailUrl PDF text, as stored on `fullText`
+ * @param markers   where the digest starts and ends, from the source's config
  * @param billId    the measure's own identifier, e.g. "ACA 20". Used to strip
  *                  the citation header and the running headers — see below.
  */
 export function extractLegislativeDigest(
   fullText: string,
+  markers: LegislativeDigestMarkers,
   billId?: string,
 ): LegislativeDigestResult {
   if (!fullText) return { text: null, reason: "no_digest_marker" };
@@ -125,16 +130,16 @@ export function extractLegislativeDigest(
   // including the Attorney General's — whose filings reach 115,077 characters
   // and never carry a digest. The marker's `\s+` spans the raw line breaks, so
   // testing here is equivalent to testing after normalisation.
-  if (!DIGEST_START.test(fullText)) {
+  if (!markers.start.test(fullText)) {
     return { text: null, reason: "no_digest_marker" };
   }
 
   const normalised = fullText.replace(/\s+/g, " ");
-  const start = DIGEST_START.exec(normalised);
+  const start = markers.start.exec(normalised);
   if (!start) return { text: null, reason: "no_digest_marker" };
 
   const body = normalised.slice(start.index + start[0].length);
-  const end = DIGEST_END.exec(body);
+  const end = markers.end.exec(body);
   let text = end ? body.slice(0, end.index) : body;
 
   const droppedFraction = DROPPED_FRACTION.test(text);
