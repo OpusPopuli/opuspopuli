@@ -1432,6 +1432,9 @@ describe("legislative digest fallback (#1261)", () => {
     const result = await pipeline.execute(source, "california");
 
     expect(summaryOf(result)).toBeUndefined();
+    expect(result.warnings.join(" ")).toMatch(
+      /declares no legislativeDigest markers/,
+    );
   });
 
   it("fills a blank summary from the digest already on fullText", async () => {

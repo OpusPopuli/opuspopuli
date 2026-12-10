@@ -151,6 +151,16 @@ function preserveSourceVersionIds<T>(
 const HEAL_FAILED =
   "Self-heal re-analysis failed — kept this run's result; the reason is in the warning log";
 
+/** A blank summary, with detail text a digest could come from (#1261). */
+function needsDigest(
+  item: Record<string, unknown>,
+): item is Record<string, unknown> & { fullText: string } {
+  const summary = typeof item.summary === "string" ? item.summary : "";
+  return (
+    !summary.trim() && typeof item.fullText === "string" && !!item.fullText
+  );
+}
+
 @Injectable()
 export class ScrapingPipelineService {
   private readonly logger = new Logger(ScrapingPipelineService.name);
@@ -882,13 +892,21 @@ export class ScrapingPipelineService {
     // Where the digest sits is the region's wording (#1560): a source that
     // declares none derives no summary from it.
     const markers = legislativeDigestMarkersOf(source.legislativeDigest);
-    if (!markers) return;
+    if (!markers) {
+      const waiting = result.items.filter(needsDigest).length;
+      // Visible, so a region config not yet re-synced isn't read as
+      // "nothing to derive".
+      if (waiting > 0) {
+        result.warnings.push(
+          `${waiting} item(s) without a summary: ${source.url} declares no legislativeDigest markers`,
+        );
+      }
+      return;
+    }
     let written = 0;
     let truncatedCount = 0;
     for (const item of result.items) {
-      const summary = typeof item.summary === "string" ? item.summary : "";
-      if (summary.trim()) continue;
-      if (typeof item.fullText !== "string" || !item.fullText) continue;
+      if (!needsDigest(item)) continue;
 
       const billId =
         typeof item.externalId === "string" ? item.externalId : undefined;

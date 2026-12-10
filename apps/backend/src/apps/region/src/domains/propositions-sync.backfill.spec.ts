@@ -105,9 +105,19 @@ describe('PropositionsSyncService — digest summary backfill (#1261)', () => {
       [row()],
       [{ name: 'state-one', config: { dataSources: [] } }],
     );
+    const warn = jest
+      .spyOn(
+        (service as unknown as { logger: { warn: () => void } }).logger,
+        'warn',
+      )
+      .mockImplementation(() => undefined);
 
     await expect(service.backfillSummariesFromDigest()).resolves.toBe(0);
     expect(update).not.toHaveBeenCalled();
+    // Visible, so a config not re-synced after deploy isn't read as "done".
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('declares no legislativeDigest markers'),
+    );
   });
 
   it('writes a digest over a blank summary', async () => {

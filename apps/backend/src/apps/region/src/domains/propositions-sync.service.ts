@@ -507,44 +507,6 @@ export class PropositionsSyncService {
   }
 
   /**
-   * Backfill `summary` from the Legislative Counsel's Digest already stored
-   * on `fullText` (#1261).
-   *
-   * ── Why the sync path is not enough ──────────────────────────────────────
-   *
-   * A sync can only repair a measure it re-extracts, and it only re-extracts
-   * what the source still lists. Five Secretary of State measures — ACA 20,
-   * ACA 22, SB 417, SB 42 and SCA 1 — were dropped from the qualified-ballot
-   * -measures page when it rolled to the next election cycle. They are real
-   * measures with rows in this database, and no amount of re-syncing will
-   * ever touch them again. Measured after a full local re-sync, they were the
-   * entire remaining echo tail: 5 of 52 rows, 9.6%.
-   *
-   * Their `fullText` still holds the digest. This reads it from the database
-   * rather than the network, so it repairs rows the pipeline cannot reach.
-   *
-   * ── What it will not do ──────────────────────────────────────────────────
-   *
-   * Only a summary that is BLANK or a title echo is replaced. A genuine
-   * Attorney General title-and-summary is better than a digest — it is
-   * written for the ballot, where the digest is written for legislators — so
-   * overwriting one would be a regression, not a repair.
-   *
-   * Idempotent: a second run finds nothing left to fix, because a row it
-   * repaired is no longer blank and no longer an echo.
-   *
-   * Re-embeds what it rewrote, before returning. `embeddingSourceHash` does
-   * not need clearing — `embedMissing` recomputes the hash from
-   * `title + summary` and re-embeds any row whose stored hash no longer
-   * matches — but it DOES need calling. Writing summaries without it leaves
-   * the corpus holding vectors for text that is no longer there, and a stale
-   * vector is worse than a missing one: retrieval still returns a confident
-   * score against wording the row no longer has (#1074).
-   *
-   * @param limit - cap the number of rows examined, for a cautious first run.
-   * @returns how many summaries were written.
-   */
-  /**
    * Each region's digest markers (#1560): from the first of its proposition
    * sources that declares them, by region plugin name.
    */
@@ -626,6 +588,44 @@ export class PropositionsSyncService {
     return 'degraded';
   }
 
+  /**
+   * Backfill `summary` from the Legislative Counsel's Digest already stored
+   * on `fullText` (#1261).
+   *
+   * ── Why the sync path is not enough ──────────────────────────────────────
+   *
+   * A sync can only repair a measure it re-extracts, and it only re-extracts
+   * what the source still lists. Five Secretary of State measures — ACA 20,
+   * ACA 22, SB 417, SB 42 and SCA 1 — were dropped from the qualified-ballot
+   * -measures page when it rolled to the next election cycle. They are real
+   * measures with rows in this database, and no amount of re-syncing will
+   * ever touch them again. Measured after a full local re-sync, they were the
+   * entire remaining echo tail: 5 of 52 rows, 9.6%.
+   *
+   * Their `fullText` still holds the digest. This reads it from the database
+   * rather than the network, so it repairs rows the pipeline cannot reach.
+   *
+   * ── What it will not do ──────────────────────────────────────────────────
+   *
+   * Only a summary that is BLANK or a title echo is replaced. A genuine
+   * Attorney General title-and-summary is better than a digest — it is
+   * written for the ballot, where the digest is written for legislators — so
+   * overwriting one would be a regression, not a repair.
+   *
+   * Idempotent: a second run finds nothing left to fix, because a row it
+   * repaired is no longer blank and no longer an echo.
+   *
+   * Re-embeds what it rewrote, before returning. `embeddingSourceHash` does
+   * not need clearing — `embedMissing` recomputes the hash from
+   * `title + summary` and re-embeds any row whose stored hash no longer
+   * matches — but it DOES need calling. Writing summaries without it leaves
+   * the corpus holding vectors for text that is no longer there, and a stale
+   * vector is worse than a missing one: retrieval still returns a confident
+   * score against wording the row no longer has (#1074).
+   *
+   * @param limit - cap the number of rows examined, for a cautious first run.
+   * @returns how many summaries were written.
+   */
   async backfillSummariesFromDigest(limit?: number): Promise<number> {
     // Two passes on purpose. `fullText` runs to 115,000 characters on a
     // filing, and most rows do not need repairing — selecting it for every
@@ -654,15 +654,27 @@ export class PropositionsSyncService {
 
     let written = 0;
     let degraded = 0;
+    let unmarked = 0;
     for (const prop of candidates) {
       const markers = markersByRegion.get(prop.regionPluginName);
-      if (!markers) continue;
+      if (!markers) {
+        unmarked += 1;
+        continue;
+      }
       const outcome = await this.repairFromDigest(prop, markers);
       if (outcome === 'skipped') continue;
       written += 1;
       if (outcome === 'degraded') degraded += 1;
     }
 
+    if (unmarked > 0) {
+      // Visible, so a region config not yet re-synced after a deploy isn't
+      // read as "nothing to repair".
+      this.logger.warn(
+        `Propositions: ${unmarked} row(s) need a summary, but their region ` +
+          'declares no legislativeDigest markers; left unrepaired (#1560)',
+      );
+    }
     if (written > 0) await this.afterBackfill(written, degraded, rows.length);
     return written;
   }
