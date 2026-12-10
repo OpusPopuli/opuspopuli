@@ -30,9 +30,8 @@ jest.mock("react-i18next", () => ({
     // Echo interpolations, so a test sees what reached the copy.
     t: (key: string, vars?: Record<string, unknown>) => {
       const shown = Object.entries(vars ?? {}).filter(([k]) => k !== "ns");
-      return shown.length
-        ? `${key}(${shown.map(([k, v]) => `${k}=${v}`).join(",")})`
-        : key;
+      const pairs = shown.map(([k, v]) => k + "=" + String(v)).join(",");
+      return shown.length ? `${key}(${pairs})` : key;
     },
     i18n: { language: "en" },
   }),
