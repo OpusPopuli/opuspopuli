@@ -14,10 +14,13 @@ import {
  */
 function regionsDir(): string {
   if (process.env.REGION_CONFIGS_DIR) return process.env.REGION_CONFIGS_DIR;
-  const pkg = require.resolve("@opuspopuli/regions/package.json", {
-    paths: [join(__dirname, "..", "..", "..", "region-provider")],
-  });
-  return join(dirname(pkg), "regions");
+  // Through the package's own export of its configs (`./regions/*`), as
+  // installed for region-provider, which declares it.
+  const california = require.resolve(
+    "@opuspopuli/regions/regions/california/california.json",
+    { paths: [join(__dirname, "..", "..", "..", "region-provider")] },
+  );
+  return dirname(dirname(california));
 }
 
 const sources: Record<string, never>[] = JSON.parse(
