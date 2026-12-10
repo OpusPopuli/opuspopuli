@@ -558,11 +558,20 @@ export class RegionQueryService {
    * Nothing named where the region has no plugin record.
    */
   async getGovernmentNames(regionId: string): Promise<GovernmentNamesModel> {
-    const plugin = await this.db.regionPlugin.findUnique({
-      where: { name: regionId },
-      select: { config: true },
-    });
-    return governmentNamesOf(plugin?.config ?? null);
+    try {
+      const plugin = await this.db.regionPlugin.findUnique({
+        where: { name: regionId },
+        select: { config: true },
+      });
+      return governmentNamesOf(plugin?.config ?? null);
+    } catch (error) {
+      // Every page reads regionInfo: a failed lookup leaves the names out,
+      // and the copy says something generic, rather than fail the query.
+      this.logger.warn(
+        `Government names for ${regionId} not read: ${(error as Error).message}`,
+      );
+      return governmentNamesOf(null);
+    }
   }
 
   async getCivicsData(regionId: string): Promise<CivicsBlockModel | null> {
