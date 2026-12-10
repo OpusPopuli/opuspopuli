@@ -570,6 +570,62 @@ export class PropositionsSyncService {
     );
   }
 
+  /** Report a backfill that wrote, re-embed what it rewrote, drop the cache. */
+  private async afterBackfill(
+    written: number,
+    degraded: number,
+    examined: number,
+  ): Promise<void> {
+    this.logger.log(
+      `Propositions: backfilled ${written} summary(ies) from the Legislative ` +
+        `Counsel's Digest of ${examined} row(s) examined` +
+        (degraded > 0 ? `; ${degraded} carry a dropped fraction glyph` : ''),
+    );
+    if (this.propositionEmbedding) {
+      const embedded = await this.propositionEmbedding.embedMissing();
+      this.logger.log(
+        `Propositions: re-embedded ${embedded.embedded} row(s) after the backfill`,
+      );
+    }
+    if (this.cacheService) {
+      await this.cacheService.invalidateCache('propositions:');
+    }
+  }
+
+  /**
+   * One row's summary from the digest in its stored `fullText`, written if
+   * found. `degraded` when the source OCR dropped a fraction glyph, so a
+   * number in the summary reads as a bare "%".
+   */
+  private async repairFromDigest(
+    prop: { id: string; externalId: string | null },
+    markers: LegislativeDigestMarkers,
+  ): Promise<'written' | 'degraded' | 'skipped'> {
+    const stored = await this.db.proposition.findUnique({
+      where: { id: prop.id },
+      select: { fullText: true },
+    });
+    const { text, droppedFraction } = extractLegislativeDigest(
+      stored?.fullText ?? '',
+      markers,
+      prop.externalId ?? undefined,
+    );
+    if (!text) return 'skipped';
+
+    await this.db.proposition.update({
+      where: { id: prop.id },
+      data: { summary: text },
+    });
+    if (!droppedFraction) return 'written';
+    // Never repaired, always reported — a vote threshold is the number that
+    // must not be guessed (#1266).
+    this.logger.warn(
+      `Propositions: digest for ${String(prop.externalId)} has a percent ` +
+        `sign with no number — the source PDF's OCR dropped a fraction glyph`,
+    );
+    return 'degraded';
+  }
+
   async backfillSummariesFromDigest(limit?: number): Promise<number> {
     // Two passes on purpose. `fullText` runs to 115,000 characters on a
     // filing, and most rows do not need repairing — selecting it for every
@@ -601,51 +657,13 @@ export class PropositionsSyncService {
     for (const prop of candidates) {
       const markers = markersByRegion.get(prop.regionPluginName);
       if (!markers) continue;
-      const stored = await this.db.proposition.findUnique({
-        where: { id: prop.id },
-        select: { fullText: true },
-      });
-
-      const { text, droppedFraction } = extractLegislativeDigest(
-        stored?.fullText ?? '',
-        markers,
-        prop.externalId ?? undefined,
-      );
-      if (!text) continue;
-
-      await this.db.proposition.update({
-        where: { id: prop.id },
-        data: { summary: text },
-      });
+      const outcome = await this.repairFromDigest(prop, markers);
+      if (outcome === 'skipped') continue;
       written += 1;
-      if (droppedFraction) {
-        degraded += 1;
-        // The source OCR dropped a fraction glyph, so a number in this
-        // summary reads as a bare "%". Never repaired, always reported — a
-        // vote threshold is the number that must not be guessed (#1266).
-        this.logger.warn(
-          `Propositions: digest for ${String(prop.externalId)} has a percent ` +
-            `sign with no number — the source PDF's OCR dropped a fraction glyph`,
-        );
-      }
+      if (outcome === 'degraded') degraded += 1;
     }
 
-    if (written > 0) {
-      this.logger.log(
-        `Propositions: backfilled ${written} summary(ies) from the Legislative ` +
-          `Counsel's Digest of ${rows.length} row(s) examined` +
-          (degraded > 0 ? `; ${degraded} carry a dropped fraction glyph` : ''),
-      );
-      if (this.propositionEmbedding) {
-        const embedded = await this.propositionEmbedding.embedMissing();
-        this.logger.log(
-          `Propositions: re-embedded ${embedded.embedded} row(s) after the backfill`,
-        );
-      }
-      if (this.cacheService) {
-        await this.cacheService.invalidateCache('propositions:');
-      }
-    }
+    if (written > 0) await this.afterBackfill(written, degraded, rows.length);
     return written;
   }
 
