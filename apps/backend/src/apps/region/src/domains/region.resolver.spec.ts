@@ -447,10 +447,21 @@ describe('RegionResolver', () => {
     it('should return region info with civics merged in', async () => {
       regionService.getRegionInfo.mockReturnValue(mockRegionInfo);
       (regionService.getCivicsData as jest.Mock).mockResolvedValue(null);
+      const government = { chambers: [], countyBoard: null };
+      (regionService.getGovernmentNames as jest.Mock).mockResolvedValue(
+        government,
+      );
 
       const result = await resolver.regionInfo();
 
-      expect(result).toEqual({ ...mockRegionInfo, civics: undefined });
+      expect(result).toEqual({
+        ...mockRegionInfo,
+        civics: undefined,
+        government,
+      });
+      expect(regionService.getGovernmentNames).toHaveBeenCalledWith(
+        mockRegionInfo.id,
+      );
       expect(regionService.getRegionInfo).toHaveBeenCalled();
       expect(regionService.getCivicsData).toHaveBeenCalledWith(
         mockRegionInfo.id,

@@ -213,8 +213,11 @@ export class RegionResolver {
   @Query(() => RegionInfoModel)
   async regionInfo(): Promise<RegionInfoModel> {
     const info = this.regionService.getRegionInfo();
-    const civics = await this.regionService.getCivicsData(info.id);
-    return { ...info, civics: civics ?? undefined };
+    const [civics, government] = await Promise.all([
+      this.regionService.getCivicsData(info.id),
+      this.regionService.getGovernmentNames(info.id),
+    ]);
+    return { ...info, civics: civics ?? undefined, government };
   }
 
   /**
