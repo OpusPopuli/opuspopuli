@@ -314,7 +314,7 @@ services:
       # prompt and raw response there — the only way that failure is
       # diagnosable after the fact. Contains scraped civic text.
       CIVICS_CAPTURE_DIR: ${CIVICS_CAPTURE_DIR:-}
-      # AI Prompt Service for proprietary prompt templates
+      # AI Prompt Service: versioned, published prompt templates (OpusPopuli/prompt-service)
       PROMPT_SERVICE_URL: http://opuspopuli-prompts:3210
       PROMPT_SERVICE_API_KEY: dev-key-1
     ports:
@@ -387,7 +387,7 @@ services:
       # on a Mac. Bio and structural-analysis are unaffected — they
       # finish well under the prior 180s cap. See #646, #669.
       OLLAMA_REQUEST_TIMEOUT_MS: "600000"
-      # AI Prompt Service for proprietary prompt templates
+      # AI Prompt Service: versioned, published prompt templates (OpusPopuli/prompt-service)
       PROMPT_SERVICE_URL: http://opuspopuli-prompts:3210
       # FEC_API_KEY (data.gov) and CENSUS_API_KEY are sourced from Supabase Vault at bootstrap.
       # See docs/guides/secrets-management.md for seeding instructions.
