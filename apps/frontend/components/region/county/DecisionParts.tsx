@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useGovernmentNames } from "@/lib/region/government-names";
 import type { CountyStatistic } from "@/lib/graphql/counties";
 import type { Representative } from "@/lib/graphql/region";
 import { stateOfCounty } from "@/lib/region/state-fips";
@@ -131,13 +132,14 @@ export function Move({
  */
 export function VisitorMove({ reader }: Readonly<{ reader: DecisionReader }>) {
   const { t } = useTranslation("map");
+  const { boardMember } = useGovernmentNames();
   return (
     <div className="space-y-2 rounded-xl border border-line p-5 text-sm">
       <p className="font-semibold text-content">
         {t("countyView.decisions.visitor.title")}
       </p>
       <p className="text-content-dim">
-        {t("countyView.decisions.visitor.body")}
+        {t("countyView.decisions.visitor.body", { boardMember })}
       </p>
       <Link
         href={reader.homeHref ?? "/region/where"}

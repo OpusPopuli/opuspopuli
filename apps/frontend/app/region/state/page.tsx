@@ -16,6 +16,7 @@ import {
   type StatewideInitiativeData,
 } from "@/lib/graphql/counties";
 import { denominatorWords, percent } from "@/lib/region/initiative";
+import { useGovernmentNames } from "@/lib/region/government-names";
 import {
   ActivityRow,
   DetailRow,
@@ -68,6 +69,17 @@ export default function StateLayerPage() {
   const { data: statewideData, loading: statewideLoading } =
     useQuery<StatewideInitiativeData>(GET_STATEWIDE_INITIATIVE);
   const statewide = statewideData?.statewideInitiative ?? null;
+  // The chambers as the region names them (#1557), e.g. "Assembly and
+  // Senate"; just the legislature where it names none.
+  const { namedChambers } = useGovernmentNames();
+  const legislatureLine =
+    namedChambers.length > 0
+      ? t("layer.state.legislature", {
+          chambers: new Intl.ListFormat(i18n.language, {
+            type: "conjunction",
+          }).format(namedChambers),
+        })
+      : t("layer.state.legislatureUnnamed");
   const shapeRead = useRegionShapesFileState("COUNTY", false);
   const shapes =
     shapeRead.value && shapeRead.value.shapes.length > 0
@@ -114,7 +126,7 @@ export default function StateLayerPage() {
       levelLabel={t("stack.levels.state")}
       name={stateName ?? t("stack.levels.state")}
       nav={<LevelNav current="STATE" />}
-      meta={t("layer.state.legislature")}
+      meta={legislatureLine}
       header={
         <div className="mt-8">
           {/* The state's shape (#1478): every county's outline, as the

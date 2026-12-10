@@ -75,12 +75,6 @@
       "thisWeek": "{{value}} esta semana",
       "unavailable": "Aún sin contar"
     },
-    "county": {
-      "board": "Junta de Supervisores",
-      "yourSeat": "Tu escaño",
-      "seatValue": "Distrito {{district}} — {{name}}",
-      "wrongSeat": "¿No es correcto?"
-    },
     "federal": {
       "subtitle": "Cámara de Representantes y Senado de EE. UU."
     },
@@ -126,7 +120,8 @@
       "committees": "Comités legislativos",
       "finance": "Financiamiento de campañas",
       "representatives": "Representantes",
-      "legislature": "Legislatura estatal: Asamblea y Senado",
+      "legislature": "Legislatura estatal: {{chambers}}",
+      "legislatureUnnamed": "Legislatura estatal",
       "yourSeats": "Tus escaños",
       "seatValue": "{{chamber}} Distrito {{district}} — {{name}}",
       "threshold": "El {{share}} de {{denominator}} en {{year}} · una enmienda constitucional requiere {{amendment}} · <0>{{citation}}</0>",

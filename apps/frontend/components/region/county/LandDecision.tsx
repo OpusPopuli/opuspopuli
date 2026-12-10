@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { useGovernmentNames } from "@/lib/region/government-names";
 import type { CountyStatistic } from "@/lib/graphql/counties";
 import {
   landStakeOf,
@@ -170,11 +171,12 @@ function Rent({
  */
 function LandMove({ reader }: Readonly<{ reader: DecisionReader }>) {
   const { t } = useTranslation("map");
+  const { boardMember } = useGovernmentNames();
   if (!reader.isHome) return <VisitorMove reader={reader} />;
   if (!reader.ownSeat && !reader.boardContacts) return null;
   return (
     <Move
-      title={t("countyView.decisions.land.move.title")}
+      title={t("countyView.decisions.land.move.title", { boardMember })}
       body={t("countyView.decisions.land.move.body")}
       effort={t("countyView.decisions.land.move.effort")}
     >

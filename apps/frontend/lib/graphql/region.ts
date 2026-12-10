@@ -136,6 +136,24 @@ export interface RegionInfo {
   dataSourceUrls?: string[];
   supportedDataTypes: DataType[];
   civics?: CivicsBlock;
+  /** What the region calls its government (#1557). */
+  government?: GovernmentNames | null;
+}
+
+/** Words in English and, where the region gives them, Spanish (#1557). */
+export interface LocalizedText {
+  en: string;
+  es?: string | null;
+}
+
+/** What the region calls its legislature's chambers and its county boards. */
+export interface GovernmentNames {
+  chambers: {
+    districtType: "STATE_ASSEMBLY_DISTRICT" | "STATE_SENATE_DISTRICT";
+    chamber: LocalizedText;
+    member: LocalizedText;
+  }[];
+  countyBoard?: { name: LocalizedText; member: LocalizedText } | null;
 }
 
 /**
@@ -748,6 +766,17 @@ export const GET_REGION_INFO = gql`
       timezone
       dataSourceUrls
       supportedDataTypes
+      government {
+        chambers {
+          districtType
+          chamber { en es }
+          member { en es }
+        }
+        countyBoard {
+          name { en es }
+          member { en es }
+        }
+      }
       civics {
         chambers {
           name

@@ -10,6 +10,7 @@ import { useFigureFormat } from "./useFigureFormat";
 import { MeetingLine } from "./CountySections";
 import { PublicComment } from "./PublicComment";
 import { useStateName } from "./DecisionParts";
+import { useGovernmentNames } from "@/lib/region/government-names";
 
 /** Residents a dot stands for. */
 const PER_DOT = 10_000;
@@ -70,6 +71,7 @@ function Shares({
   const { t } = useTranslation("map");
   const format = useFigureFormat();
   const stateName = useStateName(countyFips);
+  const names = useGovernmentNames();
   return (
     <div className="space-y-4">
       <p className="text-sm text-content-dim">
@@ -77,7 +79,7 @@ function Shares({
       </p>
       <dl className="space-y-4" data-testid="voice-shares">
         <Share
-          label={t("countyView.voice.perSeat")}
+          label={t("countyView.voice.each", { member: names.boardMember })}
           value={format(voice.perSeat, "number")}
           residents={voice.perSeat}
           ink
@@ -85,7 +87,9 @@ function Shares({
         {voice.chambers.map(({ chamber, perDistrict }) => (
           <Share
             key={chamber.type}
-            label={t(`countyView.voice.chambers.${chamber.type}`)}
+            label={t("countyView.voice.each", {
+              member: names.member(chamber.type),
+            })}
             value={t("countyView.voice.about", {
               value: format(perDistrict, "number"),
             })}
@@ -95,7 +99,9 @@ function Shares({
       </dl>
       {voice.times && (
         <p className="text-sm text-content">
-          {t(`countyView.voice.times.${voice.times.chamber}`, {
+          {t("countyView.voice.times", {
+            member: names.member(voice.times.chamber),
+            boardMember: names.boardMember,
             times: format(voice.times.times, "number"),
           })}
         </p>
@@ -147,11 +153,13 @@ function Working({
   const { t } = useTranslation("map");
   const { retrievedOn } = useDates();
   const format = useFigureFormat();
+  const names = useGovernmentNames();
   const { population, statePopulation } = voice;
   return (
     <div className="space-y-1 text-xs text-content-dim">
       <p>
         {t("countyView.voice.working", {
+          boardMember: names.boardMember,
           population: format(population.value, "number"),
           count: voice.seatCount,
         })}
@@ -164,14 +172,14 @@ function Working({
                 ? "countyView.voice.workingState"
                 : "countyView.voice.workingStateUnnamed",
               {
-                member: t(`countyView.voice.chambers.${chamber.type}`),
+                member: names.member(chamber.type),
                 state: stateName,
                 population: format(
                   statePopulation.stateValue as number,
                   "number",
                 ),
                 districts: format(chamber.districts, "number"),
-                chamber: t(`countyView.voice.chamberNames.${chamber.type}`),
+                chamber: names.chamber(chamber.type),
               },
             )}
           </p>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
+import { useGovernmentNames } from "@/lib/region/government-names";
 import type {
   CountyStatistic,
   CountyThreshold,
@@ -207,11 +208,12 @@ function MoneySplitChart({
  */
 function MoneyMove({ reader }: Readonly<{ reader: DecisionReader }>) {
   const { t } = useTranslation("map");
+  const { boardMember } = useGovernmentNames();
   if (!reader.isHome) return <VisitorMove reader={reader} />;
   if (!reader.ownSeat && !reader.boardContacts) return null;
   return (
     <Move
-      title={t("countyView.decisions.money.move.title")}
+      title={t("countyView.decisions.money.move.title", { boardMember })}
       body={t("countyView.decisions.money.move.body")}
       effort={t("countyView.decisions.money.move.effort")}
     >

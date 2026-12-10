@@ -7,10 +7,15 @@ import {
   type CivicsBlock,
   type CivicsGlossaryEntry,
   type CivicsMeasureType,
+  type GovernmentNames,
 } from "@/lib/graphql/region";
 
 interface RegionInfoData {
-  regionInfo: { name?: string; civics?: CivicsBlock };
+  regionInfo: {
+    name?: string;
+    civics?: CivicsBlock;
+    government?: GovernmentNames | null;
+  };
 }
 
 interface CivicsContextValue {
@@ -20,6 +25,8 @@ interface CivicsContextValue {
    * in place of a state's name. Null until it loads, or without one.
    */
   regionName: string | null;
+  /** What the region calls its government, as its config says (#1557). */
+  government: GovernmentNames | null;
   /** Slug → GlossaryEntry lookup map. O(1) per tooltip lookup. */
   glossaryMap: Map<string, CivicsGlossaryEntry>;
   /** Term (lowercase) → GlossaryEntry lookup map. */
@@ -32,6 +39,7 @@ interface CivicsContextValue {
 const CivicsContext = createContext<CivicsContextValue>({
   civics: null,
   regionName: null,
+  government: null,
   glossaryMap: new Map(),
   glossaryByTerm: new Map(),
   measureTypeByCode: new Map(),
@@ -42,6 +50,7 @@ export function CivicsProvider({ children }: { children: ReactNode }) {
   const { data, loading } = useQuery<RegionInfoData>(GET_REGION_INFO);
   const civics = data?.regionInfo?.civics ?? null;
   const regionName = data?.regionInfo?.name ?? null;
+  const government = data?.regionInfo?.government ?? null;
 
   const glossaryMap = useMemo(() => {
     const map = new Map<string, CivicsGlossaryEntry>();
@@ -67,6 +76,7 @@ export function CivicsProvider({ children }: { children: ReactNode }) {
     () => ({
       civics,
       regionName,
+      government,
       glossaryMap,
       glossaryByTerm,
       measureTypeByCode,
@@ -75,6 +85,7 @@ export function CivicsProvider({ children }: { children: ReactNode }) {
     [
       civics,
       regionName,
+      government,
       glossaryMap,
       glossaryByTerm,
       measureTypeByCode,
