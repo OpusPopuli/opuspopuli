@@ -472,12 +472,51 @@ export interface PublicCommentConfig {
   dropLines?: string[];
 }
 
+/**
+ * How a share of the vote becomes whole signatures (#1559): `up` never states
+ * a requirement below the share; `nearest` matches an official who publishes
+ * the figure rounded to the nearest signature.
+ */
+export type SignatureRounding = "up" | "nearest";
+
+/** What an initiative rule's share is of, so it can be said in words. */
+export type InitiativeDenominator =
+  | "governor_votes"
+  | "registered_voters"
+  | "votes_cast";
+
 /** A law as a reader sees it cited, with its official text. */
 export interface LegalBasisConfig {
   /** As a reader sees it cited, in the region's own words. */
   citation: string;
   /** The official text. HTTPS, per the regions schema. */
   url: string;
+  /**
+   * The share of this source's figure a county initiative needs under the
+   * law, e.g. 0.1 (#1559). Without it no requirement is computed.
+   */
+  share?: number;
+  /** The stronger tier, where the law has one: a special election. */
+  specialElectionShare?: number;
+  /** Default `up`. */
+  rounding?: SignatureRounding;
+  /** What the share is of. Required with `share` by the regions schema. */
+  denominator?: InitiativeDenominator;
+}
+
+/**
+ * The state's own initiative rule (#1559), on the county-threshold source
+ * whose figures, summed over the counties, are its denominator.
+ */
+export interface StatewideInitiativeConfig {
+  citation: string;
+  url: string;
+  /** The share an initiative statute needs, e.g. 0.05. */
+  statuteShare: number;
+  /** The share a constitutional amendment needs, e.g. 0.08. */
+  amendmentShare: number;
+  /** Default `up`. */
+  rounding?: SignatureRounding;
 }
 
 /**
@@ -499,6 +538,8 @@ export interface DataSourceConfig {
    * law lives in the platform's code.
    */
   legalBasis?: LegalBasisConfig;
+  /** The state's initiative rule, on the same county-threshold source (#1559). */
+  statewideInitiative?: StatewideInitiativeConfig;
   /**
    * Optional: which county figures a `county_statistics` source supplies
    * (#1485). The file layout stays in `bulk.csv` or `bulk.xlsx`.

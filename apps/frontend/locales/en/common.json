@@ -208,5 +208,12 @@
     "generatedOver_one": "Generated over the last day.",
     "generatedOver_other": "Generated over the last {{count}} days.",
     "caution": "May contain inaccuracies — verify against source records before citing."
+  },
+  "initiative": {
+    "denominator": {
+      "governor_votes": "the ballots cast for Governor",
+      "registered_voters": "the registered voters",
+      "votes_cast": "the ballots cast at the last general election"
+    }
   }
 }

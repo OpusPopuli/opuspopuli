@@ -22,9 +22,34 @@ const row = (
   populationAsOf: null,
   sourceUrl: 'https://elections.example/sov.xlsx',
   retrievedAt: new Date('2026-09-03T00:00:00Z'),
-  legalBasisCitation: null as string | null,
-  legalBasisUrl: null as string | null,
 });
+
+const LAW = {
+  citation: 'Example Elections Code §100',
+  url: 'https://law.example.gov/100',
+};
+
+/** A state's config declaring its county initiative rule (#1559). */
+const stateConfig = (legalBasis: Record<string, unknown>) => ({
+  fipsCode: '06',
+  config: {
+    dataSources: [
+      {
+        dataType: 'county_thresholds',
+        url: 'https://elections.example/sov.xlsx',
+        bulk: { format: 'xlsx', xlsx: { sumAllValueColumns: true } },
+        legalBasis,
+      },
+    ],
+  },
+});
+
+const TEN_PERCENT = {
+  ...LAW,
+  share: 0.1,
+  specialElectionShare: 0.2,
+  denominator: 'governor_votes',
+};
 
 describe('CountyThresholdQueryService', () => {
   let service: CountyThresholdQueryService;
@@ -33,6 +58,9 @@ describe('CountyThresholdQueryService', () => {
   beforeEach(async () => {
     db = createMockDbService();
     db.countyAdjacency.findMany.mockResolvedValue([] as never);
+    db.regionPlugin.findMany.mockResolvedValue([
+      stateConfig(TEN_PERCENT),
+    ] as never);
     const ref = await Test.createTestingModule({
       providers: [
         CountyThresholdQueryService,
@@ -42,17 +70,50 @@ describe('CountyThresholdQueryService', () => {
     service = ref.get(CountyThresholdQueryService);
   });
 
-  describe('signaturesFor', () => {
+  describe('the rule', () => {
     it.each([
       [50737, 5074], // Nevada County: 5073.7 rounds UP
       [10, 1],
       [11, 2], // 1.1 -> 2, not 1
       [100, 10], // exact multiples do not gain a signature
       [619, 62], // Alpine County, the smallest in California
-    ])('%i votes requires %i signatures', (votes, expected) => {
-      // Rounded UP: a fractional signature is not a thing, and rounding down
-      // would understate a legal requirement.
-      expect(CountyThresholdQueryService.signaturesFor(votes)).toBe(expected);
+    ])(
+      '%i votes under a 10%% rule rounded up requires %i',
+      async (votes, expected) => {
+        db.$queryRaw.mockResolvedValue([row('06057', 'Nevada', votes)]);
+
+        const [county] = await service.findAll();
+
+        expect(county.signaturesRequired).toBe(expected);
+      },
+    );
+
+    it("applies the region's own share and rounding", async () => {
+      db.regionPlugin.findMany.mockResolvedValue([
+        stateConfig({
+          ...LAW,
+          share: 0.05,
+          rounding: 'nearest',
+          denominator: 'votes_cast',
+        }),
+      ] as never);
+      db.$queryRaw.mockResolvedValue([row('06057', 'Nevada', 50721)]);
+
+      const [county] = await service.findAll();
+
+      // 2,536.05: up would ask for 2,537.
+      expect(county.signaturesRequired).toBe(2536);
+    });
+
+    it("reads the rule from the county's own state", async () => {
+      db.$queryRaw.mockResolvedValue([row('06057', 'Nevada', 50737)]);
+
+      await service.findAll();
+
+      expect(db.regionPlugin.findMany).toHaveBeenCalledWith({
+        where: { fipsCode: { in: ['06'] }, enabled: true },
+        select: { fipsCode: true, config: true },
+      });
     });
   });
 
@@ -102,33 +163,33 @@ describe('CountyThresholdQueryService', () => {
       expect(county.retrievedAt).toBeInstanceOf(Date);
     });
 
-    it('cites the law the region recorded, as one object (#1113)', async () => {
-      db.$queryRaw.mockResolvedValue([
-        {
-          ...row('06057', 'Nevada', 50737),
-          legalBasisCitation: 'Example Elections Code §100',
-          legalBasisUrl: 'https://law.example.gov/100',
-        },
-      ]);
+    it("cites the rule's law, share and denominator, from config (#1559)", async () => {
+      db.$queryRaw.mockResolvedValue([row('06057', 'Nevada', 50737)]);
 
       const [county] = await service.findAll();
 
       expect(county.legalBasis).toEqual({
-        citation: 'Example Elections Code §100',
-        url: 'https://law.example.gov/100',
+        ...LAW,
+        share: 0.1,
+        specialElectionShare: 0.2,
+        denominator: 'governor_votes',
       });
-      expect(county).not.toHaveProperty('legalBasisCitation');
     });
 
-    it('cites no law when the row has none, or only half of one', async () => {
-      db.$queryRaw.mockResolvedValue([
-        row('06057', 'Nevada', 50737),
-        { ...row('06003', 'Alpine', 600), legalBasisCitation: 'Code §1' },
-      ]);
+    it('shows no requirement where the state declares no rule', async () => {
+      // A citation alone is no rule: there is nothing to compute with, and
+      // another state's share is not this one's.
+      db.regionPlugin.findMany.mockResolvedValue([stateConfig(LAW)] as never);
+      db.$queryRaw.mockResolvedValue([row('06057', 'Nevada', 50737)]);
 
-      const counties = await service.findAll();
+      expect(await service.findAll()).toEqual([]);
+    });
 
-      expect(counties.map((c) => c.legalBasis)).toEqual([null, null]);
+    it('shows no requirement for a county whose state is not enabled', async () => {
+      db.regionPlugin.findMany.mockResolvedValue([] as never);
+      db.$queryRaw.mockResolvedValue([row('06057', 'Nevada', 50737)]);
+
+      expect(await service.findAll()).toEqual([]);
     });
   });
 

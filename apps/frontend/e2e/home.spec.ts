@@ -15,8 +15,20 @@ test.describe("Home Page", () => {
     ).toBeVisible();
   });
 
-  test("should cite the statute that sets the threshold", async ({ page }) => {
-    await expect(page.getByText(/Elections Code §9118/i).first()).toBeVisible();
+  test("should state what a petition forces, with or without the region's rule", async ({
+    page,
+  }) => {
+    // The law and its share are the region's, read on the server (#1559):
+    // with the API unreachable, as here, the claim stands without them;
+    // with it, the same sentence names them. Either way, no law is written
+    // into the page.
+    await expect(
+      page
+        .getByText(
+          /forces your board of supervisors to adopt the ordinance as written or put it to the voters/,
+        )
+        .first(),
+    ).toBeVisible();
   });
 
   test("should make the argument under the hero", async ({ page }) => {

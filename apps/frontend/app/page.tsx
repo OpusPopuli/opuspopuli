@@ -4,6 +4,7 @@ import { Footer } from "@/components/Footer";
 import { CountyHero } from "@/components/landing/CountyHero";
 import { CountyArgument } from "@/components/landing/CountyArgument";
 import { fetchRegionCountyShapes } from "@/lib/server/shapes";
+import { fetchInitiativeRules } from "@/lib/server/initiative";
 
 /**
  * Rendered per request, so the county outlines are read when the page is
@@ -32,13 +33,18 @@ export const metadata: Metadata = {
  * and the footer.
  */
 export default async function Home() {
-  const shapes = await fetchRegionCountyShapes();
+  // Both read here, so the hero's figures and the law it cites are in the
+  // server's HTML (#1111, #1559).
+  const [shapes, rules] = await Promise.all([
+    fetchRegionCountyShapes(),
+    fetchInitiativeRules(),
+  ]);
   return (
     <div className="flex min-h-screen flex-col bg-surface">
       <Header />
       <main className="flex-1">
-        <CountyHero shapes={shapes} />
-        <CountyArgument />
+        <CountyHero shapes={shapes} rules={rules} />
+        <CountyArgument rules={rules} />
       </main>
       <Footer />
     </div>

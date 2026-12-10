@@ -186,6 +186,33 @@ describeWithStorage('ShapesPublisherService — integration (#1498)', () => {
 
   it("publishes a county's share card as a PNG beside its shapes (#1113)", async () => {
     await seed(db, 'M0 0H5V5Z');
+    // The card's figure is computed under the county's state's rule (#1559).
+    await db.regionPlugin.upsert({
+      where: { name: 'test-state' },
+      update: {},
+      create: {
+        name: 'test-state',
+        displayName: 'Test State',
+        version: '1.0.0',
+        enabled: true,
+        fipsCode: '99',
+        config: {
+          dataSources: [
+            {
+              dataType: 'county_thresholds',
+              url: 'https://elections.example.gov/sov.xlsx',
+              bulk: { format: 'xlsx', xlsx: { sumAllValueColumns: true } },
+              legalBasis: {
+                citation: 'Example Elections Code §100',
+                url: 'https://law.example.gov/100',
+                share: 0.1,
+                denominator: 'governor_votes',
+              },
+            },
+          ],
+        },
+      },
+    });
     await db.countyThreshold.create({
       data: {
         fips: '99001',

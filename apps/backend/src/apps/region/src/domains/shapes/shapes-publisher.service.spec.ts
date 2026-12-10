@@ -75,6 +75,26 @@ const threshold = (
   jurisdiction: { name: `County ${fips}` },
 });
 
+/** A state whose config declares its county initiative rule (#1559). */
+const STATE_RULE = {
+  fipsCode: '06',
+  config: {
+    dataSources: [
+      {
+        dataType: 'county_thresholds',
+        url: 'https://elections.example.gov/sov.xlsx',
+        bulk: { format: 'xlsx', xlsx: { sumAllValueColumns: true } },
+        legalBasis: {
+          citation: 'Example Elections Code §100',
+          url: 'https://law.example.gov/100',
+          share: 0.1,
+          denominator: 'governor_votes',
+        },
+      },
+    ],
+  },
+};
+
 const json = (body: string) => ({
   body: Buffer.from(body, 'utf8'),
   contentType: 'application/json',
@@ -95,6 +115,8 @@ function setup(
     live?: string | null;
     stale?: string[];
     storage?: StorageMock | null;
+    /** The state's configs; by default one declaring a 10% rule (#1559). */
+    states?: unknown[];
   } = {},
 ) {
   const tx = {
@@ -112,6 +134,9 @@ function setup(
     },
     countyThreshold: {
       findMany: jest.fn().mockResolvedValue(opts.thresholds ?? []),
+    },
+    regionPlugin: {
+      findMany: jest.fn().mockResolvedValue(opts.states ?? [STATE_RULE]),
     },
   };
   // Recorded and pruned on the ordinary connection, never in the snapshot
@@ -391,6 +416,17 @@ describe('ShapesPublisherService share cards (#1113)', () => {
     for await (const chunk of call[2]()) chunks.push(Buffer.from(chunk));
     return { body: Buffer.concat(chunks), options: call[3] };
   };
+
+  it('draws no card for a county whose region declares no rule (#1559)', async () => {
+    const { publisher, storage } = setup({
+      thresholds: [threshold('06097', 197_454)],
+      states: [],
+    });
+
+    const { version: v } = await publisher.publish();
+
+    expect(keys(storage)).not.toContain(`${v}/card-06097.png`);
+  });
 
   it('publishes one PNG card per county with a threshold, in the same version', async () => {
     const { publisher, storage } = setup({

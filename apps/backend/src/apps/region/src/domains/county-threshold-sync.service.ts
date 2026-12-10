@@ -54,15 +54,15 @@ export function legalBasisOf(
 /**
  * Per-county signature thresholds for a county initiative.
  *
- * Elections Code §9118 sets the requirement at 10% of the votes cast for ALL
- * gubernatorial candidates at the last gubernatorial general — not the
- * winner's total, and not registered voters. The denominator therefore comes
- * from the Secretary of State's Statement of Vote; the Report of Registration
- * supplies registered voters for display only.
+ * The region's rule (#1559) sets the requirement as a share of a vote total,
+ * commonly the votes cast for ALL gubernatorial candidates at the last
+ * gubernatorial general — not the winner's total, and not registered voters.
+ * The denominator therefore comes from the state's official statement of the
+ * vote; a registration report supplies registered voters for display only.
  *
- * `signatures_required` is deliberately NOT stored. It is `ceil(votes * 0.10)`
- * and is derived in the query, so a stored copy cannot drift from the votes it
- * claims to describe.
+ * `signatures_required` is deliberately NOT stored. It is the votes times the
+ * share the region's config declares (`initiative-rules.ts`), derived in the
+ * query, so a stored copy cannot drift from the votes it claims to describe.
  *
  * Source policy: the official statewide record for the cycle is authoritative.
  * County guides are cross-checks, not authority — Nevada County publishes
@@ -105,7 +105,7 @@ export class CountyThresholdSyncService {
     if (!votes) {
       throw new Error(
         `No ${DataType.COUNTY_THRESHOLDS} source configured with xlsx.sumAllValueColumns — ` +
-          'that source supplies the §9118 denominator and there is nothing to write without it',
+          'that source supplies the initiative rule denominator and there is nothing to write without it',
       );
     }
 
@@ -114,7 +114,7 @@ export class CountyThresholdSyncService {
     // fact the spreadsheet itself never states.
     if (!votes.bulk?.xlsx?.electionYear) {
       throw new Error(
-        `CountyThresholds: ${votes.url} has no xlsx.electionYear; the §9118 ` +
+        `CountyThresholds: ${votes.url} has no xlsx.electionYear; the rule's ` +
           'denominator is meaningless without the cycle it describes',
       );
     }

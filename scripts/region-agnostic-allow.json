@@ -42,48 +42,6 @@
       "reason": "Developer tooling: the eval harness scores extraction on one region's corpus."
     },
     {
-      "file": "apps/backend/src/apps/region/src/domains/county-threshold-sync.service.ts",
-      "match": "§9118",
-      "reason": "California's county-initiative rule, to move to region config.",
-      "issue": "#1559"
-    },
-    {
-      "file": "apps/backend/src/apps/region/src/domains/models/county-threshold.model.ts",
-      "match": "§9118|California",
-      "reason": "California's county-initiative rule in the API's descriptions.",
-      "issue": "#1559"
-    },
-    {
-      "file": "apps/backend/src/apps/region/src/domains/region.resolver.ts",
-      "match": "Elections Code §9118",
-      "reason": "California's county-initiative rule in the API's descriptions.",
-      "issue": "#1559"
-    },
-    {
-      "file": "apps/frontend/locales/en/landing.json",
-      "match": "^\\s*\"(eyebrow|intro|statute)\": ",
-      "reason": "California's county-initiative rule in copy.",
-      "issue": "#1559"
-    },
-    {
-      "file": "apps/frontend/locales/es/landing.json",
-      "match": "^\\s*\"(eyebrow|intro|statute)\": ",
-      "reason": "California's county-initiative rule in copy.",
-      "issue": "#1559"
-    },
-    {
-      "file": "apps/frontend/locales/en/region.json",
-      "match": "^\\s*\"(threshold|thresholdSource)\": ",
-      "reason": "California's initiative rules in copy.",
-      "issue": "#1559"
-    },
-    {
-      "file": "apps/frontend/locales/es/region.json",
-      "match": "^\\s*\"(threshold|thresholdSource)\": ",
-      "reason": "California's initiative rules in copy.",
-      "issue": "#1559"
-    },
-    {
       "file": "packages/scraping-pipeline/src/crawling/ag-summary.ts",
       "match": "Attorney\\\\s\\+General\\\\s\\+of\\\\s\\+California",
       "reason": "California's title-and-summary marker, to move to source config.",

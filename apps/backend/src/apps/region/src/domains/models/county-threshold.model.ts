@@ -1,4 +1,24 @@
-import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
+import {
+  Field,
+  Float,
+  Int,
+  ObjectType,
+  registerEnumType,
+} from '@nestjs/graphql';
+
+/** What an initiative rule's share is of (#1559). */
+export enum InitiativeDenominatorGQL {
+  /** The votes cast for Governor at the last gubernatorial general. */
+  GOVERNOR_VOTES = 'governor_votes',
+  REGISTERED_VOTERS = 'registered_voters',
+  /** All votes cast at the last general election. */
+  VOTES_CAST = 'votes_cast',
+}
+
+registerEnumType(InitiativeDenominatorGQL, {
+  name: 'InitiativeDenominator',
+  description: "What an initiative rule's share is of.",
+});
 
 /**
  * The cheapest county adjacent to this one, by signatures required.
@@ -9,7 +29,7 @@ import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
  */
 @ObjectType({
   description:
-    'The adjacent county with the lowest signature requirement. Null only if a county touches no other, which no California county does.',
+    'The adjacent county with the lowest signature requirement. Null for a county that touches no other.',
 })
 export class CheapestNeighborModel {
   @Field(() => String, { description: 'County FIPS code.' })
@@ -19,7 +39,8 @@ export class CheapestNeighborModel {
   name!: string;
 
   @Field(() => Int, {
-    description: 'Signatures required in that neighbour — ceil(votes * 0.10).',
+    description:
+      "Signatures required in that neighbour, under its region's rule.",
   })
   signaturesRequired!: number;
 }
@@ -37,14 +58,89 @@ export class LegalBasisModel {
 
   @Field(() => String, { description: 'The official text of the law.' })
   url!: string;
+
+  @Field(() => Float, {
+    nullable: true,
+    description:
+      'The share of the vote total a petition needs under it, e.g. 0.1 (#1559). Set wherever the law sets the requirement.',
+  })
+  share?: number | null;
+
+  @Field(() => Float, {
+    nullable: true,
+    description:
+      'The stronger tier, where the law has one: the share that compels a special election. Null where it has none.',
+  })
+  specialElectionShare?: number | null;
+
+  @Field(() => InitiativeDenominatorGQL, {
+    nullable: true,
+    description: 'What the share is of.',
+  })
+  denominator?: InitiativeDenominatorGQL | null;
 }
 
 /**
- * One county's signature threshold for a county initiative.
- *
- * Elections Code §9118 sets the requirement at 10% of the votes cast for
- * ALL gubernatorial candidates at the last gubernatorial general — not the
- * winner's total, and not registered voters.
+ * The state's own initiative requirement (#1559): the signatures an
+ * initiative statute and a constitutional amendment need statewide, under
+ * the rule the region declares, from the same vote totals as the counties'.
+ */
+@ObjectType({
+  description:
+    "The state's initiative requirements, under the rule its region declares.",
+})
+export class StatewideInitiativeModel {
+  @Field(() => Int, {
+    description: 'Signatures an initiative statute needs statewide.',
+  })
+  statuteSignatures!: number;
+
+  @Field(() => Int, {
+    description: 'Signatures a constitutional amendment needs statewide.',
+  })
+  amendmentSignatures!: number;
+
+  @Field(() => Float, { description: 'The share a statute needs, e.g. 0.05.' })
+  statuteShare!: number;
+
+  @Field(() => Float, {
+    description: 'The share an amendment needs, e.g. 0.08.',
+  })
+  amendmentShare!: number;
+
+  @Field(() => InitiativeDenominatorGQL, {
+    description: 'What the shares are of.',
+  })
+  denominator!: InitiativeDenominatorGQL;
+
+  @Field(() => Int, {
+    description:
+      "The vote total the shares are of: the counties' totals, summed.",
+  })
+  votes!: number;
+
+  @Field(() => Int, { description: 'The election year the votes describe.' })
+  year!: number;
+
+  @Field(() => String, {
+    description: 'The citation, as the region writes it.',
+  })
+  citation!: string;
+
+  @Field(() => String, { description: 'The official text of the law.' })
+  url!: string;
+
+  @Field(() => String, { description: 'The record the votes come from.' })
+  sourceUrl!: string;
+
+  @Field(() => Date, { description: 'When that record was last read.' })
+  retrievedAt!: Date;
+}
+
+/**
+ * One county's signature threshold for a county initiative, under the rule
+ * its region declares (#1559): a share of a vote total, with the law that
+ * sets it.
  *
  * Public records only. This type must never gain a field that joins to user,
  * signup or activation data (epic #1105, criterion 9): the whole point of the
@@ -56,7 +152,7 @@ export class LegalBasisModel {
  */
 @ObjectType({
   description:
-    "A county's signature threshold for a county initiative under California Elections Code §9118, with the public records it derives from.",
+    "A county's signature threshold for a county initiative, under its region's rule, with the public records it derives from.",
 })
 export class CountyThresholdModel {
   @Field(() => String, { description: 'County FIPS code.' })
@@ -67,7 +163,7 @@ export class CountyThresholdModel {
 
   @Field(() => Int, {
     description:
-      "Votes cast for ALL gubernatorial candidates at the last gubernatorial general — the §9118 denominator, NOT the winner's total.",
+      "The vote total the region's rule is a share of (legalBasis.denominator). Named for the denominator most regions use: the votes for ALL candidates for Governor at the last gubernatorial general, not the winner's total.",
   })
   gubernatorialVotes!: number;
 
@@ -78,7 +174,8 @@ export class CountyThresholdModel {
 
   @Field(() => Int, {
     nullable: true,
-    description: 'Registered voters, for context. Never the §9118 basis.',
+    description:
+      'Registered voters, for context. Never the basis of the requirement here.',
   })
   registeredVoters?: number | null;
 
@@ -101,7 +198,7 @@ export class CountyThresholdModel {
 
   @Field(() => Int, {
     description:
-      'ceil(gubernatorialVotes * 0.10). Derived per request, never stored, so it cannot drift from the votes it describes. Rounded UP — a fractional signature is not a thing, and rounding down would understate a legal requirement.',
+      "gubernatorialVotes times the region's share, rounded as its rule says (up unless it says otherwise: rounding down would understate a legal requirement). Derived per request, never stored, so it cannot drift from the votes it describes.",
   })
   signaturesRequired!: number;
 
@@ -136,7 +233,7 @@ export class CountyThresholdModel {
   @Field(() => LegalBasisModel, {
     nullable: true,
     description:
-      "The statute that sets the requirement, from the region's configuration. Null until a threshold sync records one; never inferred.",
+      "The law that sets the requirement, with its share, from the region's configuration. A county whose region declares no rule is not listed.",
   })
   legalBasis?: LegalBasisModel | null;
 }

@@ -1,8 +1,8 @@
 {
   "counties": {
-    "eyebrow": "California · Elections Code §9118",
     "heading": "Who governs your county?",
-    "intro": "Under California Elections Code §9118, a petition signed by voters equal to 10% of the ballots cast for Governor forces your board of supervisors to adopt the ordinance as written or put it to the voters. Those are its only two options, and the number is smaller than you would guess.",
+    "intro": "Under {{citation}}, a petition signed by voters equal to {{share}} of {{denominator}} forces your board of supervisors to adopt the ordinance as written or put it to the voters. Those are its only two options, and the number is smaller than you would guess.",
+    "introPlain": "A petition signed by enough of your county's voters forces your board of supervisors to adopt the ordinance as written or put it to the voters. Those are its only two options, and the number is smaller than you would guess.",
     "prompt": "Point at a county.",
     "citeMosca": "Mosca, 1896: a minority governs not because it is wiser or better born, but because it is organized against a majority that is not.",
     "cta": {
@@ -40,7 +40,9 @@
     "scale": {
       "heading": "The county is not a convenience.",
       "body1": "It is the smallest scale at which a decision binds and one person is not a rounding error. Statewide, an initiative statute needs {{statute}} signatures and a constitutional amendment {{amendment}}. Your share of that is arithmetic noise.",
-      "body2": "In your county the same right has a number small enough that you could name the people behind it. Nothing about it is secret: it is the ballots cast for Governor in 2022, divided by ten.",
+      "body1Plain": "It is the smallest scale at which a decision binds and one person is not a rounding error. Statewide, your share of an initiative is arithmetic noise.",
+      "body2": "In your county the same right has a number small enough that you could name the people behind it. Nothing about it is secret: it is {{share}} of {{denominator}} in {{year}}.",
+      "body2Plain": "In your county the same right has a number small enough that you could name the people behind it. Nothing about it is secret: every figure links to the public record it comes from.",
       "cite": "Tocqueville: local institutions are where citizens actually learn the practice of liberty. The county is not a design convenience."
     },
     "fair": {
@@ -75,10 +77,11 @@
     },
     "footnote": {
       "heading": "The details that matter",
-      "statute": "The 10% requirement is set by <0>California Elections Code §9118</0>. A petition at 20% compels a special election rather than waiting for the next regular one.",
+      "statute": "The {{share}} requirement is set by <0>{{citation}}</0>.",
+      "specialElection": "A petition at {{share}} compels a special election rather than waiting for the next regular one.",
       "notPassing": "Qualifying a measure is not passing one. These figures put a question to the voters; the voters decide it.",
       "cities": "Cities work differently: a general-law city sets its bar at 10% of registered voters rather than votes cast, and a charter city sets its own.",
-      "cycle": "Figures reflect the November 2022 gubernatorial general and will change after November 2026."
+      "cycle": "Figures reflect the {{year}} election and will change once the next one is certified."
     }
   }
 }

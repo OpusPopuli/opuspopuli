@@ -29,7 +29,7 @@ export interface CountyThreshold {
   populationSource: string | null;
   /** The date the population describes; null when its source states none. */
   populationAsOf: string | null;
-  /** ceil(gubernatorialVotes * 0.10), derived server-side per request. */
+  /** The region's share of the votes, rounded by its rule, derived server-side. */
   signaturesRequired: number;
   /** signaturesRequired / registeredVoters, or null when registration is unknown. */
   shareOfRegistered: number | null;
@@ -40,10 +40,46 @@ export interface CountyThreshold {
   sourceUrl: string;
   retrievedAt: string;
   /**
-   * The statute that sets the requirement, as the region's configuration
-   * declares it (#1113). Null until a sync records one.
+   * The law that sets the requirement, with its share, as the region's
+   * configuration declares it (#1113, #1559).
    */
-  legalBasis?: { citation: string; url: string } | null;
+  legalBasis?: InitiativeLaw | null;
+}
+
+/** What an initiative rule's share is of (#1559), as the API names it. */
+export type InitiativeDenominator =
+  | "GOVERNOR_VOTES"
+  | "REGISTERED_VOTERS"
+  | "VOTES_CAST";
+
+/** A county initiative's law, as the region declares it (#1559). */
+export interface InitiativeLaw {
+  citation: string;
+  url: string;
+  /** e.g. 0.1 for 10%. */
+  share?: number | null;
+  /** The stronger tier that compels a special election, where there is one. */
+  specialElectionShare?: number | null;
+  denominator?: InitiativeDenominator | null;
+}
+
+/** The state's own initiative requirements, under its region's rule (#1559). */
+export interface StatewideInitiative {
+  statuteSignatures: number;
+  amendmentSignatures: number;
+  statuteShare: number;
+  amendmentShare: number;
+  denominator: InitiativeDenominator;
+  votes: number;
+  year: number;
+  citation: string;
+  url: string;
+  sourceUrl: string;
+  retrievedAt: string;
+}
+
+export interface StatewideInitiativeData {
+  statewideInitiative: StatewideInitiative | null;
 }
 
 export interface CountyThresholdsData {
@@ -87,35 +123,37 @@ export const GET_COUNTY_THRESHOLDS = gql`
       legalBasis {
         citation
         url
+        share
+        specialElectionShare
+        denominator
       }
     }
   }
 `;
 
-// ============================================
-// Statewide constants
-// ============================================
+/** The fields of the state's requirements a page shows (#1559). */
+export const STATEWIDE_INITIATIVE_FIELDS = `
+  statuteSignatures
+  amendmentSignatures
+  statuteShare
+  amendmentShare
+  denominator
+  votes
+  year
+  citation
+  url
+  sourceUrl
+  retrievedAt
+`;
 
-/**
- * Statewide initiative requirements for the current cycle.
- *
- * Not derived from county data — these are fixed percentages of the total
- * votes cast for Governor statewide, and they are what make the county
- * figures legible: 5,074 signatures in Nevada County against 546,651
- * statewide is the comparison the page exists to draw.
- *
- * Cal. Const. art. II §8(b) and Elections Code §9035.
- */
-export const STATEWIDE_INITIATIVE = {
-  /** 5% — an initiative statute. */
-  statute: 546651,
-  /** 8% — a constitutional amendment. */
-  constitutionalAmendment: 874641,
-} as const;
-
-/** Elections Code §9118: 10% for a county initiative, 20% compels a special election. */
-export const COUNTY_INITIATIVE_RATE = 0.1;
-export const COUNTY_SPECIAL_ELECTION_RATE = 0.2;
+/** The state's own initiative requirements. Unauthenticated, public records. */
+export const GET_STATEWIDE_INITIATIVE = gql`
+  query GetStatewideInitiative {
+    statewideInitiative {
+      ${STATEWIDE_INITIATIVE_FIELDS}
+    }
+  }
+`;
 
 // ============================================
 // One county (#1477)

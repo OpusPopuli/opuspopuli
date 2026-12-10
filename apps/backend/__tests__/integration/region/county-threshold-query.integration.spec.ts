@@ -7,9 +7,14 @@
  * the right counties in the right order.
  */
 
-import { DbService } from '@opuspopuli/relationaldb-provider';
+import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import { CountyThresholdQueryService } from '../../../src/apps/region/src/domains/county-threshold-query.service';
-import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
+import {
+  cleanDatabase,
+  disconnectDatabase,
+  getDbService,
+  loadStateRegion,
+} from '../utils';
 
 /** Three counties in a row: Alpine — Nevada — Placer. */
 const COUNTIES = [
@@ -29,6 +34,7 @@ describe('CountyThresholdQueryService (#1108, real DB)', () => {
 
   beforeEach(async () => {
     await cleanDatabase();
+    await loadStateRegion(db, '06');
     for (const c of COUNTIES) {
       await db.jurisdiction.create({
         data: {
@@ -146,5 +152,67 @@ describe('CountyThresholdQueryService (#1108, real DB)', () => {
   it('returns an empty list rather than throwing when nothing is loaded', async () => {
     await cleanDatabase();
     await expect(svc.findAll()).resolves.toEqual([]);
+  });
+
+  it("computes every threshold under the state's declared rule, unchanged (#1559)", async () => {
+    const counties = await svc.findAll();
+
+    // The figures before the rule moved to config: 10% of the votes, up.
+    expect(counties.map((c) => [c.fips, c.signaturesRequired, c.rank])).toEqual(
+      [
+        ['06003', Math.ceil(619 / 10), 1],
+        ['06057', Math.ceil(50737 / 10), 2],
+        ['06061', Math.ceil(200000 / 10), 3],
+      ],
+    );
+    expect(counties[0].legalBasis).toMatchObject({
+      share: 0.1,
+      specialElectionShare: 0.2,
+      denominator: 'governor_votes',
+    });
+    expect(counties[0].legalBasis?.url).toMatch(/^https:\/\//);
+  });
+
+  it('lists no county whose state declares no rule', async () => {
+    const state = await db.regionPlugin.findFirstOrThrow({
+      where: { fipsCode: '06' },
+    });
+    const config = structuredClone(state.config) as {
+      dataSources: { legalBasis?: { share?: number } }[];
+    };
+    for (const source of config.dataSources) delete source.legalBasis?.share;
+    await db.regionPlugin.update({
+      where: { id: state.id },
+      data: { config: config as unknown as Prisma.InputJsonValue },
+    });
+
+    await expect(svc.findAll()).resolves.toEqual([]);
+    await expect(svc.statewide()).resolves.toBeNull();
+  });
+
+  it("states the state's own requirements from its counties' votes", async () => {
+    const statewide = await svc.statewide();
+
+    // 619 + 50,737 + 200,000, at the state's shares, rounded to the nearest.
+    expect(statewide).toMatchObject({
+      votes: 251_356,
+      year: 2022,
+      statuteShare: 0.05,
+      amendmentShare: 0.08,
+      statuteSignatures: Math.round(251_356 * 0.05),
+      amendmentSignatures: Math.round(251_356 * 0.08),
+      denominator: 'governor_votes',
+    });
+    expect(statewide?.url).toMatch(/^https:\/\//);
+    expect(statewide?.sourceUrl).toContain('19-governor.xlsx');
+  });
+
+  it('states no statewide figure across two elections', async () => {
+    await db.countyThreshold.update({
+      where: { fips: '06003' },
+      data: { gubernatorialYear: 2018 },
+    });
+
+    await expect(svc.statewide()).resolves.toBeNull();
   });
 });

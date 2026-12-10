@@ -12,6 +12,7 @@ import {
   GET_REGION_INFO,
   GET_REPRESENTATIVES_BY_DISTRICTS,
 } from "@/lib/graphql/region";
+import { GET_STATEWIDE_INITIATIVE } from "@/lib/graphql/counties";
 
 jest.mock("@apollo/client/react", () => ({
   // useFreshQuery reads back what the device holds when a refresh fails.
@@ -78,6 +79,25 @@ let mockRegion: { data?: unknown; loading: boolean } = {
   loading: false,
 };
 
+/** The state's initiative rule, as its region declares it (#1559). */
+const STATEWIDE = {
+  statuteSignatures: 12_345,
+  amendmentSignatures: 19_752,
+  statuteShare: 0.05,
+  amendmentShare: 0.08,
+  denominator: "GOVERNOR_VOTES",
+  votes: 246_900,
+  year: 2022,
+  citation: "Example Constitution, article 2",
+  url: "https://law.example.gov/const/2",
+  sourceUrl: "https://elections.example.gov/sov.xlsx",
+  retrievedAt: "2026-09-03T00:00:00.000Z",
+};
+let mockStatewide: { data?: unknown; loading: boolean } = {
+  data: { statewideInitiative: STATEWIDE },
+  loading: false,
+};
+
 const mockUseQuery = useQuery as jest.Mock;
 
 const FIND_YOURS = "Find where you live to see your own state legislators.";
@@ -91,10 +111,15 @@ beforeEach(() => {
     data: { regionInfo: { id: "r", name: "Example State" } },
     loading: false,
   };
+  mockStatewide = {
+    data: { statewideInitiative: STATEWIDE },
+    loading: false,
+  };
   mockUseQuery.mockImplementation(
     (doc: unknown, options: { skip?: boolean } = {}) => {
       if (options.skip) return { data: undefined, loading: false };
       if (doc === GET_REGION_INFO) return mockRegion;
+      if (doc === GET_STATEWIDE_INITIATIVE) return mockStatewide;
       if (doc === GET_REPRESENTATIVES_BY_DISTRICTS) {
         return {
           data: {
@@ -113,6 +138,37 @@ beforeEach(() => {
       return { data: undefined, loading: false };
     },
   );
+});
+
+describe("state view — the state's initiative rule (#1559)", () => {
+  it("states the figures under the region's rule, with its law linked", () => {
+    render(<StateLayerPage />);
+
+    expect(screen.getByText("12,345")).toBeInTheDocument();
+    expect(
+      screen.getByText(/5% of the ballots cast for Governor in 2022/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/needs 19,752/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Example Constitution, article 2" }),
+    ).toHaveAttribute("href", "https://law.example.gov/const/2");
+  });
+
+  it("states no figure where the region declares no rule", () => {
+    mockStatewide = { data: { statewideInitiative: null }, loading: false };
+    render(<StateLayerPage />);
+
+    expect(
+      screen.queryByText("signatures qualify an initiative statute"),
+    ).toBeNull();
+  });
+
+  it("waits for the rule, so the page doesn't move when it arrives (#1111)", () => {
+    mockStatewide = { loading: true };
+    render(<StateLayerPage />);
+
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
 });
 
 describe("state view (#1478)", () => {

@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { Trans, useTranslation } from "react-i18next";
-import { STATEWIDE_INITIATIVE } from "@/lib/graphql/counties";
-
-const STATUTE_URL =
-  "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=ELEC&sectionNum=9118";
+import {
+  NO_RULES,
+  denominatorWords,
+  percent,
+  type InitiativeRules,
+} from "@/lib/region/initiative";
 
 /**
  * The argument under the map, in the order the foundation makes it: why the
@@ -16,20 +18,36 @@ const STATUTE_URL =
  * philosophy lives on opuspopuli.org; these are pointers to it, not a
  * duplicate of it.
  */
-export function CountyArgument() {
+export function CountyArgument({
+  rules = NO_RULES,
+}: Readonly<{
+  /** The region's initiative rules, read on the server (#1559). */
+  rules?: InitiativeRules;
+}>) {
   const { t, i18n } = useTranslation("landing");
   const nf = new Intl.NumberFormat(i18n.language);
+  const { county: law, statewide } = rules;
 
   return (
     <>
       <Section id="scale" heading={t("counties.scale.heading")}>
         <p>
-          {t("counties.scale.body1", {
-            statute: nf.format(STATEWIDE_INITIATIVE.statute),
-            amendment: nf.format(STATEWIDE_INITIATIVE.constitutionalAmendment),
-          })}
+          {statewide
+            ? t("counties.scale.body1", {
+                statute: nf.format(statewide.statuteSignatures),
+                amendment: nf.format(statewide.amendmentSignatures),
+              })
+            : t("counties.scale.body1Plain")}
         </p>
-        <p>{t("counties.scale.body2")}</p>
+        <p>
+          {law
+            ? t("counties.scale.body2", {
+                share: percent(law.share, i18n.language),
+                denominator: denominatorWords(t, law.denominator),
+                year: law.year,
+              })
+            : t("counties.scale.body2Plain")}
+        </p>
         <Cite>{t("counties.scale.cite")}</Cite>
       </Section>
 
@@ -87,25 +105,37 @@ export function CountyArgument() {
           {t("counties.footnote.heading")}
         </h2>
         <ul className="mt-4 max-w-[63ch] space-y-2.5 text-sm text-content-dim">
-          <li>
-            {/* The statute is cited where the 10% figure is explained, and
-                linked, because "trust us" is not what this page is for. */}
-            <Trans
-              i18nKey="counties.footnote.statute"
-              ns="landing"
-              components={[
-                <a
-                  key="statute"
-                  href={STATUTE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                />,
-              ]}
-            />
-          </li>
+          {law && (
+            <li>
+              {/* The law is cited where its share is explained, and linked,
+                  because "trust us" is not what this page is for. Both are
+                  the region's own (#1559). */}
+              <Trans
+                i18nKey="counties.footnote.statute"
+                ns="landing"
+                values={{
+                  share: percent(law.share, i18n.language),
+                  citation: law.citation,
+                }}
+                components={[
+                  <a
+                    key="statute"
+                    href={law.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  />,
+                ]}
+              />
+              {law.specialElectionShare
+                ? ` ${t("counties.footnote.specialElection", {
+                    share: percent(law.specialElectionShare, i18n.language),
+                  })}`
+                : null}
+            </li>
+          )}
           <li>{t("counties.footnote.notPassing")}</li>
           <li>{t("counties.footnote.cities")}</li>
-          <li>{t("counties.footnote.cycle")}</li>
+          {law && <li>{t("counties.footnote.cycle", { year: law.year })}</li>}
         </ul>
       </section>
     </>
