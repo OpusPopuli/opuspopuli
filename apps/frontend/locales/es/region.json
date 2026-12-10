@@ -99,8 +99,6 @@
     "seeAll": "Ver todo →",
     "building": "En construcción",
     "county": {
-      "threshold": "10% de los votos para gobernador emitidos aquí, 2022 · Código Electoral §9118",
-      "thresholdSource": "Secretaría de Estado de California, {{year}}",
       "noMeetings": "Aún no hay reuniones de la junta registradas.",
       "meetings": "Reuniones y actas de la junta",
       "measures": "Medidas del condado",
@@ -131,7 +129,7 @@
       "legislature": "Legislatura estatal: Asamblea y Senado",
       "yourSeats": "Tus escaños",
       "seatValue": "{{chamber}} Distrito {{district}} — {{name}}",
-      "threshold": "5% de los votos emitidos para gobernador · una enmienda constitucional requiere {{amendment}} · Const. de California art. II §8(b), Código Electoral §9035",
+      "threshold": "El {{share}} de {{denominator}} en {{year}} · una enmienda constitucional requiere {{amendment}} · <0>{{citation}}</0>",
       "thresholdLead": "firmas califican una ley por iniciativa",
       "ledger": "Lo que hizo el estado",
       "whatDid": "Lo que hizo el estado",

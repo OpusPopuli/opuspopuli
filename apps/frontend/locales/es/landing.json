@@ -1,8 +1,8 @@
 {
   "counties": {
-    "eyebrow": "California · Código Electoral §9118",
     "heading": "¿Quién gobierna tu condado?",
-    "intro": "Según el Código Electoral de California §9118, una petición firmada por votantes equivalentes al 10% de las boletas emitidas para Gobernador obliga a tu junta de supervisores a adoptar la ordenanza tal como está escrita o llevarla a votación. Esas son sus dos únicas opciones, y la cifra es más pequeña de lo que imaginas.",
+    "intro": "Según {{citation}}, una petición firmada por votantes equivalentes al {{share}} de {{denominator}} obliga a tu junta de supervisores a adoptar la ordenanza tal como está escrita o llevarla a votación. Esas son sus dos únicas opciones, y la cifra es más pequeña de lo que imaginas.",
+    "introPlain": "Una petición firmada por suficientes votantes de tu condado obliga a tu junta de supervisores a adoptar la ordenanza tal como está escrita o llevarla a votación. Esas son sus dos únicas opciones, y la cifra es más pequeña de lo que imaginas.",
     "prompt": "Señala un condado.",
     "citeMosca": "Mosca, 1896: una minoría gobierna no por ser más sabia ni de mejor cuna, sino por estar organizada frente a una mayoría que no lo está.",
     "cta": {
@@ -40,7 +40,9 @@
     "scale": {
       "heading": "El condado no es una conveniencia.",
       "body1": "Es la escala más pequeña en la que una decisión obliga y una sola persona no es un error de redondeo. A nivel estatal, una iniciativa de ley requiere {{statute}} firmas y una enmienda constitucional {{amendment}}. Tu parte de eso es ruido aritmético.",
-      "body2": "En tu condado ese mismo derecho tiene una cifra lo bastante pequeña como para que pudieras nombrar a quienes están detrás. Nada de ello es secreto: son las boletas emitidas para Gobernador en 2022, divididas entre diez.",
+      "body1Plain": "Es la escala más pequeña en la que una decisión obliga y una sola persona no es un error de redondeo. A nivel estatal, tu parte de una iniciativa es ruido aritmético.",
+      "body2": "En tu condado ese mismo derecho tiene una cifra lo bastante pequeña como para que pudieras nombrar a quienes están detrás. Nada de ello es secreto: es el {{share}} de {{denominator}} en {{year}}.",
+      "body2Plain": "En tu condado ese mismo derecho tiene una cifra lo bastante pequeña como para que pudieras nombrar a quienes están detrás. Nada de ello es secreto: cada cifra enlaza al registro público del que proviene.",
       "cite": "Tocqueville: las instituciones locales son donde la ciudadanía aprende de verdad la práctica de la libertad. El condado no es una conveniencia de diseño."
     },
     "fair": {
@@ -75,10 +77,11 @@
     },
     "footnote": {
       "heading": "Los detalles que importan",
-      "statute": "El requisito del 10% lo establece el <0>Código Electoral de California §9118</0>. Una petición al 20% obliga a convocar una elección especial en lugar de esperar a la siguiente ordinaria.",
+      "statute": "El requisito del {{share}} lo establece <0>{{citation}}</0>.",
+      "specialElection": "Una petición al {{share}} obliga a convocar una elección especial en lugar de esperar a la siguiente ordinaria.",
       "notPassing": "Calificar una medida no es aprobarla. Estas cifras llevan la pregunta al electorado; el electorado decide.",
       "cities": "Las ciudades funcionan distinto: una ciudad de ley general fija su requisito en el 10% de sus personas inscritas, no de los votos emitidos, y una ciudad con estatuto propio fija el suyo.",
-      "cycle": "Las cifras corresponden a la elección general para Gobernador de noviembre de 2022 y cambiarán después de noviembre de 2026."
+      "cycle": "Las cifras corresponden a la elección de {{year}} y cambiarán cuando se certifique la siguiente."
     }
   }
 }

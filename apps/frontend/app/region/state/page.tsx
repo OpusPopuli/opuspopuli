@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@apollo/client/react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import {
   GET_BILLS,
   GET_PROPOSITIONS,
@@ -11,7 +11,11 @@ import {
   type PropositionsData,
   type RegionInfoData,
 } from "@/lib/graphql/region";
-import { STATEWIDE_INITIATIVE } from "@/lib/graphql/counties";
+import {
+  GET_STATEWIDE_INITIATIVE,
+  type StatewideInitiativeData,
+} from "@/lib/graphql/counties";
+import { denominatorWords, percent } from "@/lib/region/initiative";
 import {
   ActivityRow,
   DetailRow,
@@ -60,6 +64,10 @@ export default function StateLayerPage() {
   // the reader's own districts when they're known, otherwise by the region.
   const { data: regionData, loading: regionLoading } =
     useQuery<RegionInfoData>(GET_REGION_INFO);
+  // The state's own initiative requirement, under its region's rule (#1559).
+  const { data: statewideData, loading: statewideLoading } =
+    useQuery<StatewideInitiativeData>(GET_STATEWIDE_INITIATIVE);
+  const statewide = statewideData?.statewideInitiative ?? null;
   const shapeRead = useRegionShapesFileState("COUNTY", false);
   const shapes =
     shapeRead.value && shapeRead.value.shapes.length > 0
@@ -71,7 +79,12 @@ export default function StateLayerPage() {
 
   // The state's outline too, so it appears with the page rather than
   // pushing it down when it arrives (#1111).
-  if (loading || (!stateName && regionLoading) || !shapeRead.settled) {
+  if (
+    loading ||
+    statewideLoading ||
+    (!stateName && regionLoading) ||
+    !shapeRead.settled
+  ) {
     return (
       <div className="mx-auto max-w-6xl px-8 py-12">
         <LoadingSkeleton count={3} height="h-20" />
@@ -121,21 +134,40 @@ export default function StateLayerPage() {
               </figcaption>
             </figure>
           )}
-          <div className="border-l-[3px] border-line bg-surface-sunk px-6 py-5">
-            <p className="font-serif text-5xl leading-none tabular-nums text-content">
-              {nf.format(STATEWIDE_INITIATIVE.statute)}
-            </p>
-            <p className="mt-3 font-semibold text-content">
-              {t("layer.state.thresholdLead")}
-            </p>
-            <p className="mt-0.5 text-sm text-content-dim">
-              {t("layer.state.threshold", {
-                amendment: nf.format(
-                  STATEWIDE_INITIATIVE.constitutionalAmendment,
-                ),
-              })}
-            </p>
-          </div>
+          {/* No rule, no figure (#1559): a region that declares none shows
+              none rather than another state's. */}
+          {statewide && (
+            <div className="border-l-[3px] border-line bg-surface-sunk px-6 py-5">
+              <p className="font-serif text-5xl leading-none tabular-nums text-content">
+                {nf.format(statewide.statuteSignatures)}
+              </p>
+              <p className="mt-3 font-semibold text-content">
+                {t("layer.state.thresholdLead")}
+              </p>
+              <p className="mt-0.5 text-sm text-content-dim">
+                <Trans
+                  t={t}
+                  i18nKey="layer.state.threshold"
+                  values={{
+                    share: percent(statewide.statuteShare, i18n.language),
+                    denominator: denominatorWords(t, statewide.denominator),
+                    year: statewide.year,
+                    amendment: nf.format(statewide.amendmentSignatures),
+                    citation: statewide.citation,
+                  }}
+                  components={[
+                    <a
+                      key="law"
+                      href={statewide.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline underline-offset-2"
+                    />,
+                  ]}
+                />
+              </p>
+            </div>
+          )}
 
           {/* The civics hub, restored to the top of the page.
 

@@ -27,7 +27,13 @@ jest.mock("@/lib/region/default-county", () => {
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    // Echo interpolations, so a test sees what reached the copy.
+    t: (key: string, vars?: Record<string, unknown>) => {
+      const shown = Object.entries(vars ?? {}).filter(([k]) => k !== "ns");
+      return shown.length
+        ? `${key}(${shown.map(([k, v]) => `${k}=${v}`).join(",")})`
+        : key;
+    },
     i18n: { language: "en" },
   }),
   Trans: ({ i18nKey }: { i18nKey: string }) => <span>{i18nKey}</span>,
@@ -118,6 +124,39 @@ beforeEach(() => {
   queryResult = { data: { countyThresholds: COUNTIES } };
   browserShapes = SHAPES;
   shapeQueries.length = 0;
+});
+
+/** A region's county rule, as the landing page reads it on the server. */
+const RULES = {
+  county: {
+    citation: "Example Elections Code §100",
+    url: "https://law.example.gov/100",
+    share: 0.1,
+    specialElectionShare: 0.2,
+    denominator: "GOVERNOR_VOTES" as const,
+    year: 2022,
+  },
+  statewide: null,
+};
+
+describe("CountyHero — the rule (#1559)", () => {
+  it("cites the region's law and states its share", () => {
+    render(<CountyHero rules={RULES} />);
+
+    expect(screen.getByText("Example Elections Code §100")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "counties.intro(citation=Example Elections Code §100,share=10%,denominator=initiative.denominator.governor_votes)",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("names no law and no share without a rule", () => {
+    render(<CountyHero />);
+
+    expect(screen.getByText("counties.introPlain")).toBeInTheDocument();
+    expect(screen.queryByText(/§/)).toBeNull();
+  });
 });
 
 describe("CountyHero", () => {

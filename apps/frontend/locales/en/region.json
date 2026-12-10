@@ -99,8 +99,6 @@
     "seeAll": "See all →",
     "building": "Building",
     "county": {
-      "threshold": "10% of the gubernatorial votes cast here, 2022 · Elections Code §9118",
-      "thresholdSource": "CA Secretary of State, {{year}}",
       "noMeetings": "No board meetings recorded yet.",
       "meetings": "Board meetings & minutes",
       "measures": "County measures",
@@ -131,7 +129,7 @@
       "legislature": "State Legislature — Assembly and Senate",
       "yourSeats": "Your seats",
       "seatValue": "{{chamber}} District {{district}} — {{name}}",
-      "threshold": "5% of the votes cast for Governor · a constitutional amendment needs {{amendment}} · Cal. Const. art. II §8(b), Elections Code §9035",
+      "threshold": "{{share}} of {{denominator}} in {{year}} · a constitutional amendment needs {{amendment}} · <0>{{citation}}</0>",
       "thresholdLead": "signatures qualify an initiative statute",
       "ledger": "What the state did",
       "whatDid": "What the state did",

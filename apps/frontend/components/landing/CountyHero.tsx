@@ -18,6 +18,12 @@ import { CountyRail } from "./CountyRail";
 import { MapModeToggle, type MapMode } from "./MapModeToggle";
 import { useFreshQuery } from "@/lib/use-fresh-query";
 import { defaultCountyOf } from "@/lib/region/default-county";
+import {
+  NO_RULES,
+  denominatorWords,
+  percent,
+  type InitiativeRules,
+} from "@/lib/region/initiative";
 
 const CYCLE_MS = 5000;
 
@@ -31,11 +37,15 @@ const CYCLE_MS = 5000;
  */
 export function CountyHero({
   shapes: serverShapes = null,
+  rules = NO_RULES,
 }: Readonly<{
   /** The county outlines, read on the server (app/page.tsx). */
   shapes?: RegionShapes | null;
+  /** The region's initiative rules, read on the server (#1559). */
+  rules?: InitiativeRules;
 }>) {
-  const { t } = useTranslation("landing");
+  const { t, i18n } = useTranslation("landing");
+  const law = rules.county;
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const reducedMotion = usePrefersReducedMotion();
   const hydrated = useHydrated();
@@ -108,8 +118,10 @@ export function CountyHero({
     >
       <div className="grid items-start gap-x-14 gap-y-7 lg:grid-cols-[minmax(0,1fr)_360px] lg:[grid-template-areas:'text_._''map_panel']">
         <div className="lg:[grid-area:text]">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-content-dim">
-            {t("counties.eyebrow")}
+          {/* The law the figures are computed under, as the region cites it
+              (#1559). Held at its height without one, so nothing moves. */}
+          <p className="min-h-[1rem] text-xs font-semibold uppercase tracking-[0.14em] text-content-dim">
+            {law?.citation}
           </p>
           <h1
             id="counties-heading"
@@ -118,7 +130,13 @@ export function CountyHero({
             {t("counties.heading")}
           </h1>
           <p className="mt-4 max-w-[58ch] text-lg leading-relaxed text-content-dim">
-            {t("counties.intro")}
+            {law
+              ? t("counties.intro", {
+                  citation: law.citation,
+                  share: percent(law.share, i18n.language),
+                  denominator: denominatorWords(t, law.denominator),
+                })
+              : t("counties.introPlain")}
           </p>
           <p className="mt-5 text-content-dim">{t("counties.prompt")}</p>
         </div>
