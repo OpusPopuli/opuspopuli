@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useGovernmentNames } from "@/lib/region/government-names";
 import {
   GET_COUNTY_THRESHOLDS,
   type CountyThresholdsData,
@@ -107,6 +108,7 @@ function DistrictsStep({
   next,
 }: Readonly<{ back: () => void; next: () => void }>) {
   const { t } = useTranslation("map");
+  const { boardMember } = useGovernmentNames();
   const label = useCountyLabel();
   const home = useHomeCounty();
 
@@ -117,7 +119,10 @@ function DistrictsStep({
       </ViewHeading>
       <p className="mt-2 text-content-dim">
         {home
-          ? t("where.districts.body", { county: label(home.name) })
+          ? t("where.districts.body", {
+              county: label(home.name),
+              boardMember,
+            })
           : t("where.districts.bodyNoCounty")}
       </p>
       <div className="mt-6">
@@ -137,6 +142,7 @@ function DistrictsStep({
 
 function DoneStep() {
   const { t } = useTranslation("map");
+  const { boardMember } = useGovernmentNames();
   const label = useCountyLabel();
   const { jurisdictions } = useJurisdictions();
   const home = useHomeCounty();
@@ -156,7 +162,7 @@ function DoneStep() {
       ) : (
         <p className="mt-2 text-content-dim">
           {county
-            ? t("where.done.countyOnly", { county })
+            ? t("where.done.countyOnly", { county, boardMember })
             : t("where.done.nothing")}
         </p>
       )}

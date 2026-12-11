@@ -59,7 +59,10 @@ describe('remapSql', () => {
     )!;
     const sql = remapSql(jurisdictions);
     expect(sql).toContain('THEN k0.id WHEN k1.id IS NOT NULL');
-    expect(sql).toContain('k0."ocd_id" = l."ocd_id"');
+    // An OCD id is one map's (#1494): matched with its vintage.
+    expect(sql).toContain(
+      'k0."ocd_id" = l."ocd_id" AND k0."vintage" = l."vintage"',
+    );
     expect(sql).toContain('k1."fips_code" = l."fips_code"');
   });
 });
@@ -70,9 +73,9 @@ describe('remapSql identity', () => {
       (r) => r.target === 'jurisdictions',
     )!;
     const sql = remapSql(jurisdictions);
-    // Matched by FIPS, but both rows carry an OCD ID and they differ.
+    // Matched by FIPS, but both rows carry an OCD ID (and map) and they differ.
     expect(sql).toContain(
-      '(l."ocd_id" IS NOT NULL AND k1."ocd_id" IS NOT NULL AND (l."ocd_id") IS DISTINCT FROM (k1."ocd_id"))',
+      '(l."ocd_id", l."vintage") IS DISTINCT FROM (k1."ocd_id", k1."vintage")',
     );
     expect(sql).toContain('AS conflict');
   });

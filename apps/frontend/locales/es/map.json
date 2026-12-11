@@ -36,7 +36,7 @@
       "title": "Lo que puedes hacer",
       "nextMeeting": "Próxima reunión de la junta",
       "agenda": "Agenda",
-      "yourSupervisor": "Tu miembro de la junta",
+      "yourSupervisor": "Tu {{boardMember}}",
       "yourBoard": "Tu junta: escribe a cualquier miembro",
       "legislators": "Tus legisladores estatales",
       "seat": "{{chamber}}, distrito {{district}}",
@@ -61,26 +61,15 @@
     "voice": {
       "title": "Hasta dónde llega tu voz",
       "lead": "Cada punto son {{residents}} residentes que comparten un mismo cargo electo.",
-      "perSeat": "Cada supervisor",
-      "chambers": {
-        "STATE_ASSEMBLY_DISTRICT": "Cada miembro de la Asamblea estatal",
-        "STATE_SENATE_DISTRICT": "Cada senador estatal"
-      },
-      "chamberNames": {
-        "STATE_ASSEMBLY_DISTRICT": "de la Asamblea",
-        "STATE_SENATE_DISTRICT": "del Senado"
-      },
+      "each": "Cada {{member}}",
       "about": "unos {{value}}",
-      "times": {
-        "STATE_ASSEMBLY_DISTRICT": "Cada miembro de la Asamblea estatal responde ante unas {{times}} veces más personas que cada supervisor de aquí.",
-        "STATE_SENATE_DISTRICT": "Cada senador estatal responde ante unas {{times}} veces más personas que cada supervisor de aquí."
-      },
-      "working_one": "Cada supervisor: la población del condado, {{population}}, dividida entre su {{count}} escaño.",
-      "working_other": "Cada supervisor: la población del condado, {{population}}, dividida entre sus {{count}} escaños.",
-      "workingState": "{{member}}: la población de {{state}}, {{population}}, dividida entre sus {{districts}} distritos {{chamber}}, al millar más cercano.",
+      "times": "Cada {{member}} responde ante unas {{times}} veces más personas que cada {{boardMember}} de aquí.",
+      "working_one": "Cada {{boardMember}}: la población del condado, {{population}}, dividida entre su {{count}} escaño.",
+      "working_other": "Cada {{boardMember}}: la población del condado, {{population}}, dividida entre sus {{count}} escaños.",
+      "workingState": "Cada {{member}}: la población de {{state}}, {{population}}, dividida entre los {{districts}} distritos de su {{chamber}}, al millar más cercano.",
       "populationSource": "Población",
       "nextMeeting": "Tu próxima oportunidad de ser escuchado",
-      "workingStateUnnamed": "{{member}}: la población del estado, {{population}}, dividida entre sus {{districts}} distritos {{chamber}}, al millar más cercano."
+      "workingStateUnnamed": "Cada {{member}}: la población del estado, {{population}}, dividida entre los {{districts}} distritos de su {{chamber}}, al millar más cercano."
     },
     "board": {
       "title_one": "La junta: {{count}} escaño",
@@ -94,7 +83,7 @@
       "yourMove": "Lo que puedes hacer",
       "visitor": {
         "title": "¿Es este tu condado?",
-        "body": "Lo que puedes hacer está en la página de tu propio condado, con tu propio supervisor.",
+        "body": "Lo que puedes hacer está en la página de tu propio condado, con tu propio {{boardMember}}.",
         "goHome": "Ir a tu condado",
         "where": "Dinos dónde vives"
       },
@@ -127,7 +116,7 @@
         "largest": "{{area}} es el área más grande, con {{amount}}.",
         "working": "El gasto de cada área dividido entre el total del condado, {{total}}, en dólares enteros que suman $100.",
         "move": {
-          "title": "Dile a tu supervisor qué te importa",
+          "title": "Dile a tu {{boardMember}} qué te importa",
           "body": "Dile en qué quisieras que el condado gaste más, o menos. También puedes hablar durante el comentario público en una reunión de la junta.",
           "effort": "Unos 10 minutos"
         },
@@ -146,7 +135,7 @@
         "outsideShare": "El {{share}} de los residentes vive fuera de cualquier ciudad.",
         "rent": "alquiler mensual mediano",
         "move": {
-          "title": "Dile a tu supervisor qué debería construirse",
+          "title": "Dile a tu {{boardMember}} qué debería construirse",
           "body": "Escribe sobre la vivienda y el uso del suelo que quieres ver. También puedes hablar durante el comentario público en una reunión de la junta.",
           "effort": "Unos 10 minutos"
         }
@@ -284,13 +273,13 @@
     },
     "districts": {
       "title": "Tus distritos (opcional)",
-      "body": "{{county}} está elegido. Tu ubicación o una dirección también encuentra a tu supervisor y a tus legisladores estatales. Se usa una vez para buscarlos y luego se descarta.",
+      "body": "{{county}} está elegido. Tu ubicación o una dirección también encuentra a tu {{boardMember}} y a tus legisladores estatales. Se usa una vez para buscarlos y luego se descarta.",
       "bodyNoCounty": "Tu ubicación o una dirección encuentra tu condado y tus distritos. Se usa una vez para buscarlos y luego se descarta.",
       "skip": "Saltar este paso"
     },
     "done": {
       "title": "Tus distritos",
-      "countyOnly": "Elegiste {{county}}. Agrega tu dirección cuando quieras, desde tu ubicación arriba en la página, para ver a tu supervisor y a tus legisladores.",
+      "countyOnly": "Elegiste {{county}}. Agrega tu dirección cuando quieras, desde tu ubicación arriba en la página, para ver a tu {{boardMember}} y a tus legisladores.",
       "nothing": "Todavía no has dicho dónde vives. Igual puedes ver todos los condados.",
       "kept": "Solo se guardan el código de tu condado y los identificadores de tus distritos, en este dispositivo. Bórralos cuando quieras desde tu ubicación arriba en la página.",
       "toCounty": "Ir a {{county}}",

@@ -18,6 +18,35 @@ import type {
 
 expect.extend(toHaveNoViolations);
 
+/**
+ * The region's names for its government (#1557), as its config declares
+ * them; null where it declares none.
+ */
+let mockGovernment: unknown = {
+  chambers: [
+    {
+      districtType: "STATE_ASSEMBLY_DISTRICT",
+      chamber: { en: "Assembly", es: "Asamblea" },
+      member: {
+        en: "state Assembly member",
+        es: "miembro de la Asamblea estatal",
+      },
+    },
+    {
+      districtType: "STATE_SENATE_DISTRICT",
+      chamber: { en: "Senate", es: "Senado" },
+      member: { en: "state senator", es: "senador estatal" },
+    },
+  ],
+  countyBoard: {
+    name: { en: "Board of Supervisors", es: "Junta de Supervisores" },
+    member: { en: "supervisor", es: "supervisor" },
+  },
+};
+jest.mock("@/components/civics/CivicsContext", () => ({
+  useCivics: () => ({ government: mockGovernment }),
+}));
+
 const POPULATION: CountyStatistic = {
   metric: "population",
   value: 484_022,
@@ -70,6 +99,16 @@ const shares = () =>
   within(screen.getByTestId("voice-shares"))
     .getAllByRole("term")
     .map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+
+const renderVoice = () =>
+  render(
+    <VoiceSection
+      voice={VOICE}
+      countyFips="06097"
+      meeting={null}
+      showComment
+    />,
+  );
 
 describe("VoiceSection (#1553)", () => {
   afterEach(async () => {
@@ -262,6 +301,39 @@ describe("VoiceSection (#1553)", () => {
       screen.getByRole("heading", { name: "Hasta dónde llega tu voz" }),
     ).toBeInTheDocument();
     expect(shares()[2]).toBe("Cada senador estatal: unos 990,000");
+  });
+
+  describe("a region that names none of its government (#1557)", () => {
+    let named: unknown;
+    beforeEach(() => {
+      named = mockGovernment;
+      mockGovernment = null;
+    });
+    afterEach(async () => {
+      mockGovernment = named;
+      await i18n.changeLanguage("en");
+    });
+
+    it("says what each official is in general terms, not another state's", () => {
+      renderVoice();
+      const shares = screen.getByTestId("voice-shares");
+
+      expect(within(shares).getByText("Each board member")).toBeInTheDocument();
+      expect(
+        within(shares).getByText("Each member of the state's lower house"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Assembly|senator|supervisor/)).toBeNull();
+    });
+
+    it("says it in Spanish too", async () => {
+      await i18n.changeLanguage("es");
+      renderVoice();
+
+      expect(screen.getByText("Cada miembro de la junta")).toBeInTheDocument();
+      expect(
+        screen.getByText("Cada miembro de la cámara alta estatal"),
+      ).toBeInTheDocument();
+    });
   });
 
   it("has no accessibility violations", async () => {

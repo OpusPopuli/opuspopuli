@@ -194,6 +194,32 @@ describe('RegionQueryService — query methods', () => {
     service = module.get<RegionQueryService>(RegionQueryService);
   });
 
+  describe('getGovernmentNames (#1557)', () => {
+    it("reads the names from the region's config", async () => {
+      mockDb.regionPlugin.findUnique.mockResolvedValue({
+        config: {
+          countyBoard: {
+            name: { en: 'County Commission' },
+            member: { en: 'commissioner' },
+          },
+        },
+      } as never);
+
+      const names = await service.getGovernmentNames('state-one');
+
+      expect(names.countyBoard?.member.en).toBe('commissioner');
+    });
+
+    it('leaves the names out, rather than fail regionInfo, when they cannot be read', async () => {
+      mockDb.regionPlugin.findUnique.mockRejectedValue(new Error('db down'));
+
+      await expect(service.getGovernmentNames('state-one')).resolves.toEqual({
+        chambers: [],
+        countyBoard: null,
+      });
+    });
+  });
+
   describe('getPropositions', () => {
     it('should return paginated propositions', async () => {
       const mockItems = [
@@ -1915,10 +1941,10 @@ describe('RegionQueryService — getMyCountySupervisors (#1136)', () => {
       await service.getCountySupervisorsAt(['c', 'c', 's']);
       expect(mockDb.jurisdiction.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
+          where: expect.objectContaining({
             id: { in: ['c', 's'] },
             type: { in: ['COUNTY', 'COUNTY_SUPERVISOR_DISTRICT'] },
-          },
+          }),
         }),
       );
     });

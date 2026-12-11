@@ -12,6 +12,9 @@ import { staggeredCron } from './cadence.utils';
 
 const DAILY_CRON = '0 2 * * *';
 
+/** Daily at 00:15 UTC: redraw the shapes if a map has taken effect (#1494). */
+export const BOUNDARIES_REDRAW_CRON = '15 0 * * *';
+
 @Injectable()
 export class RegionSyncScheduler implements OnApplicationBootstrap {
   private readonly logger = new Logger(RegionSyncScheduler.name, {
@@ -149,6 +152,21 @@ export class RegionSyncScheduler implements OnApplicationBootstrap {
         );
       }
     }
+
+    // The maps in effect change by date (#1494): a redistricting's map takes
+    // over on its day. A daily, unforced boundaries job redraws the shapes
+    // when they have, and otherwise finds the build current and does
+    // nothing; the boundaries themselves stay loaded. Just after the UTC day
+    // turns, the day the switch is by.
+    await this.registerSourceScheduler(
+      'boundaries-redraw-cron',
+      BOUNDARIES_REDRAW_CRON,
+      {
+        triggerSource: TRIGGER_SOURCE.CRON,
+        dataTypes: ['boundaries'],
+      },
+      registeredKeys,
+    );
 
     await this.removeStaleSchedulers(registeredKeys);
   }

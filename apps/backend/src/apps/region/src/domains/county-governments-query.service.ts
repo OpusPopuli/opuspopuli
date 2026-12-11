@@ -1,4 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { inEffectSql } from 'src/common/geocoding/in-effect';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import {
   type JurisdictionLevelGQL,
@@ -93,6 +94,7 @@ export class CountyGovernmentsQueryService {
           FROM jurisdictions j, c
          WHERE j.type::text = ANY(${[JurisdictionTypeGQL.CITY, ...SCHOOL_DISTRICT_TYPES]}::text[])
            AND j.boundary && c.boundary
+           AND ${inEffectSql('j')}
       )
       SELECT d.id, d.name, d.type, d.level, d.state_code, d.fips_code, d.ocd_id
         FROM candidates d, c

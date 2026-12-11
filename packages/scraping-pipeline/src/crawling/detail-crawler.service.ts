@@ -34,6 +34,7 @@ import {
 import { ExtractionProvider } from "@opuspopuli/extraction-provider";
 import { extractStructuredArray } from "../extraction/structured-extractor.js";
 import { extractAgSummary } from "./ag-summary.js";
+import { titleAndSummaryMarkersOf } from "./document-markers.js";
 
 /** Maximum detail pages to fetch per source per sync (safety limit against runaway crawling) */
 const MAX_DETAIL_PAGES = 500;
@@ -119,6 +120,17 @@ export class DetailCrawlerService {
     );
     if (items.length === 0) return rawResult;
 
+    // How these documents are worded is the region's (#1560). A source that
+    // declares no preamble has its summary documents left unfetched, rather
+    // than read by another region's wording and parsed to nothing.
+    const markers = titleAndSummaryMarkersOf(source.titleAndSummary);
+    if (!markers) {
+      rawResult.warnings.push(
+        `${items.length} title-and-summary document(s) not read: ${source.url} declares no titleAndSummary.preamble`,
+      );
+      return rawResult;
+    }
+
     this.logger.log(
       `Fetching ${items.length} Attorney General title-and-summary PDF(s)`,
     );
@@ -139,6 +151,7 @@ export class DetailCrawlerService {
           // fetch would point every citation at the wrong document.
           const { text, reason } = extractAgSummary(
             (await this.fetchDetailContent(url, archive)).content,
+            markers,
           );
           if (text) {
             item.summary = text;

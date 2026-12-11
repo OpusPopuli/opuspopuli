@@ -26,7 +26,25 @@ describe('PropositionsSyncService — digest summary backfill (#1261)', () => {
     'require repayment of outstanding budgetary obligations, as specified. ' +
     'Resolved by the Assembly, the Senate concurring';
 
-  async function build(rows: unknown[]) {
+  /** The region that ingested the rows, with its digest markers (#1560). */
+  const REGION = {
+    name: 'state-one',
+    config: {
+      dataSources: [
+        { dataType: 'meetings', url: 'https://example.gov/agendas' },
+        {
+          dataType: 'propositions',
+          url: 'https://elections.example.gov/measures',
+          legislativeDigest: {
+            start: 'LEGISLATIVE\\s+COUNSE\\S*\\s+DIGEST',
+            end: '\\bResolved\\s+by\\s+the\\b',
+          },
+        },
+      ],
+    },
+  };
+
+  async function build(rows: unknown[], regions: unknown[] = [REGION]) {
     const update = jest.fn().mockResolvedValue({});
     const invalidateCache = jest.fn().mockResolvedValue(undefined);
     const embedMissing = jest.fn().mockResolvedValue({
@@ -54,6 +72,9 @@ describe('PropositionsSyncService — digest summary backfill (#1261)', () => {
               ),
               update,
             },
+            regionPlugin: {
+              findMany: jest.fn().mockResolvedValue(regions),
+            },
           },
         },
         { provide: RegionCacheService, useValue: { invalidateCache } },
@@ -74,7 +95,29 @@ describe('PropositionsSyncService — digest summary backfill (#1261)', () => {
     title: "Save for California's Future Act",
     summary: null,
     fullText: DIGEST_TEXT,
+    regionPluginName: 'state-one',
     ...over,
+  });
+
+  it('leaves a row whose region declares no digest markers (#1560)', async () => {
+    // Another region's documents are not read by this one's wording.
+    const { service, update } = await build(
+      [row()],
+      [{ name: 'state-one', config: { dataSources: [] } }],
+    );
+    const warn = jest
+      .spyOn(
+        (service as unknown as { logger: { warn: () => void } }).logger,
+        'warn',
+      )
+      .mockImplementation(() => undefined);
+
+    await expect(service.backfillSummariesFromDigest()).resolves.toBe(0);
+    expect(update).not.toHaveBeenCalled();
+    // Visible, so a config not re-synced after deploy isn't read as "done".
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('declares no legislativeDigest markers'),
+    );
   });
 
   it('writes a digest over a blank summary', async () => {

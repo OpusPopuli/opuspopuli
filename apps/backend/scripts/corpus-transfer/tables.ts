@@ -230,7 +230,9 @@ export const REMAPPED_REFERENCES: readonly RemappedReference[] = [
     table: 'user_jurisdictions',
     column: 'jurisdiction_id',
     target: 'jurisdictions',
-    naturalKeys: [['ocd_id'], ['fips_code']],
+    // An OCD id is one map's (#1494): a redistricting keeps the same ids
+    // under a new map, so the map is part of the key.
+    naturalKeys: [['ocd_id', 'vintage'], ['fips_code']],
   },
 ];
 

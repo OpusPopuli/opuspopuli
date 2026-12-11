@@ -1,4 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { inEffectWhere } from 'src/common/geocoding/in-effect';
+import { governmentNamesOf } from './government-names';
+import type { GovernmentNamesModel } from './models/government-names.model';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import { DataType } from '@opuspopuli/region-provider';
 
@@ -550,6 +553,27 @@ export class RegionQueryService {
   }
 
   // ─── Civics data ──────────────────────────────────────────────────────────────
+
+  /**
+   * What a region calls its government (#1557), from its plugin's config.
+   * Nothing named where the region has no plugin record.
+   */
+  async getGovernmentNames(regionId: string): Promise<GovernmentNamesModel> {
+    try {
+      const plugin = await this.db.regionPlugin.findUnique({
+        where: { name: regionId },
+        select: { config: true },
+      });
+      return governmentNamesOf(plugin?.config ?? null);
+    } catch (error) {
+      // Every page reads regionInfo: a failed lookup leaves the names out,
+      // and the copy says something generic, rather than fail the query.
+      this.logger.warn(
+        `Government names for ${regionId} not read: ${(error as Error).message}`,
+      );
+      return governmentNamesOf(null);
+    }
+  }
 
   async getCivicsData(regionId: string): Promise<CivicsBlockModel | null> {
     const rows = await this.db.civicsBlock.findMany({
@@ -1719,7 +1743,7 @@ export class RegionQueryService {
       where: {
         userId,
         userAddress: { isPrimary: true },
-        jurisdiction: { type: 'COUNTY' },
+        jurisdiction: { type: 'COUNTY', ...inEffectWhere() },
       },
       include: { jurisdiction: { select: { fipsCode: true } } },
     });
@@ -1732,7 +1756,10 @@ export class RegionQueryService {
         where: {
           userId,
           userAddress: { isPrimary: true },
-          jurisdiction: { type: 'COUNTY_SUPERVISOR_DISTRICT' },
+          jurisdiction: {
+            type: 'COUNTY_SUPERVISOR_DISTRICT',
+            ...inEffectWhere(),
+          },
         },
         include: { jurisdiction: { select: { name: true } } },
       });
@@ -1757,6 +1784,7 @@ export class RegionQueryService {
       where: {
         id: { in: [...new Set(jurisdictionIds)] },
         type: { in: ['COUNTY', 'COUNTY_SUPERVISOR_DISTRICT'] },
+        ...inEffectWhere(),
       },
       select: { type: true, fipsCode: true, name: true },
       orderBy: [{ fipsCode: 'asc' }, { name: 'asc' }],
@@ -1837,7 +1865,10 @@ export class RegionQueryService {
       this.db.jurisdictionShape.count({
         where: {
           frame: { jurisdiction: { fipsCode, type: 'COUNTY' } },
-          jurisdiction: { type: 'COUNTY_SUPERVISOR_DISTRICT' },
+          jurisdiction: {
+            type: 'COUNTY_SUPERVISOR_DISTRICT',
+            ...inEffectWhere(),
+          },
         },
       }),
     ]);
@@ -2556,7 +2587,13 @@ export class RegionQueryService {
     }>[]
   > {
     return this.db.userJurisdiction.findMany({
-      where: { userId, userAddress: { isPrimary: true } },
+      // Every map's districts are stored at resolution; the reader sees the
+      // ones in effect today, so they move to a new map on its day (#1494).
+      where: {
+        userId,
+        userAddress: { isPrimary: true },
+        jurisdiction: inEffectWhere(),
+      },
       include: {
         jurisdiction: {
           include: { parent: true },

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { inEffectWhere } from 'src/common/geocoding/in-effect';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import { GraphQLError } from 'graphql';
 import {
@@ -104,7 +105,9 @@ export class PublicJurisdictionService {
   async byIds(ids: readonly string[]): Promise<JurisdictionWithParent[]> {
     if (ids.length === 0) return [];
     return this.db.jurisdiction.findMany({
-      where: { id: { in: [...new Set(ids)] } },
+      // In effect today only (#1494): a district of a map not yet, or no
+      // longer, in force is never shown.
+      where: { id: { in: [...new Set(ids)] }, ...inEffectWhere() },
       include: { parent: true },
       orderBy: [{ level: 'asc' }, { type: 'asc' }, { name: 'asc' }],
     });

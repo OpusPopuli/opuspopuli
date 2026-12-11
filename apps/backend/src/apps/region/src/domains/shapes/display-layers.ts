@@ -1,7 +1,29 @@
 import type {
   BoundarySourcesConfig,
+  GeoportalLayerConfig,
   TigerLayerConfig,
 } from '@opuspopuli/region-provider';
+
+/** A layer the maps are drawn from: a TIGER display source, or a geoportal
+ * layer drawn from itself (#1494). */
+export type DisplayLayer = TigerLayerConfig | GeoportalLayerConfig;
+
+/** How a display layer is named in a log line. */
+export function displayLayerLabel(layer: DisplayLayer): string {
+  if ('display' in layer && layer.display) return layer.display.layerName;
+  if ('sourceName' in layer && layer.sourceName) return layer.sourceName;
+  return 'url' in layer ? layer.url : '';
+}
+
+/** Every layer the maps are drawn from, in config order. */
+export function displayLayersOf(
+  groups: BoundarySourcesConfig[],
+): DisplayLayer[] {
+  return groups.flatMap((g) => [
+    ...(g.tigerLayers ?? []).filter((l) => l.display),
+    ...(g.geoportalLayers ?? []).filter((l) => l.drawn),
+  ]);
+}
 
 /**
  * Display layers whose rows can't be told apart (#1475).
@@ -19,13 +41,11 @@ import type {
  * (`src/cli/lib/display-layers.ts`). Change both together.
  */
 export function ambiguousDisplayLayers(groups: BoundarySourcesConfig[]): {
-  layers: Set<TigerLayerConfig>;
+  layers: Set<DisplayLayer>;
   clashes: string[];
 } {
-  const withDisplay = groups.flatMap((g) =>
-    (g.tigerLayers ?? []).filter((l) => l.display),
-  );
-  const layers = new Set<TigerLayerConfig>();
+  const withDisplay = displayLayersOf(groups);
+  const layers = new Set<DisplayLayer>();
   const clashes: string[] = [];
   withDisplay.forEach((a, i) => {
     for (const b of withDisplay.slice(i + 1)) {
@@ -36,8 +56,8 @@ export function ambiguousDisplayLayers(groups: BoundarySourcesConfig[]): {
         layers.add(a);
         layers.add(b);
         clashes.push(
-          `${a.jurisdictionType} display layers '${a.display?.layerName}' (prefix '${pa}') ` +
-            `and '${b.display?.layerName}' (prefix '${pb}') claim the same rows`,
+          `${a.jurisdictionType} display layers '${displayLayerLabel(a)}' (prefix '${pa}') ` +
+            `and '${displayLayerLabel(b)}' (prefix '${pb}') claim the same rows`,
         );
       }
     }

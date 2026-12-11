@@ -116,6 +116,7 @@ describe('TigerFetcher', () => {
       expect(rows[0]).toEqual({
         name: 'Alameda County', // verbatim — no nameTemplate
         type: 'COUNTY',
+        vintage: '',
         level: 'COUNTY',
         stateCode: 'CA',
         fipsCode: '06001',

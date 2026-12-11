@@ -15,6 +15,7 @@ import {
   type BoundaryRow,
   type GeoJSONFeature,
   type RegionContext,
+  validityOf,
 } from './arcgis.utils';
 
 /**
@@ -131,6 +132,7 @@ export class TigerFetcher {
         ocdIdSegment: layer.ocdIdSegment,
         nameTemplate: layer.nameTemplate,
         sourceLabel,
+        validity: validityOf(layer),
       },
       this.logger,
     );

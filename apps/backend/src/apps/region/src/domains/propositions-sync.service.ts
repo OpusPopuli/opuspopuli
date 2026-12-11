@@ -1,8 +1,10 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+  DataType,
   METRICS_OBSERVER,
   PipelineMetric,
   PipelineStage,
+  type DataSourceConfig,
   type MetricsObserver,
 } from '@opuspopuli/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
@@ -24,6 +26,8 @@ import { propositionSyncTracker } from './sync-phase-logger';
 import {
   detectSummaryEcho,
   extractLegislativeDigest,
+  legislativeDigestMarkersOf,
+  type LegislativeDigestMarkers,
 } from '@opuspopuli/scraping-pipeline';
 import { rowProvenance } from './row-provenance';
 import { SourceVersionService } from './source-version.service';
@@ -503,6 +507,88 @@ export class PropositionsSyncService {
   }
 
   /**
+   * Each region's digest markers (#1560): from the first of its proposition
+   * sources that declares them, by region plugin name.
+   */
+  private async digestMarkersByRegion(
+    regions: readonly string[],
+  ): Promise<Map<string, LegislativeDigestMarkers>> {
+    if (regions.length === 0) return new Map();
+    const plugins = await this.db.regionPlugin.findMany({
+      where: { name: { in: [...new Set(regions)] } },
+      select: { name: true, config: true },
+    });
+    return new Map(
+      plugins.flatMap((plugin) => {
+        const sources =
+          (plugin.config as { dataSources?: DataSourceConfig[] } | null)
+            ?.dataSources ?? [];
+        const markers = sources
+          .filter((s) => s.dataType === DataType.PROPOSITIONS)
+          .map((s) => legislativeDigestMarkersOf(s.legislativeDigest))
+          .find((m) => m !== null);
+        return markers ? [[plugin.name, markers] as const] : [];
+      }),
+    );
+  }
+
+  /** Report a backfill that wrote, re-embed what it rewrote, drop the cache. */
+  private async afterBackfill(
+    written: number,
+    degraded: number,
+    examined: number,
+  ): Promise<void> {
+    this.logger.log(
+      `Propositions: backfilled ${written} summary(ies) from the Legislative ` +
+        `Counsel's Digest of ${examined} row(s) examined` +
+        (degraded > 0 ? `; ${degraded} carry a dropped fraction glyph` : ''),
+    );
+    if (this.propositionEmbedding) {
+      const embedded = await this.propositionEmbedding.embedMissing();
+      this.logger.log(
+        `Propositions: re-embedded ${embedded.embedded} row(s) after the backfill`,
+      );
+    }
+    if (this.cacheService) {
+      await this.cacheService.invalidateCache('propositions:');
+    }
+  }
+
+  /**
+   * One row's summary from the digest in its stored `fullText`, written if
+   * found. `degraded` when the source OCR dropped a fraction glyph, so a
+   * number in the summary reads as a bare "%".
+   */
+  private async repairFromDigest(
+    prop: { id: string; externalId: string | null },
+    markers: LegislativeDigestMarkers,
+  ): Promise<'written' | 'degraded' | 'skipped'> {
+    const stored = await this.db.proposition.findUnique({
+      where: { id: prop.id },
+      select: { fullText: true },
+    });
+    const { text, droppedFraction } = extractLegislativeDigest(
+      stored?.fullText ?? '',
+      markers,
+      prop.externalId ?? undefined,
+    );
+    if (!text) return 'skipped';
+
+    await this.db.proposition.update({
+      where: { id: prop.id },
+      data: { summary: text },
+    });
+    if (!droppedFraction) return 'written';
+    // Never repaired, always reported — a vote threshold is the number that
+    // must not be guessed (#1266).
+    this.logger.warn(
+      `Propositions: digest for ${String(prop.externalId)} has a percent ` +
+        `sign with no number — the source PDF's OCR dropped a fraction glyph`,
+    );
+    return 'degraded';
+  }
+
+  /**
    * Backfill `summary` from the Legislative Counsel's Digest already stored
    * on `fullText` (#1261).
    *
@@ -548,60 +634,48 @@ export class PropositionsSyncService {
     // read the text only for those.
     const rows = await this.db.proposition.findMany({
       where: { deletedAt: null, fullText: { not: null } },
-      select: { id: true, externalId: true, title: true, summary: true },
+      select: {
+        id: true,
+        externalId: true,
+        title: true,
+        summary: true,
+        regionPluginName: true,
+      },
       ...(limit && limit > 0 ? { take: limit } : {}),
     });
     const candidates = rows.filter((r) =>
       this.needsSummaryRepair(r.title, r.summary),
     );
+    // Where the digest sits is the wording of the region that ingested the
+    // row (#1560); a row whose region declares none is left alone.
+    const markersByRegion = await this.digestMarkersByRegion(
+      candidates.map((c) => c.regionPluginName),
+    );
 
     let written = 0;
     let degraded = 0;
+    let unmarked = 0;
     for (const prop of candidates) {
-      const stored = await this.db.proposition.findUnique({
-        where: { id: prop.id },
-        select: { fullText: true },
-      });
-
-      const { text, droppedFraction } = extractLegislativeDigest(
-        stored?.fullText ?? '',
-        prop.externalId ?? undefined,
-      );
-      if (!text) continue;
-
-      await this.db.proposition.update({
-        where: { id: prop.id },
-        data: { summary: text },
-      });
+      const markers = markersByRegion.get(prop.regionPluginName);
+      if (!markers) {
+        unmarked += 1;
+        continue;
+      }
+      const outcome = await this.repairFromDigest(prop, markers);
+      if (outcome === 'skipped') continue;
       written += 1;
-      if (droppedFraction) {
-        degraded += 1;
-        // The source OCR dropped a fraction glyph, so a number in this
-        // summary reads as a bare "%". Never repaired, always reported — a
-        // vote threshold is the number that must not be guessed (#1266).
-        this.logger.warn(
-          `Propositions: digest for ${String(prop.externalId)} has a percent ` +
-            `sign with no number — the source PDF's OCR dropped a fraction glyph`,
-        );
-      }
+      if (outcome === 'degraded') degraded += 1;
     }
 
-    if (written > 0) {
-      this.logger.log(
-        `Propositions: backfilled ${written} summary(ies) from the Legislative ` +
-          `Counsel's Digest of ${rows.length} row(s) examined` +
-          (degraded > 0 ? `; ${degraded} carry a dropped fraction glyph` : ''),
+    if (unmarked > 0) {
+      // Visible, so a region config not yet re-synced after a deploy isn't
+      // read as "nothing to repair".
+      this.logger.warn(
+        `Propositions: ${unmarked} row(s) need a summary, but their region ` +
+          'declares no legislativeDigest markers; left unrepaired (#1560)',
       );
-      if (this.propositionEmbedding) {
-        const embedded = await this.propositionEmbedding.embedMissing();
-        this.logger.log(
-          `Propositions: re-embedded ${embedded.embedded} row(s) after the backfill`,
-        );
-      }
-      if (this.cacheService) {
-        await this.cacheService.invalidateCache('propositions:');
-      }
     }
+    if (written > 0) await this.afterBackfill(written, degraded, rows.length);
     return written;
   }
 

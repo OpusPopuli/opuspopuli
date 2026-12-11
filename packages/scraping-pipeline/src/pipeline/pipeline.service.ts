@@ -44,6 +44,7 @@ import { PdfExtractHandler } from "../handlers/pdf-extract.handler.js";
 import { MinutesIngestHandler } from "../handlers/minutes-ingest.handler.js";
 import { DetailCrawlerService } from "../crawling/detail-crawler.service.js";
 import { extractLegislativeDigest } from "../crawling/legislative-digest.js";
+import { legislativeDigestMarkersOf } from "../crawling/document-markers.js";
 import { LinkDiscoveryService } from "../crawling/link-discovery.service.js";
 import {
   MANIFEST_MISSING_CALLBACK,
@@ -149,6 +150,16 @@ function preserveSourceVersionIds<T>(
 /** Surfaced on the result, so a heal that could not run is not silent. */
 const HEAL_FAILED =
   "Self-heal re-analysis failed — kept this run's result; the reason is in the warning log";
+
+/** A blank summary, with detail text a digest could come from (#1261). */
+function needsDigest(
+  item: Record<string, unknown>,
+): item is Record<string, unknown> & { fullText: string } {
+  const summary = typeof item.summary === "string" ? item.summary : "";
+  return (
+    !summary.trim() && typeof item.fullText === "string" && !!item.fullText
+  );
+}
 
 @Injectable()
 export class ScrapingPipelineService {
@@ -855,7 +866,7 @@ export class ScrapingPipelineService {
       );
     }
     if (source.dataType === DataType.PROPOSITIONS) {
-      this.deriveSummariesFromDigest(result);
+      this.deriveSummariesFromDigest(result, source);
     }
     return result;
   }
@@ -874,18 +885,34 @@ export class ScrapingPipelineService {
    * eight live Secretary of State rows: five held a title echo and three were
    * empty; all eight yield a digest of 441-5,780 characters.
    */
-  private deriveSummariesFromDigest(result: RawExtractionResult): void {
+  private deriveSummariesFromDigest(
+    result: RawExtractionResult,
+    source: DataSourceConfig,
+  ): void {
+    // Where the digest sits is the region's wording (#1560): a source that
+    // declares none derives no summary from it.
+    const markers = legislativeDigestMarkersOf(source.legislativeDigest);
+    if (!markers) {
+      const waiting = result.items.filter(needsDigest).length;
+      // Visible, so a region config not yet re-synced isn't read as
+      // "nothing to derive".
+      if (waiting > 0) {
+        result.warnings.push(
+          `${waiting} item(s) without a summary: ${source.url} declares no legislativeDigest markers`,
+        );
+      }
+      return;
+    }
     let written = 0;
     let truncatedCount = 0;
     for (const item of result.items) {
-      const summary = typeof item.summary === "string" ? item.summary : "";
-      if (summary.trim()) continue;
-      if (typeof item.fullText !== "string" || !item.fullText) continue;
+      if (!needsDigest(item)) continue;
 
       const billId =
         typeof item.externalId === "string" ? item.externalId : undefined;
       const { text, droppedFraction, truncated } = extractLegislativeDigest(
         item.fullText,
+        markers,
         billId,
       );
       if (!text) continue;

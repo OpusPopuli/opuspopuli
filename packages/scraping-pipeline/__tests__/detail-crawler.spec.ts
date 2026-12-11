@@ -1,4 +1,5 @@
 import { DetailCrawlerService } from "../src/crawling/detail-crawler.service";
+import { CALIFORNIA_TITLE_AND_SUMMARY_CONFIG } from "./fixtures/california-markers";
 
 // Use type-only import — real ExtractionProvider needs NestJS DI
 type ExtractionProvider = {
@@ -83,6 +84,52 @@ describe("DetailCrawlerService", () => {
     mockExtraction = createMockExtraction();
     mockLlm = createMockLlm();
     crawler = new DetailCrawlerService(mockExtraction as any);
+  });
+
+  describe("enrichSummaries — the region's title-and-summary (#1560)", () => {
+    const AG_TEXT =
+      "July 14, 2026 Initiative 26-0004 The Attorney General of California " +
+      "has prepared the following title and summary of the chief purpose and " +
+      "points of the proposed measure: REPEALS OPEN PRIMARY. INITIATIVE " +
+      "CONSTITUTIONAL AMENDMENT. " +
+      "Repeals the law adopted by voters in 2010 and requires a new process. ".repeat(
+        6,
+      );
+    const items = () =>
+      createRawResult([
+        {
+          externalId: "26-0004",
+          summaryUrl: "https://example.com/initiatives/26-0004.pdf",
+        },
+      ]);
+
+    it("reads a summary by the source's declared preamble", async () => {
+      // A .pdf is read through the extraction provider's PDF text path.
+      (mockExtraction as unknown as Record<string, jest.Mock>).fetchPdfText =
+        jest.fn().mockResolvedValue({ text: AG_TEXT });
+
+      const result = await crawler.enrichSummaries(
+        items(),
+        createSource({ titleAndSummary: CALIFORNIA_TITLE_AND_SUMMARY_CONFIG }),
+      );
+
+      expect(result.warnings).toEqual([]);
+      expect(String(result.items[0].summary)).toMatch(/^REPEALS OPEN PRIMARY/);
+    });
+
+    it("fetches nothing for a source that declares no preamble", async () => {
+      const result = await crawler.enrichSummaries(items(), createSource());
+
+      expect(mockExtraction.fetchWithRetry).not.toHaveBeenCalled();
+      expect(
+        (mockExtraction as unknown as Record<string, jest.Mock | undefined>)
+          .fetchPdfText,
+      ).toBeUndefined();
+      expect(result.items[0].summary).toBeUndefined();
+      expect(result.warnings.join(" ")).toMatch(
+        /declares no titleAndSummary\.preamble/,
+      );
+    });
   });
 
   describe("enrichItems", () => {
