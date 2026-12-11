@@ -215,5 +215,17 @@
       "registered_voters": "the registered voters",
       "votes_cast": "the ballots cast at the last general election"
     }
+  },
+  "government": {
+    "chamber": {
+      "STATE_ASSEMBLY_DISTRICT": "lower house",
+      "STATE_SENATE_DISTRICT": "upper house"
+    },
+    "member": {
+      "STATE_ASSEMBLY_DISTRICT": "member of the state's lower house",
+      "STATE_SENATE_DISTRICT": "member of the state's upper house"
+    },
+    "boardName": "County board",
+    "boardMember": "board member"
   }
 }

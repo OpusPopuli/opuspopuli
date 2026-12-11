@@ -215,5 +215,17 @@
       "registered_voters": "los votantes inscritos",
       "votes_cast": "las boletas emitidas en la última elección general"
     }
+  },
+  "government": {
+    "chamber": {
+      "STATE_ASSEMBLY_DISTRICT": "cámara baja",
+      "STATE_SENATE_DISTRICT": "cámara alta"
+    },
+    "member": {
+      "STATE_ASSEMBLY_DISTRICT": "miembro de la cámara baja estatal",
+      "STATE_SENATE_DISTRICT": "miembro de la cámara alta estatal"
+    },
+    "boardName": "Junta del condado",
+    "boardMember": "miembro de la junta"
   }
 }

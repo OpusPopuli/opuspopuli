@@ -1,4 +1,5 @@
 import { ObjectType, Field, Int, registerEnumType } from '@nestjs/graphql';
+import { GovernmentNamesModel } from './government-names.model';
 import { AiProvenanceModel } from './ai-provenance.model';
 
 // ── Civics GQL types ─────────────────────────────────────────────────────────
@@ -214,6 +215,13 @@ export class RegionInfoModel {
 
   @Field(() => CivicsBlockModel, { nullable: true })
   civics?: CivicsBlockModel;
+
+  @Field(() => GovernmentNamesModel, {
+    nullable: true,
+    description:
+      "What the region calls its legislature's chambers and its county boards (#1557).",
+  })
+  government?: GovernmentNamesModel;
 }
 
 /**

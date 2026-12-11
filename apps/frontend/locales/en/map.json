@@ -36,7 +36,7 @@
       "title": "What you can do",
       "nextMeeting": "Next board meeting",
       "agenda": "Agenda",
-      "yourSupervisor": "Your board member",
+      "yourSupervisor": "Your {{boardMember}}",
       "yourBoard": "Your board: write to any member",
       "legislators": "Your state legislators",
       "seat": "{{chamber}}, district {{district}}",
@@ -61,26 +61,15 @@
     "voice": {
       "title": "How far your voice carries",
       "lead": "Each dot is {{residents}} residents sharing one elected official.",
-      "perSeat": "Each supervisor",
-      "chambers": {
-        "STATE_ASSEMBLY_DISTRICT": "Each state Assembly member",
-        "STATE_SENATE_DISTRICT": "Each state senator"
-      },
-      "chamberNames": {
-        "STATE_ASSEMBLY_DISTRICT": "Assembly",
-        "STATE_SENATE_DISTRICT": "Senate"
-      },
+      "each": "Each {{member}}",
       "about": "about {{value}}",
-      "times": {
-        "STATE_ASSEMBLY_DISTRICT": "Each state Assembly member answers to about {{times}} times as many people as each supervisor here.",
-        "STATE_SENATE_DISTRICT": "Each state senator answers to about {{times}} times as many people as each supervisor here."
-      },
-      "working_one": "Each supervisor: the county's population, {{population}}, divided by its {{count}} seat.",
-      "working_other": "Each supervisor: the county's population, {{population}}, divided by its {{count}} seats.",
-      "workingState": "{{member}}: {{state}}'s population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand.",
+      "times": "Each {{member}} answers to about {{times}} times as many people as each {{boardMember}} here.",
+      "working_one": "Each {{boardMember}}: the county's population, {{population}}, divided by its {{count}} seat.",
+      "working_other": "Each {{boardMember}}: the county's population, {{population}}, divided by its {{count}} seats.",
+      "workingState": "Each {{member}}: {{state}}'s population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand.",
       "populationSource": "Population",
       "nextMeeting": "Your next chance to be heard",
-      "workingStateUnnamed": "{{member}}: the state's population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand."
+      "workingStateUnnamed": "Each {{member}}: the state's population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand."
     },
     "board": {
       "title_one": "The board: {{count}} seat",
@@ -94,7 +83,7 @@
       "yourMove": "Your move",
       "visitor": {
         "title": "Is this your county?",
-        "body": "What you can do is on your own county's page, with your own supervisor.",
+        "body": "What you can do is on your own county's page, with your own {{boardMember}}.",
         "goHome": "Go to your county",
         "where": "Tell us where you live"
       },
@@ -127,7 +116,7 @@
         "largest": "{{area}} is the largest area, at {{amount}}.",
         "working": "Each area's spending divided by the county's total of {{total}}, in whole dollars that add up to $100.",
         "move": {
-          "title": "Tell your supervisor what matters",
+          "title": "Tell your {{boardMember}} what matters",
           "body": "Tell them what you would have the county spend more, or less, on. You can also speak during public comment at a board meeting.",
           "effort": "About 10 minutes"
         },
@@ -146,7 +135,7 @@
         "outsideShare": "{{share}} of residents live outside any city.",
         "rent": "median monthly rent",
         "move": {
-          "title": "Tell your supervisor what should be built",
+          "title": "Tell your {{boardMember}} what should be built",
           "body": "Write about the housing and land use you want to see. You can also speak during public comment at a board meeting.",
           "effort": "About 10 minutes"
         }
@@ -284,13 +273,13 @@
     },
     "districts": {
       "title": "Your districts (optional)",
-      "body": "{{county}} is set. Your location or an address also finds your own supervisor and state legislators. It's used once to look them up, then dropped.",
+      "body": "{{county}} is set. Your location or an address also finds your own {{boardMember}} and state legislators. It's used once to look them up, then dropped.",
       "bodyNoCounty": "Your location or an address finds your county and your districts. It's used once to look them up, then dropped.",
       "skip": "Skip this step"
     },
     "done": {
       "title": "Your districts",
-      "countyOnly": "You chose {{county}}. Add your address any time, from your location at the top of the page, to see your own supervisor and legislators.",
+      "countyOnly": "You chose {{county}}. Add your address any time, from your location at the top of the page, to see your own {{boardMember}} and legislators.",
       "nothing": "You haven't said where you live yet. You can still browse every county.",
       "kept": "Only your county's code and your district ids are kept, on this device. Clear them any time from your location at the top of the page.",
       "toCounty": "Go to {{county}}",

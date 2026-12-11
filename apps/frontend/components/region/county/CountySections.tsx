@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Trans, useTranslation } from "react-i18next";
+import { useGovernmentNames } from "@/lib/region/government-names";
 import type {
   CountyBoardMember,
   CountyMeeting,
@@ -214,6 +215,7 @@ export function ActBand({
   legislators: readonly Representative[];
 }>) {
   const { t } = useTranslation("map");
+  const { boardMember } = useGovernmentNames();
   return (
     <Section
       id="county-act"
@@ -224,7 +226,7 @@ export function ActBand({
         {ownSeat && (
           <div>
             <h3 className="text-sm font-semibold text-content-dim">
-              {t("countyView.act.yourSupervisor")}
+              {t("countyView.act.yourSupervisor", { boardMember })}
             </h3>
             {boardSaved && <SavedCopyNote />}
             <MemberList members={[ownSeat]} />

@@ -11,6 +11,7 @@
  *
  * Issue DEBT-030.
  */
+import type { GovernmentNamesModel } from './models/government-names.model';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { DataType, SyncResult } from '@opuspopuli/region-provider';
 import type {
@@ -601,6 +602,11 @@ export class RegionDomainService {
 
   getCivicsData(regionId: string): Promise<CivicsBlockModel | null> {
     return this.queryService.getCivicsData(regionId);
+  }
+
+  /** What the region calls its government (#1557). */
+  getGovernmentNames(regionId: string): Promise<GovernmentNamesModel> {
+    return this.queryService.getGovernmentNames(regionId);
   }
 
   getPropositions(

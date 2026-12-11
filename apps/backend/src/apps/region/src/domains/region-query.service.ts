@@ -1,4 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { governmentNamesOf } from './government-names';
+import type { GovernmentNamesModel } from './models/government-names.model';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import { DataType } from '@opuspopuli/region-provider';
 
@@ -550,6 +552,27 @@ export class RegionQueryService {
   }
 
   // ─── Civics data ──────────────────────────────────────────────────────────────
+
+  /**
+   * What a region calls its government (#1557), from its plugin's config.
+   * Nothing named where the region has no plugin record.
+   */
+  async getGovernmentNames(regionId: string): Promise<GovernmentNamesModel> {
+    try {
+      const plugin = await this.db.regionPlugin.findUnique({
+        where: { name: regionId },
+        select: { config: true },
+      });
+      return governmentNamesOf(plugin?.config ?? null);
+    } catch (error) {
+      // Every page reads regionInfo: a failed lookup leaves the names out,
+      // and the copy says something generic, rather than fail the query.
+      this.logger.warn(
+        `Government names for ${regionId} not read: ${(error as Error).message}`,
+      );
+      return governmentNamesOf(null);
+    }
+  }
 
   async getCivicsData(regionId: string): Promise<CivicsBlockModel | null> {
     const rows = await this.db.civicsBlock.findMany({

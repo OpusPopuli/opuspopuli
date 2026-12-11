@@ -20,6 +20,15 @@ jest.mock("@apollo/client/react", () => ({
   useQuery: jest.fn(),
 }));
 jest.mock("next/navigation", () => ({ usePathname: () => "/region/state" }));
+// The region's names for its government (#1557); null where it names none.
+let mockGovernment: unknown = null;
+jest.mock("@/components/civics/CivicsContext", () => {
+  const actual = jest.requireActual("@/components/civics/CivicsContext");
+  return {
+    ...actual,
+    useCivics: () => ({ ...actual.useCivics(), government: mockGovernment }),
+  };
+});
 jest.mock("next/link", () => {
   return function MockLink({
     children,
@@ -168,6 +177,42 @@ describe("state view — the state's initiative rule (#1559)", () => {
     render(<StateLayerPage />);
 
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+});
+
+describe("state view — the legislature's chambers (#1557)", () => {
+  afterEach(() => {
+    mockGovernment = null;
+  });
+
+  it("names the chambers as the region does", () => {
+    mockGovernment = {
+      chambers: [
+        {
+          districtType: "STATE_ASSEMBLY_DISTRICT",
+          chamber: { en: "House of Delegates" },
+          member: { en: "delegate" },
+        },
+        {
+          districtType: "STATE_SENATE_DISTRICT",
+          chamber: { en: "Senate" },
+          member: { en: "state senator" },
+        },
+      ],
+      countyBoard: null,
+    };
+    render(<StateLayerPage />);
+
+    expect(
+      screen.getByText("State Legislature — House of Delegates and Senate"),
+    ).toBeInTheDocument();
+  });
+
+  it("names no chamber where the region names none", () => {
+    render(<StateLayerPage />);
+
+    expect(screen.getByText("State Legislature")).toBeInTheDocument();
+    expect(screen.queryByText(/Assembly/)).toBeNull();
   });
 });
 

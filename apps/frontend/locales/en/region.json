@@ -75,12 +75,6 @@
       "thisWeek": "{{value}} this week",
       "unavailable": "Not counted yet"
     },
-    "county": {
-      "board": "Board of Supervisors",
-      "yourSeat": "Your seat",
-      "seatValue": "District {{district}} — {{name}}",
-      "wrongSeat": "Not right?"
-    },
     "federal": {
       "subtitle": "U.S. House and Senate"
     },
@@ -126,7 +120,8 @@
       "committees": "Legislative committees",
       "finance": "Campaign finance",
       "representatives": "Representatives",
-      "legislature": "State Legislature — Assembly and Senate",
+      "legislature": "State Legislature — {{chambers}}",
+      "legislatureUnnamed": "State Legislature",
       "yourSeats": "Your seats",
       "seatValue": "{{chamber}} District {{district}} — {{name}}",
       "threshold": "{{share}} of {{denominator}} in {{year}} · a constitutional amendment needs {{amendment}} · <0>{{citation}}</0>",
