@@ -2,10 +2,10 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   CountyMap,
-  rampFill,
-  rampPosition,
   type CountyMapProps,
+  type MapLayer,
 } from "@/components/landing/CountyMap";
+import { rampFill } from "@/lib/region/map-layers";
 import type { CountyThreshold } from "@/lib/graphql/counties";
 import type { MapShape, RegionShapes } from "@/lib/shapes";
 
@@ -49,39 +49,16 @@ const COUNTIES = [
   county("06037", "Los Angeles County", 238923, 0.0698),
 ];
 
-describe("rampPosition", () => {
-  const bounds = { min: 62, max: 238923 };
-
-  it("uses a log scale for people, so small counties are not flattened", () => {
-    // Linear over four orders of magnitude puts Alpine and Nevada within 2% of
-    // each other — 55 of 58 counties render as the same colour.
-    const alpine = rampPosition(COUNTIES[0], "people", bounds)!;
-    const nevada = rampPosition(COUNTIES[1], "people", bounds)!;
-    const la = rampPosition(COUNTIES[2], "people", bounds)!;
-
-    expect(alpine).toBeCloseTo(0, 2);
-    expect(la).toBeCloseTo(1, 2);
-    // The middle county lands mid-ramp rather than pinned near zero.
-    expect(nevada).toBeGreaterThan(0.4);
-    expect(nevada).toBeLessThan(0.8);
-  });
-
-  it("uses a linear scale for share, where the values sit in a narrow band", () => {
-    const shareBounds = { min: 0.0328, max: 0.0698 };
-    expect(rampPosition(COUNTIES[0], "share", shareBounds)).toBeCloseTo(0, 5);
-    expect(rampPosition(COUNTIES[2], "share", shareBounds)).toBeCloseTo(1, 5);
-  });
-
-  it("returns null when the figure is unknown", () => {
-    // Distinct from 0 — an unknown county must not render as "lowest".
-    const unknown = county("06999", "Nowhere", 100, null);
-    expect(rampPosition(unknown, "share", { min: 0, max: 1 })).toBeNull();
-  });
-
-  it("centres the ramp when every county is identical", () => {
-    expect(rampPosition(COUNTIES[0], "people", { min: 62, max: 62 })).toBe(0.5);
-  });
-});
+/** Shaded by share of registered voters, as the page opens. */
+const SHARE: MapLayer = {
+  values: new Map(
+    COUNTIES.flatMap((c): [string, number][] =>
+      c.shareOfRegistered === null ? [] : [[c.fips, c.shareOfRegistered]],
+    ),
+  ),
+  scale: "linear",
+  describe: (c) => [`${c.signaturesRequired.toLocaleString("en-US")} required`],
+};
 
 const shape = (fipsCode: string | null, path = "M0 0 9 0 9 9Z"): MapShape => ({
   jurisdictionId: `j-${fipsCode}`,
@@ -114,7 +91,7 @@ function renderMap(props: Partial<CountyMapProps> = {}) {
     <CountyMap
       counties={COUNTIES}
       shapes={SHAPES}
-      mode="share"
+      layer={SHARE}
       selectedFips={null}
       {...props}
     />,
@@ -273,5 +250,41 @@ describe("CountyMap — hover tooltip", () => {
     renderMap();
     fireEvent.pointerEnter(pathFor("06057"));
     expect(screen.getByRole("presentation")).toHaveClass("pointer-events-none");
+  });
+});
+
+describe("CountyMap — a county figure (#1576)", () => {
+  const TURNOUT: MapLayer = {
+    values: new Map([
+      ["06003", 61],
+      ["06037", 27],
+    ]),
+    scale: "linear",
+    describe: (c) =>
+      c.fips === "06003" ? ["61%", "Turnout of registered voters"] : [],
+  };
+
+  it("shades by the figure, and leaves a county without it unshaded", () => {
+    renderMap({ layer: TURNOUT });
+    expect(pathFor("06003").style.fill).toContain("100%");
+    expect(pathFor("06037").style.fill).toContain(" 0%");
+    expect(pathFor("06057").style.fill).toBe("var(--map-ramp-unshaded)");
+  });
+
+  it("gives the figure in the tooltip, and says when a county has none", () => {
+    renderMap({ layer: TURNOUT });
+    fireEvent.pointerEnter(pathFor("06003"));
+    const tooltip = screen.getByRole("presentation");
+    expect(within(tooltip).getByText("61%")).toBeInTheDocument();
+    expect(
+      within(tooltip).getByText("Turnout of registered voters"),
+    ).toBeInTheDocument();
+
+    fireEvent.pointerEnter(pathFor("06057"));
+    expect(
+      within(screen.getByRole("presentation")).getByText(
+        "counties.layers.noFigure",
+      ),
+    ).toBeInTheDocument();
   });
 });

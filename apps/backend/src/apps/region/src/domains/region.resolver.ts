@@ -117,7 +117,10 @@ import { CountyGovernmentsQueryService } from './county-governments-query.servic
 import { CountyStatisticsQueryService } from './county-statistics-query.service';
 import { StateLegislatureQueryService } from './state-legislature-query.service';
 import { StateLegislatureModel } from './models/state-legislature.model';
-import { CountyStatisticModel } from './models/county-statistic.model';
+import {
+  CountyStatisticLayerModel,
+  CountyStatisticModel,
+} from './models/county-statistic.model';
 import { CountyGovernmentsModel } from './models/county-governments.model';
 import { CountyBoardModel } from './models/county-board.model';
 import { CountyMeasuresModel } from './models/county-measures.model';
@@ -126,6 +129,7 @@ import { MeetingsCountModel } from './models/meetings-count.model';
 import {
   CountyFipsArgs,
   CountyMeasuresArgs,
+  CountyStatisticMetricArgs,
   MeetingsCountArgs,
   UpcomingMeetingsArgs,
 } from './dto/county-fips.args';
@@ -1382,6 +1386,23 @@ export class RegionResolver {
     @Args() { fips }: CountyFipsArgs,
   ): Promise<CountyStatisticModel[]> {
     return this.countyStatisticsQuery.forCounty(fips);
+  }
+
+  /**
+   * One figure for every county (#1576), at one vintage, for the statewide
+   * map. Public aggregates: the same figures each county's page shows.
+   */
+  @Public()
+  @Query(() => CountyStatisticLayerModel, {
+    nullable: true,
+    description:
+      'One figure for every county that has it, at the latest vintage any county has, with its source. Null when no county has it.',
+  })
+  @Extensions({ complexity: 20 })
+  async countyStatisticLayer(
+    @Args() { metric }: CountyStatisticMetricArgs,
+  ): Promise<CountyStatisticLayerModel | null> {
+    return this.countyStatisticsQuery.layer(metric);
   }
 
   /**

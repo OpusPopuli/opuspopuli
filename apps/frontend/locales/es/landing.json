@@ -20,7 +20,15 @@
       "people": "Personas",
       "peopleHint": "Firmas requeridas, en escala logarítmica, porque las cifras abarcan cuatro órdenes de magnitud.",
       "rampLow": "Menos",
-      "rampHigh": "Más"
+      "rampHigh": "Más",
+      "turnout": "Participación",
+      "turnoutHint": "Proporción de votantes inscritos que votaron.",
+      "unincorporated": "Fuera de toda ciudad",
+      "unincorporatedHint": "Proporción de residentes que viven fuera de toda ciudad, donde la junta del condado es su gobierno local.",
+      "spending": "Gasto por residente",
+      "spendingHint": "Lo que gasta el condado por residente, sombreado por orden y no por monto: unos pocos condados muy pequeños gastan varias veces lo que gastan los demás.",
+      "rampLowFigure": "Menor",
+      "rampHighFigure": "Mayor"
     },
     "rail": {
       "selectPrompt": "Señala un condado para ver su requisito.",
@@ -84,6 +92,15 @@
       "notPassing": "Calificar una medida no es aprobarla. Estas cifras llevan la pregunta al electorado; el electorado decide.",
       "cities": "Las ciudades funcionan distinto: una ciudad de ley general fija su requisito en el 10% de sus personas inscritas, no de los votos emitidos, y una ciudad con estatuto propio fija el suyo.",
       "cycle": "Las cifras corresponden a la elección de {{year}} y cambiarán cuando se certifique la siguiente."
+    },
+    "layers": {
+      "turnout": "Participación de votantes inscritos",
+      "unincorporated": "Proporción que vive fuera de toda ciudad",
+      "spending": "Gasto por residente",
+      "noFigure": "Sin cifra",
+      "failed": "No se pudo cargar esta cifra en este momento.",
+      "vintage": "Cifras de {{vintage}}, de",
+      "newTab": "(se abre en una pestaña nueva)"
     }
   }
 }

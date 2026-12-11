@@ -2,32 +2,40 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MapModeToggle } from "@/components/landing/MapModeToggle";
 
-jest.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string) =>
-      ({
-        "counties.modes.legend": "Show counties by",
-        "counties.modes.share": "Share of registered voters",
-        "counties.modes.shareHint":
-          "How large the requirement is next to the county's electorate.",
-        "counties.modes.people": "People",
-        "counties.modes.peopleHint":
-          "Signatures required, on a logarithmic scale.",
-      })[key] ?? key,
-  }),
-}));
+// The real catalog, so a mode without its label or hint shows as a raw key.
+jest.mock("react-i18next", () => {
+  const { counties } = jest.requireActual("../../../locales/en/landing.json");
+  const lookup = (key: string): unknown =>
+    key
+      .split(".")
+      .slice(1)
+      .reduce<unknown>(
+        (node, part) => (node as Record<string, unknown> | undefined)?.[part],
+        counties,
+      );
+  return {
+    useTranslation: () => ({
+      t: (key: string) => {
+        const found = lookup(key);
+        return typeof found === "string" ? found : key;
+      },
+    }),
+  };
+});
 
 describe("MapModeToggle", () => {
-  it("is a labelled radio group, not two buttons", () => {
+  it("is a labelled radio group, not buttons", () => {
     // Mutually exclusive options over one question. Native radios give
     // arrow-key traversal, a single tab stop and correct announcement; a
     // button pair with aria-pressed gives none of it.
     render(<MapModeToggle value="share" onChange={jest.fn()} />);
 
     expect(
-      screen.getByRole("group", { name: "Show counties by" }),
+      screen.getByRole("group", { name: "Shade counties by" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(
+      screen.getAllByRole("radio").map((r) => r.getAttribute("value")),
+    ).toEqual(["share", "people", "turnout", "unincorporated", "spending"]);
   });
 
   it("reflects the selected mode", () => {
@@ -35,7 +43,7 @@ describe("MapModeToggle", () => {
 
     expect(screen.getByRole("radio", { name: /People/ })).toBeChecked();
     expect(
-      screen.getByRole("radio", { name: /Share of registered voters/ }),
+      screen.getByRole("radio", { name: /Share of voters/ }),
     ).not.toBeChecked();
   });
 
@@ -66,7 +74,7 @@ describe("MapModeToggle", () => {
     render(<MapModeToggle value="share" onChange={jest.fn()} />);
 
     expect(
-      screen.getByRole("radio", { name: /Share of registered voters/ }),
+      screen.getByRole("radio", { name: /Share of voters/ }),
     ).toHaveAccessibleDescription(
       "How large the requirement is next to the county's electorate.",
     );
@@ -77,5 +85,17 @@ describe("MapModeToggle", () => {
     render(<MapModeToggle value="share" onChange={jest.fn()} />);
 
     expect(screen.queryByText(/counties\.modes\./)).not.toBeInTheDocument();
+  });
+
+  it("offers each county figure with what it shows (#1576)", () => {
+    render(<MapModeToggle value="turnout" onChange={jest.fn()} />);
+
+    expect(screen.getByRole("radio", { name: "Turnout" })).toBeChecked();
+    expect(
+      screen.getByRole("radio", { name: "Spending per resident" }),
+    ).toHaveAccessibleDescription(/shaded by order/);
+    expect(
+      screen.getByRole("radio", { name: "Outside any city" }),
+    ).toHaveAccessibleDescription(/county board is their local government/);
   });
 });

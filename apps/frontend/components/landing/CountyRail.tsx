@@ -11,6 +11,16 @@ export interface CountyRailProps {
   county: CountyThreshold;
   /** How many counties the rank is out of: the region's, as loaded. */
   countyCount: number;
+  /**
+   * The county figure the map is shaded by, when it is one (#1576): repeated
+   * here as a number, as everything the map says in colour is.
+   */
+  mapFigure?: {
+    label: string;
+    /** Null for a county without the figure. */
+    value: string | null;
+    vintage: string;
+  } | null;
   /** Selecting the cheapest neighbour moves the map with the panel. */
   onSelectFips?: (fips: string) => void;
   className?: string;
@@ -30,6 +40,7 @@ export interface CountyRailProps {
 export function CountyRail({
   county,
   countyCount,
+  mapFigure = null,
   onSelectFips,
   className,
 }: CountyRailProps) {
@@ -84,6 +95,20 @@ export function CountyRail({
       </p>
 
       <dl className="mt-6">
+        {mapFigure && (
+          <div
+            className="flex items-baseline justify-between gap-4 border-t border-line py-2"
+            data-testid="rail-map-figure"
+          >
+            <dt className="text-sm text-content-dim">
+              {mapFigure.label}
+              <span className="block text-xs">{mapFigure.vintage}</span>
+            </dt>
+            <dd className="text-right text-sm font-medium tabular-nums text-content">
+              {mapFigure.value ?? t("counties.layers.noFigure")}
+            </dd>
+          </div>
+        )}
         <Figure
           label={t("counties.rail.gubernatorialVotes", {
             year: county.gubernatorialYear,

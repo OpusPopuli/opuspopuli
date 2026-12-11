@@ -2,19 +2,9 @@
 
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
+import { MAP_MODES, type MapMode } from "@/lib/region/map-layers";
 
-/**
- * Which quantity the county map encodes.
- *
- * `share` is the default because it is the mode that carries the argument:
- * §9118 pegs the threshold to votes *cast*, so its size relative to the
- * electorate moves with turnout, and that relationship is the point.
- *
- * `people` exists because raw signature counts span four orders of magnitude —
- * 62 in Alpine against 238,923 in Los Angeles. On a linear ramp that renders
- * 55 of 58 counties as the same colour, so it uses a log ramp.
- */
-export type MapMode = "share" | "people";
+export type { MapMode } from "@/lib/region/map-layers";
 
 export interface MapModeToggleProps {
   value: MapMode;
@@ -23,7 +13,7 @@ export interface MapModeToggleProps {
 }
 
 /**
- * A real radio group, not two buttons that look like one.
+ * A real radio group, not buttons that look like one.
  *
  * The modes are mutually exclusive options over one question, which is what
  * `radiogroup` means; native radios give arrow-key traversal, a single tab
@@ -38,18 +28,11 @@ export function MapModeToggle({
   const { t } = useTranslation("landing");
   const groupName = useId();
 
-  const modes: { id: MapMode; label: string; hint: string }[] = [
-    {
-      id: "share",
-      label: t("counties.modes.share"),
-      hint: t("counties.modes.shareHint"),
-    },
-    {
-      id: "people",
-      label: t("counties.modes.people"),
-      hint: t("counties.modes.peopleHint"),
-    },
-  ];
+  const modes = MAP_MODES.map((id) => ({
+    id,
+    label: t(`counties.modes.${id}`),
+    hint: t(`counties.modes.${id}Hint`),
+  }));
 
   return (
     <fieldset className={className}>
@@ -62,7 +45,7 @@ export function MapModeToggle({
         from the native control — the styling rides on :checked and
         :focus-visible via peer-*.
       */}
-      <div className="inline-flex rounded-md border border-[var(--color-line)] bg-surface-alt p-0.5">
+      <div className="inline-flex flex-wrap rounded-md border border-[var(--color-line)] bg-surface-alt p-0.5">
         {modes.map((mode) => {
           const inputId = `${groupName}-${mode.id}`;
           return (

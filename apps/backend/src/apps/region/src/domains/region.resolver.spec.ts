@@ -23,7 +23,7 @@ describe('RegionResolver', () => {
   let queueService: jest.Mocked<QueueService>;
   let countyThresholdQuery: jest.Mocked<CountyThresholdQueryService>;
   let countyGovernmentsQuery: { forCounty: jest.Mock };
-  let countyStatisticsQuery: { forCounty: jest.Mock };
+  let countyStatisticsQuery: { forCounty: jest.Mock; layer: jest.Mock };
   let stateLegislatureQuery: { forCounty: jest.Mock };
   let searchSuggest: jest.Mock;
 
@@ -207,7 +207,7 @@ describe('RegionResolver', () => {
         // __tests__/integration/region/county-statistics.integration.spec.ts.
         {
           provide: CountyStatisticsQueryService,
-          useValue: { forCounty: jest.fn() },
+          useValue: { forCounty: jest.fn(), layer: jest.fn() },
         },
         // Its SQL runs against a real DB in
         // __tests__/integration/region/state-legislature.integration.spec.ts.
@@ -409,6 +409,16 @@ describe('RegionResolver', () => {
         resolver.countyStatistics({ fips: '06097' }),
       ).resolves.toEqual([]);
       expect(countyStatisticsQuery.forCounty).toHaveBeenCalledWith('06097');
+    });
+
+    it('returns one figure for every county as the query reads it (#1576)', async () => {
+      countyStatisticsQuery.layer.mockResolvedValue(null);
+      await expect(
+        resolver.countyStatisticLayer({ metric: 'turnout_registered' }),
+      ).resolves.toBeNull();
+      expect(countyStatisticsQuery.layer).toHaveBeenCalledWith(
+        'turnout_registered',
+      );
     });
 
     it("returns a county's state legislature as the query reads it (#1553)", async () => {

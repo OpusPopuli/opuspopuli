@@ -461,3 +461,53 @@ export const GET_STATE_LEGISLATURE = gql`
     }
   }
 `;
+
+// ============================================
+// One figure for every county, for the statewide map (#1576)
+// ============================================
+
+/** One county's value of a figure. */
+export interface CountyStatisticValue {
+  fips: string;
+  value: number;
+  marginOfError: number | null;
+}
+
+/** One figure for every county that has it, at a single vintage. */
+export interface CountyStatisticLayer {
+  metric: string;
+  /** usd, percent, people, years or count. */
+  unit: string;
+  vintage: string;
+  asOf: string;
+  stateValue: number | null;
+  sourceName: string;
+  sourceUrl: string;
+  retrievedAt: string;
+  counties: CountyStatisticValue[];
+}
+
+export interface CountyStatisticLayerData {
+  countyStatisticLayer: CountyStatisticLayer | null;
+}
+
+/** One figure for every county (#1576). Public. */
+export const GET_COUNTY_STATISTIC_LAYER = gql`
+  query GetCountyStatisticLayer($metric: String!) {
+    countyStatisticLayer(metric: $metric) {
+      metric
+      unit
+      vintage
+      asOf
+      stateValue
+      sourceName
+      sourceUrl
+      retrievedAt
+      counties {
+        fips
+        value
+        marginOfError
+      }
+    }
+  }
+`;

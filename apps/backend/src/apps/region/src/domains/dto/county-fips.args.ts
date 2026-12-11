@@ -47,3 +47,15 @@ export class CountyMeasuresArgs extends CountyFipsArgs {
   @Max(4)
   elections!: number;
 }
+
+/** A figure named by its metric key (#1576), e.g. turnout_registered. */
+@ArgsType()
+export class CountyStatisticMetricArgs {
+  @Field(() => String, {
+    description: 'A metric key, e.g. "turnout_registered".',
+  })
+  @Matches(/^[a-z][a-z0-9_]{0,99}$/, {
+    message: 'metric must be a lowercase metric key',
+  })
+  metric!: string;
+}

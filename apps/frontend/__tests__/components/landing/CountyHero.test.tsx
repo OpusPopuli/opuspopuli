@@ -8,6 +8,9 @@ let authLoading = false;
 let reducedMotion = false;
 let hydrated = true;
 let queryResult: { data?: unknown; error?: Error } = {};
+// The county figure a map mode reads (#1576), and which metrics were asked for.
+let layerResult: { data?: unknown; error?: Error } = {};
+const layerQueries: { metric: string; skip?: boolean }[] = [];
 // What the browser's fallback read of the county outlines returns.
 let browserShapes: unknown = null;
 const shapeQueries: { skip?: boolean }[] = [];
@@ -41,7 +44,19 @@ jest.mock("react-i18next", () => ({
 jest.mock("@apollo/client/react", () => ({
   // useFreshQuery reads back what the device holds when a refresh fails.
   useApolloClient: () => ({ readQuery: () => null }),
-  useQuery: () => queryResult,
+  useQuery: (
+    query: { definitions: { name?: { value: string } }[] },
+    options?: { variables?: { metric: string }; skip?: boolean },
+  ) => {
+    if (query.definitions[0]?.name?.value !== "GetCountyStatisticLayer") {
+      return queryResult;
+    }
+    layerQueries.push({
+      metric: options?.variables?.metric ?? "",
+      skip: options?.skip,
+    });
+    return options?.skip ? {} : layerResult;
+  },
 }));
 
 // The browser's read of the published outlines (#1498).
@@ -67,14 +82,19 @@ jest.mock("@/lib/hooks", () => ({
 jest.mock("@/components/landing/CountyMap", () => ({
   CountyMap: ({
     counties,
+    layer,
     selectedFips,
     onHover,
   }: {
     counties: unknown[];
+    layer: { values: Map<string, number>; scale: string };
     selectedFips: string;
     onHover: (f: string | null) => void;
   }) => (
     <div>
+      <span data-testid="layer">
+        {layer.scale}:{Array.from(layer.values.keys()).join(",")}
+      </span>
       <span data-testid="highlighted">{selectedFips}</span>
       <span data-testid="shaded">{counties.length}</span>
       <button type="button" onClick={() => onHover("06001")}>
@@ -116,9 +136,27 @@ beforeEach(() => {
   reducedMotion = false;
   hydrated = true;
   queryResult = { data: { countyThresholds: COUNTIES } };
+  layerResult = { data: { countyStatisticLayer: TURNOUT } };
+  layerQueries.length = 0;
   browserShapes = SHAPES;
   shapeQueries.length = 0;
 });
+
+/** Turnout for two of the three counties, as the region loads it (#1576). */
+const TURNOUT = {
+  metric: "turnout_registered",
+  unit: "percent",
+  vintage: "June 2, 2026 primary",
+  asOf: "2026-06-02",
+  stateValue: null,
+  sourceName: "Example Secretary of State",
+  sourceUrl: "https://sos.example.gov/sov.xlsx",
+  retrievedAt: "2026-12-01T00:00:00.000Z",
+  counties: [
+    { fips: "06097", value: 45.4, marginOfError: null },
+    { fips: "06001", value: 51.2, marginOfError: null },
+  ],
+};
 
 /** A region's county rule, as the landing page reads it on the server. */
 const RULES = {
@@ -416,5 +454,117 @@ describe("CountyHero", () => {
         "Sonoma County",
       );
     });
+  });
+});
+
+describe("CountyHero — a county figure on the map (#1576)", () => {
+  const choose = (name: string) =>
+    userEvent.click(screen.getByRole("radio", { name }));
+
+  it("reads no county figure until one is chosen", () => {
+    render(<CountyHero />);
+    expect(layerQueries.every((q) => q.skip)).toBe(true);
+    expect(screen.getByTestId("layer")).toHaveTextContent(
+      "linear:06097,06075,06001",
+    );
+  });
+
+  it("shades by the figure, and says what it is, when, and from where", async () => {
+    render(<CountyHero />);
+    await choose("counties.modes.turnout");
+
+    expect(layerQueries.at(-1)).toEqual({
+      metric: "turnout_registered",
+      skip: false,
+    });
+    expect(screen.getByTestId("layer")).toHaveTextContent("linear:06097,06001");
+    const caption = screen.getByTestId("map-layer-caption");
+    expect(caption).toHaveTextContent("counties.modes.turnoutHint");
+    expect(caption).toHaveTextContent(
+      "counties.layers.vintage(vintage=June 2, 2026 primary)",
+    );
+    expect(
+      screen.getByRole("link", { name: /Example Secretary of State/ }),
+    ).toHaveAttribute("href", "https://sos.example.gov/sov.xlsx");
+    expect(
+      screen.getByText("counties.modes.rampHighFigure"),
+    ).toBeInTheDocument();
+  });
+
+  it("gives the panel's county its figure as a number", async () => {
+    render(<CountyHero />);
+    await choose("counties.modes.turnout");
+
+    const figure = screen.getByTestId("rail-map-figure");
+    expect(figure).toHaveTextContent("counties.layers.turnout");
+    expect(figure).toHaveTextContent("June 2, 2026 primary");
+    expect(figure).toHaveTextContent("45.4%");
+  });
+
+  it("says a county without the figure has none, rather than a zero", async () => {
+    render(<CountyHero />);
+    await choose("counties.modes.turnout");
+    await userEvent.click(
+      screen.getByRole("button", { name: "hover alameda" }),
+    );
+    expect(screen.getByTestId("rail-map-figure")).toHaveTextContent("51.2%");
+
+    layerResult = {
+      data: {
+        countyStatisticLayer: {
+          ...TURNOUT,
+          metric: "spending_per_resident",
+          counties: [TURNOUT.counties[1]],
+        },
+      },
+    };
+    await choose("counties.modes.spending");
+    await userEvent.click(screen.getByRole("button", { name: "leave" }));
+    expect(screen.getByTestId("rail-map-figure")).toHaveTextContent(
+      "counties.layers.noFigure",
+    );
+  });
+
+  it("shades spending by order", async () => {
+    render(<CountyHero />);
+    await choose("counties.modes.spending");
+    expect(layerQueries.at(-1)?.metric).toBe("spending_per_resident");
+    expect(screen.getByTestId("layer")).toHaveTextContent(/^rank:/);
+  });
+
+  it("says the figure couldn't be loaded, and shades nothing, when the read fails", async () => {
+    layerResult = { error: new Error("down") };
+    render(<CountyHero />);
+    await choose("counties.modes.unincorporated");
+
+    expect(screen.getByTestId("map-layer-caption")).toHaveTextContent(
+      "counties.layers.failed",
+    );
+    expect(screen.getByTestId("layer")).toHaveTextContent(/^linear:$/);
+    expect(screen.queryByTestId("rail-map-figure")).toBeNull();
+  });
+
+  it("names a source that isn't https without linking it", async () => {
+    layerResult = {
+      data: {
+        countyStatisticLayer: { ...TURNOUT, sourceUrl: "javascript:alert(1)" },
+      },
+    };
+    render(<CountyHero />);
+    await choose("counties.modes.turnout");
+    expect(screen.getByTestId("map-layer-caption")).toHaveTextContent(
+      "Example Secretary of State",
+    );
+    expect(
+      screen.queryByRole("link", { name: /Example Secretary of State/ }),
+    ).toBeNull();
+  });
+
+  it("never labels one figure with another's name while it loads", async () => {
+    render(<CountyHero />);
+    // Still holding turnout's answer when spending is chosen.
+    await choose("counties.modes.spending");
+    expect(screen.getByTestId("layer")).toHaveTextContent(/^rank:$/);
+    expect(screen.queryByTestId("rail-map-figure")).toBeNull();
   });
 });
