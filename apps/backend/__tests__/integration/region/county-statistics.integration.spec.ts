@@ -372,6 +372,29 @@ describe('county statistics (#1485, real DB)', () => {
       expect(layer?.stateValue).toBeNull();
     });
 
+    it("never cites one source for another's rows sharing its vintage label", async () => {
+      served = csv([1000, 2000, 3000], 6000);
+      await sync.sync([source('2024 estimates', '2024-07-01')], SCOPE);
+      const [row] = await db.countyStatistic.findMany({
+        where: { fips: '98003', metric: 'population' },
+      });
+      await db.countyStatistic.update({
+        where: {
+          fips_metric_vintage: {
+            fips: '98003',
+            metric: 'population',
+            vintage: '2024 estimates',
+          },
+        },
+        data: { sourceId: `${row.sourceId}-other`, sourceName: 'Another' },
+      });
+
+      // One source's rows, under that source's name, never the other's.
+      const layer = await query.layer('population');
+      expect(layer?.sourceName).toBe('Example Population Estimates');
+      expect(layer?.counties.map((c) => c.fips)).toEqual(['98001', '98005']);
+    });
+
     it('is null for a figure no county has', async () => {
       expect(await query.layer('turnout_registered')).toBeNull();
     });

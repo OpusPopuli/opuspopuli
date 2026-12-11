@@ -80,17 +80,20 @@ export class CountyStatisticsQueryService {
 
   /**
    * One figure for every county that has it (#1576), at the latest vintage
-   * any county has: what a statewide map shades. Counties without that
+   * any county has, from that vintage's one source: what a statewide map
+   * shades, under a single citation. Counties without that
    * vintage are left out rather than shown from another year. Null when no
    * county has the figure.
    */
   async layer(metric: string): Promise<CountyStatisticLayerModel | null> {
     const rows = await this.db.$queryRaw<LayerRow[]>`
       WITH latest AS (
-        SELECT vintage
+        SELECT vintage, source_id
           FROM county_statistics
          WHERE metric = ${metric} AND length(fips) = ${COUNTY_FIPS_LENGTH}
-         ORDER BY as_of DESC, vintage DESC
+         -- Two sources with one vintage label (rare) fall back to the first
+         -- source by id, so the choice is stable.
+         ORDER BY as_of DESC, vintage DESC, source_id
          LIMIT 1
       )
       SELECT c.fips, c.value::text AS value,
@@ -98,7 +101,7 @@ export class CountyStatisticsQueryService {
              c.unit, c.vintage, c.as_of,
              c.source_name, c.source_url, c.retrieved_at
         FROM county_statistics c
-        JOIN latest l ON l.vintage = c.vintage
+        JOIN latest l ON l.vintage = c.vintage AND l.source_id = c.source_id
        WHERE c.metric = ${metric} AND length(c.fips) = ${COUNTY_FIPS_LENGTH}
        ORDER BY c.fips
     `;

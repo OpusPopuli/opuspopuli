@@ -93,7 +93,7 @@ export function useMapLayer(
       scale: mode === "people" ? "log" : "linear",
       describe: (county) => [
         `${nf.format(county.signaturesRequired)} ${t("counties.rail.signaturesRequired").toLowerCase()}`,
-        ...(county.shareOfRegistered === null
+        ...(county.shareOfRegistered == null
           ? []
           : [
               `${pf.format(county.shareOfRegistered)} ${t("counties.rail.shareOfRegistered").toLowerCase()}`,
