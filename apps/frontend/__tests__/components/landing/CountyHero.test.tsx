@@ -511,7 +511,11 @@ describe("CountyHero — a county figure on the map (#1576)", () => {
 
     layerResult = {
       data: {
-        countyStatisticLayer: { ...TURNOUT, counties: [TURNOUT.counties[1]] },
+        countyStatisticLayer: {
+          ...TURNOUT,
+          metric: "spending_per_resident",
+          counties: [TURNOUT.counties[1]],
+        },
       },
     };
     await choose("counties.modes.spending");
@@ -554,5 +558,13 @@ describe("CountyHero — a county figure on the map (#1576)", () => {
     expect(
       screen.queryByRole("link", { name: /Example Secretary of State/ }),
     ).toBeNull();
+  });
+
+  it("never labels one figure with another's name while it loads", async () => {
+    render(<CountyHero />);
+    // Still holding turnout's answer when spending is chosen.
+    await choose("counties.modes.spending");
+    expect(screen.getByTestId("layer")).toHaveTextContent(/^rank:$/);
+    expect(screen.queryByTestId("rail-map-figure")).toBeNull();
   });
 });

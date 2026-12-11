@@ -46,7 +46,10 @@ export function useMapLayer(
     GET_COUNTY_STATISTIC_LAYER,
     { variables: { metric: spec?.metric ?? "" }, skip: spec === null },
   );
-  const statistic = spec ? (data?.countyStatisticLayer ?? null) : null;
+  // Only the figure asked for: while another is read, the last one's data
+  // must not stand under this one's name.
+  const answer = data?.countyStatisticLayer ?? null;
+  const statistic = spec && answer?.metric === spec.metric ? answer : null;
 
   const nf = useMemo(
     () => new Intl.NumberFormat(i18n.language),
