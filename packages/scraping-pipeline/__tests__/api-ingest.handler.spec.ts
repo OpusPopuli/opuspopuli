@@ -64,15 +64,59 @@ describe("ApiIngestHandler", () => {
   let mapper: jest.Mocked<DomainMapperService>;
   let originalFetch: typeof global.fetch;
 
+  let pageDelay: jest.SpyInstance;
+
   beforeEach(() => {
     mapper = createMockMapper();
     handler = new ApiIngestHandler(mapper);
+    // The pause between pages is real time (250 ms): ten pages spent 2.5 s
+    // asleep and timed out on a busy machine (#1549). Paging logic doesn't
+    // need the wait, so it resolves at once; the test below keeps it honest.
+    pageDelay = jest
+      .spyOn(
+        handler as unknown as { delay: (ms: number) => Promise<void> },
+        "delay",
+      )
+      .mockResolvedValue(undefined);
     originalFetch = global.fetch;
     global.fetch = jest.fn();
   });
 
   afterEach(() => {
     global.fetch = originalFetch;
+  });
+
+  describe("the pause between pages (#1549)", () => {
+    it("pauses 250 ms between pages, and not after the last", async () => {
+      // Three full pages, then an empty one: the end.
+      let calls = 0;
+      (global.fetch as jest.Mock).mockImplementation(() => {
+        calls += 1;
+        const results =
+          calls <= 3
+            ? Array.from({ length: 100 }, (_, i) => ({ id: `${calls}-${i}` }))
+            : [];
+        return Promise.resolve(mockFetchResponse({ results }));
+      });
+
+      await handler.execute(
+        createSource({
+          api: {
+            resultsPath: "results",
+            pagination: {
+              type: "page",
+              limit: 100,
+              pageParam: "page",
+              limitParam: "per_page",
+            },
+          },
+        }),
+        "california",
+      );
+
+      expect(global.fetch).toHaveBeenCalledTimes(4);
+      expect(pageDelay.mock.calls).toEqual([[250], [250], [250]]);
+    });
   });
 
   describe("per-host rate limit (S1)", () => {
