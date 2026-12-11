@@ -96,7 +96,11 @@ export const formatDate = (dateStr: string, language: string) => {
     });
   }
 
-  return new Date(dateStr).toLocaleDateString(locale, options);
+  const when = new Date(dateStr);
+  // What it was given, rather than "Invalid Date", as the others do.
+  return Number.isNaN(when.getTime())
+    ? dateStr
+    : when.toLocaleDateString(locale, options);
 };
 
 /**
@@ -110,4 +114,54 @@ export function retrievedOn(retrievedAt: string, language: string): string {
   return Number.isNaN(when.getTime())
     ? retrievedAt
     : formatDate(when.toISOString().slice(0, 10), language);
+}
+
+/**
+ * A moment with its time of day, in the reader's language (#1547): "Dec 11,
+ * 2026, 3:05 PM", "11 de diciembre de 2026, 15:05". For an instant the
+ * reader acted at (a sign-in, a scan), so it reads in the reader's own zone.
+ */
+export function formatDateTime(dateStr: string, language: string): string {
+  const when = new Date(dateStr);
+  if (Number.isNaN(when.getTime())) return dateStr;
+  const { locale, options } = dateStyleOf(language);
+  return when.toLocaleString(locale, {
+    ...options,
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+const RELATIVE_STEPS: ReadonlyArray<{
+  unit: Intl.RelativeTimeFormatUnit;
+  ms: number;
+  below: number;
+}> = [
+  { unit: "minute", ms: 60_000, below: 60 },
+  { unit: "hour", ms: 3_600_000, below: 24 },
+  { unit: "day", ms: 86_400_000, below: 7 },
+];
+
+/**
+ * How long ago a moment was, in the reader's language (#1547): "5 min.
+ * ago", "hace 3 h". A week or more back gives the date instead.
+ */
+export function relativeTime(
+  date: string | Date,
+  language: string,
+  now: number = Date.now(),
+): string {
+  const when = new Date(date).getTime();
+  if (Number.isNaN(when)) return String(date);
+  const dateStr = new Date(when).toISOString();
+  const elapsed = Math.max(0, now - when);
+  const format = new Intl.RelativeTimeFormat(localeOf(language), {
+    numeric: "auto",
+    style: "short",
+  });
+  if (elapsed < 60_000) return format.format(0, "second");
+  const step = RELATIVE_STEPS.find((s) => elapsed / s.ms < s.below);
+  return step
+    ? format.format(-Math.floor(elapsed / step.ms), step.unit)
+    : formatDate(dateStr, language);
 }

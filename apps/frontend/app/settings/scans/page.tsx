@@ -14,6 +14,7 @@ import {
   type ScanHistoryItem,
 } from "@/lib/graphql/documents";
 import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
+import { useDates } from "@/lib/use-dates";
 
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -86,6 +87,7 @@ interface ScanRowProps {
 
 function ScanRow({ item, onRequestDelete }: ScanRowProps) {
   const { t } = useTranslation("settings");
+  const { formatDate } = useDates();
   const status = getStatusKey(item);
   const style = STATUS_STYLES[status];
 
@@ -114,7 +116,7 @@ function ScanRow({ item, onRequestDelete }: ScanRowProps) {
               : item.summary || item.type}
           </p>
           <span className="text-sm text-content-dim flex-shrink-0">
-            {new Date(item.createdAt).toLocaleDateString()}
+            {formatDate(item.createdAt)}
           </span>
         </div>
         <div className="flex items-center gap-2 mt-1 flex-wrap">

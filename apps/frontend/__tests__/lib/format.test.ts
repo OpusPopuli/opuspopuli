@@ -16,6 +16,8 @@ import {
   localeOf,
   formatCurrency,
   formatDate,
+  formatDateTime,
+  relativeTime,
   retrievedOn,
 } from "@/lib/format";
 
@@ -103,6 +105,60 @@ describe("formatDate in the reader's language (#1541)", () => {
   it("names the locale for a weekday or a time", () => {
     expect(localeOf("es")).toBe("es-US");
     expect(localeOf("en")).toBe("en-US");
+  });
+});
+
+describe("formatDateTime (#1547)", () => {
+  // 23:05 UTC is 3:05 PM in California (see the top of this file).
+  const AT = "2026-12-11T23:05:00.000Z";
+
+  it("gives the date and the reader's local time, in English", () => {
+    expect(formatDateTime(AT, "en")).toBe("Dec 11, 2026, 3:05 PM");
+  });
+
+  it("gives them in Spanish for a Spanish reader", () => {
+    expect(formatDateTime(AT, "es")).toMatch(/^11 de diciembre de 2026.*3:05/);
+  });
+
+  it("returns what it was given when it isn't a date", () => {
+    expect(formatDateTime("soon", "en")).toBe("soon");
+  });
+});
+
+describe("relativeTime (#1547)", () => {
+  const NOW = Date.parse("2026-12-11T12:00:00.000Z");
+  const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+  it("says how long ago, in English", () => {
+    expect(relativeTime(ago(10_000), "en", NOW)).toBe("now");
+    expect(relativeTime(ago(5 * 60_000), "en", NOW)).toBe("5 min. ago");
+    expect(relativeTime(ago(3 * 3_600_000), "en", NOW)).toBe("3 hr. ago");
+    expect(relativeTime(ago(3 * 86_400_000), "en", NOW)).toBe("3 days ago");
+  });
+
+  it("says it in Spanish", () => {
+    expect(relativeTime(ago(5 * 60_000), "es", NOW)).toBe("hace 5 min");
+    expect(relativeTime(ago(3 * 3_600_000), "es", NOW)).toBe("hace 3 h");
+  });
+
+  it("gives the date for a week or more back", () => {
+    expect(relativeTime(ago(8 * 86_400_000), "es", NOW)).toBe(
+      "3 de diciembre de 2026",
+    );
+  });
+
+  it("gives the date from exactly a week back", () => {
+    expect(relativeTime(ago(7 * 86_400_000), "en", NOW)).toBe("Dec 4, 2026");
+    expect(relativeTime(ago(7 * 86_400_000 - 1), "en", NOW)).toBe("6 days ago");
+  });
+
+  it("returns what it was given when it isn't a date", () => {
+    expect(relativeTime("soon", "en", NOW)).toBe("soon");
+    expect(formatDate("soon", "en")).toBe("soon");
+  });
+
+  it("reads a moment a clock puts a little ahead as now", () => {
+    expect(relativeTime(ago(-30_000), "en", NOW)).toBe("now");
   });
 });
 

@@ -8,15 +8,18 @@ jest.mock("next/navigation", () => ({
   useParams: () => ({ id: "doc-1" }),
 }));
 
+let mockLanguage = "en";
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: mockLanguage },
     t: (key: string, params?: Record<string, string | number>) => {
       if (params) {
         let result = key;
         for (const [k, v] of Object.entries(params)) {
           result = result.replace(`{{${k}}}`, String(v));
         }
-        return result;
+        // A date shows, so a test can read the language it is in.
+        return params.date ? `${result} ${params.date}` : result;
       }
       return key;
     },
@@ -158,5 +161,20 @@ describe("Settings ScanDetailPage", () => {
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith("/settings/scans"),
     );
+  });
+
+  describe("in the reader's language (#1547)", () => {
+    afterEach(() => {
+      mockLanguage = "en";
+    });
+
+    it("gives when it was scanned in Spanish, with the time", () => {
+      mockLanguage = "es";
+      render(<ScanDetailPage />);
+      // 10:00 UTC is 3:00 in the morning in California.
+      expect(
+        screen.getByText(/^scans\.scannedAt 15 de junio de 2026.*3:00/),
+      ).toBeInTheDocument();
+    });
   });
 });

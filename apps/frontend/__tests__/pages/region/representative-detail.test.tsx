@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import i18n from "@/lib/i18n";
 import RepresentativeDetailPage from "@/app/region/representatives/[id]/page";
 
 const mockRepresentative = {
@@ -478,5 +479,43 @@ describe("RepresentativeDetailPage", () => {
     expect(
       screen.queryByRole("heading", { name: "Follow this representative" }),
     ).not.toBeInTheDocument();
+  });
+
+  describe("when it was last synced (#1547)", () => {
+    beforeEach(() => {
+      mockQueryResult = {
+        data: {
+          representative: {
+            ...mockRepresentative,
+            sourceUrl: "https://senate.example.gov/jane",
+          },
+        },
+        loading: false,
+        error: undefined,
+      };
+    });
+
+    afterEach(async () => {
+      await i18n.changeLanguage("en");
+    });
+
+    it("says it in Spanish, on its own day west of UTC", async () => {
+      await i18n.changeLanguage("es");
+      render(<RepresentativeDetailPage />);
+      expect(
+        screen.getByText("Última sincronización: 1 de enero de 2024"),
+      ).toBeInTheDocument();
+    });
+
+    it("says it in the reader's words on the support layer too", async () => {
+      const user = userEvent.setup();
+      render(<RepresentativeDetailPage />);
+      await user.click(
+        screen
+          .getAllByRole("button", { name: /How They Are Supported/ })
+          .find((b) => b.closest('nav[aria-label="Information depth"]'))!,
+      );
+      expect(screen.getByText("Last synced: Jan 1, 2024")).toBeInTheDocument();
+    });
   });
 });

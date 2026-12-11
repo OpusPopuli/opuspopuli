@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import i18n from "@/lib/i18n";
 import SecurityPage from "@/app/settings/security/page";
 import type { PasskeyCredential } from "@/lib/graphql/auth";
 
@@ -247,6 +248,29 @@ describe("SecurityPage", () => {
       render(<SecurityPage />);
 
       expect(screen.getByText("My Work Laptop")).toBeInTheDocument();
+    });
+
+    it("gives a passkey's dates in Spanish for a Spanish reader (#1547)", async () => {
+      await i18n.changeLanguage("es");
+      mockPasskeyHookValue = {
+        ...defaultPasskeyHook,
+        passkeys: [
+          {
+            id: "passkey-1",
+            friendlyName: "My Work Laptop",
+            deviceType: "platform",
+            createdAt: "2024-01-15T10:00:00Z",
+            lastUsedAt: "2024-01-20T14:00:00Z",
+          },
+        ],
+      };
+      try {
+        render(<SecurityPage />);
+        expect(screen.getByText(/15 de enero de 2024/)).toBeInTheDocument();
+        expect(screen.getByText(/20 de enero de 2024/)).toBeInTheDocument();
+      } finally {
+        await i18n.changeLanguage("en");
+      }
     });
 
     it("should show unnamed passkey when friendlyName is missing", () => {

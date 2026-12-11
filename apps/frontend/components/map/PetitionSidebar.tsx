@@ -4,6 +4,7 @@ import type {
   PetitionMapMarker,
   PetitionMapStats,
 } from "../../lib/graphql/documents";
+import { useDates } from "@/lib/use-dates";
 
 interface PetitionSidebarProps {
   markers: PetitionMapMarker[];
@@ -20,6 +21,7 @@ export function PetitionSidebar({
   onSelect,
   loading,
 }: PetitionSidebarProps) {
+  const { formatDate } = useDates();
   const sorted = [...markers].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
@@ -90,7 +92,7 @@ export function PetitionSidebar({
             </div>
             <div>
               <div style={{ fontSize: 13, color: "#4a8fa8" }}>
-                {new Date(selectedMarker.createdAt).toLocaleDateString()}
+                {formatDate(selectedMarker.createdAt)}
               </div>
               <div
                 style={{
@@ -205,7 +207,7 @@ export function PetitionSidebar({
                     fontVariantNumeric: "tabular-nums",
                   }}
                 >
-                  {new Date(marker.createdAt).toLocaleDateString()}
+                  {formatDate(marker.createdAt)}
                 </div>
               </div>
               <div

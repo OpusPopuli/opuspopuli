@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import i18n from "@/lib/i18n";
 import PrivacyPage from "@/app/settings/privacy/page";
 
 // Mock Apollo Client
@@ -421,10 +422,22 @@ describe("PrivacyPage", () => {
     it("should display consent granted date", () => {
       render(<PrivacyPage />);
 
-      // Verify that granted consents have date displayed
-      // The date "2024-01-01T00:00:00Z" may show as Dec 31, 2023 in local timezone
       const dateElements = screen.getAllByText(/Granted on/);
       expect(dateElements.length).toBeGreaterThan(0);
+    });
+
+    describe("in the reader's language (#1547)", () => {
+      afterEach(async () => {
+        await i18n.changeLanguage("en");
+      });
+
+      it("gives the date in Spanish, on its own day west of UTC", async () => {
+        await i18n.changeLanguage("es");
+        render(<PrivacyPage />);
+        expect(
+          screen.getAllByText(/1 de enero de 2024/).length,
+        ).toBeGreaterThan(0);
+      });
     });
   });
 });

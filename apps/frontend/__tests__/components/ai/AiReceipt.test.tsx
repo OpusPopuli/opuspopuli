@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom";
 import { render, screen, within } from "@testing-library/react";
+import i18n from "@/lib/i18n";
 
 import { AiGeneratedBadge } from "@/components/ai/AiGeneratedBadge";
 import { AiReceipt } from "@/components/ai/AiReceipt";
@@ -264,5 +265,17 @@ describe("AiReceipt source link text", () => {
     expect(screen.getByRole("link").textContent).toMatch(
       /^example\.gov\/docfdp\.exe/,
     );
+  });
+});
+
+describe("AiReceipt dates in the reader's language (#1547)", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+
+  it("dates the receipt in Spanish for a Spanish reader", async () => {
+    await i18n.changeLanguage("es");
+    render(<AiReceipt provenance={full} />);
+    expect(screen.getByText(/12 de octubre de 2026/)).toBeInTheDocument();
   });
 });
