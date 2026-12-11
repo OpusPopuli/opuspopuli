@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
+import { useDates } from "@/lib/use-dates";
 import type {
   DocumentAnalysis,
   LinkedProposition,
@@ -32,6 +33,7 @@ export function AnalysisDisplay({
   fromCache = false,
 }: AnalysisDisplayProps) {
   const { t } = useTranslation("petition");
+  const { formatDate, retrievedOn } = useDates();
   const [now] = useState(() => Date.now());
 
   const primaryMatch = linkedPropositions[0];
@@ -77,7 +79,7 @@ export function AnalysisDisplay({
             </span>
             {primaryMatch.electionDate && (
               <span className="text-xs text-paper/70">
-                {new Date(primaryMatch.electionDate).toLocaleDateString()}
+                {formatDate(primaryMatch.electionDate)}
               </span>
             )}
           </div>
@@ -219,8 +221,7 @@ export function AnalysisDisplay({
                   </div>
                   <p className="text-sm text-paper/70 mt-1">
                     {prop.status}
-                    {prop.electionDate &&
-                      ` · ${new Date(prop.electionDate).toLocaleDateString()}`}
+                    {prop.electionDate && ` · ${formatDate(prop.electionDate)}`}
                   </p>
                 </Link>
               ))}
@@ -351,7 +352,7 @@ export function AnalysisDisplay({
                     </p>
                     <p className="text-sm text-content-dim">
                       {t("results.sourceAccessedAt", {
-                        date: accessedDate.toLocaleDateString(),
+                        date: retrievedOn(source.accessedAt),
                       })}
                     </p>
                   </div>

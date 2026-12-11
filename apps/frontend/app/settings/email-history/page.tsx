@@ -10,6 +10,7 @@ import {
   EmailType,
   EmailStatus,
 } from "@/lib/graphql/email";
+import { useDates } from "@/lib/use-dates";
 
 const PAGE_SIZE = 10;
 
@@ -42,6 +43,7 @@ function StatusBadge({ status }: { readonly status: EmailStatus }) {
 }
 
 function EmailCard({ email }: { readonly email: EmailCorrespondence }) {
+  const { formatDate } = useDates();
   return (
     <div className="bg-surface rounded-lg border border-line p-4 transition-shadow">
       <div className="flex items-start justify-between gap-4">
@@ -52,7 +54,7 @@ function EmailCard({ email }: { readonly email: EmailCorrespondence }) {
               {EMAIL_TYPE_LABELS[email.emailType]}
             </span>
             <span className="text-xs text-content-dim">
-              {new Date(email.createdAt).toLocaleDateString()}
+              {formatDate(email.createdAt)}
             </span>
           </div>
           <h3 className="font-medium text-content truncate">{email.subject}</h3>

@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import i18n from "@/lib/i18n";
 import { PropositionBriefingCard } from "@/components/briefing/propositions/PropositionBriefingCard";
 import type { RankedProposition } from "@/components/briefing/propositions/usePropositionsBriefing";
 import type { Proposition } from "@/lib/graphql/region";
@@ -133,5 +134,22 @@ describe("PropositionBriefingCard", () => {
     render(<PropositionBriefingCard item={baseItem} />);
     // Composite 0.65 → 65%
     expect(screen.getByText(/65%/)).toBeInTheDocument();
+  });
+});
+
+describe("PropositionBriefingCard election date (#1547)", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+
+  it("gives election day itself, not the day before, west of UTC", () => {
+    render(<PropositionBriefingCard item={baseItem} />);
+    expect(screen.getByText(/Nov 3, 2026/)).toBeInTheDocument();
+  });
+
+  it("gives it in Spanish for a Spanish reader", async () => {
+    await i18n.changeLanguage("es");
+    render(<PropositionBriefingCard item={baseItem} />);
+    expect(screen.getByText(/3 de noviembre de 2026/)).toBeInTheDocument();
   });
 });

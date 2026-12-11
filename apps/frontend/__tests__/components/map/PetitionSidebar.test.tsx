@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import i18n from "@/lib/i18n";
 import { PetitionSidebar } from "@/components/map/PetitionSidebar";
 import type {
   PetitionMapMarker,
@@ -205,5 +206,25 @@ describe("PetitionSidebar", () => {
       (item) => item.getAttribute("aria-selected") === "true",
     );
     expect(selectedItems).toHaveLength(1);
+  });
+});
+
+describe("PetitionSidebar dates in the reader's language (#1547)", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+
+  it("gives each petition's date in Spanish, on its own day", async () => {
+    await i18n.changeLanguage("es");
+    render(
+      <PetitionSidebar
+        markers={mockMarkers}
+        stats={mockStats}
+        selectedMarker={mockMarkers[1]}
+        onSelect={jest.fn()}
+        loading={false}
+      />,
+    );
+    expect(screen.getAllByText("15 de junio de 2024")).toHaveLength(2);
   });
 });

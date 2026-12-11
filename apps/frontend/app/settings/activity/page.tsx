@@ -22,34 +22,9 @@ import {
   AuditAction,
 } from "@/lib/graphql/activity";
 import { useToast } from "@/lib/toast";
+import { useDates } from "@/lib/use-dates";
 
 const PAGE_SIZE = 10;
-
-function formatDate(dateString: string): string {
-  const date = new Date(dateString);
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatRelativeTime(dateString: string): string {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return formatDate(dateString);
-}
 
 // Action types that should display with blue styling (update-related actions)
 const BLUE_ACTIONS: AuditAction[] = [
@@ -156,6 +131,7 @@ function DeviceIcon({ deviceType }: { deviceType?: string }) {
 
 function ActivityLogItem({ entry }: { entry: ActivityLogEntry }) {
   const { t } = useTranslation("settings");
+  const { relativeTime } = useDates();
   const colorClasses = getActionColor(entry.action, entry.success);
   const translationKey = actionTranslationKeys[entry.action];
 
@@ -178,7 +154,7 @@ function ActivityLogItem({ entry }: { entry: ActivityLogEntry }) {
             )}
           </p>
           <span className="text-sm text-content-dim flex-shrink-0">
-            {formatRelativeTime(entry.timestamp)}
+            {relativeTime(entry.timestamp)}
           </span>
         </div>
         <div className="flex items-center gap-2 mt-1 text-sm text-content-dim">
@@ -220,6 +196,7 @@ function SessionCard({
   isRevoking: boolean;
 }) {
   const { t } = useTranslation("settings");
+  const { relativeTime, formatDateTime } = useDates();
   const [confirmRevoke, setConfirmRevoke] = useState(false);
 
   const handleRevoke = () => {
@@ -268,10 +245,10 @@ function SessionCard({
             <p className="text-sm text-content-dim mt-1">
               {session.lastActivityAt
                 ? t("activity.sessions.lastActive", {
-                    time: formatRelativeTime(session.lastActivityAt),
+                    time: relativeTime(session.lastActivityAt),
                   })
                 : t("activity.sessions.createdAt", {
-                    time: formatDate(session.createdAt),
+                    time: formatDateTime(session.createdAt),
                   })}
             </p>
           </div>
@@ -507,14 +484,16 @@ function formatLastLogin(
   summaryLoading: boolean,
   lastLoginAt: string | undefined,
   neverLabel: string,
+  relativeTime: (dateStr: string) => string,
 ): string {
   if (summaryLoading) return "...";
-  if (lastLoginAt) return formatRelativeTime(lastLoginAt);
+  if (lastLoginAt) return relativeTime(lastLoginAt);
   return neverLabel;
 }
 
 export default function ActivityPage() {
   const { t } = useTranslation(["settings", "common"]);
+  const { relativeTime } = useDates();
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<"activity" | "sessions">(
     "activity",
@@ -650,6 +629,7 @@ export default function ActivityPage() {
               summaryLoading,
               summary?.lastLoginAt,
               t("activity.summary.never"),
+              relativeTime,
             )}
           </p>
         </div>
