@@ -126,8 +126,9 @@ describe('JurisdictionResolutionService', () => {
 
       await service.resolveForAddress('user-1', 'addr-1', 37.8, -122.2);
 
-      // calls[0] = DELETE, calls[1] = INSERT; JSON rows are the second interpolated value
-      const callArgs = mockDb.$executeRaw.mock.calls[1] as unknown[];
+      // calls[0] = the links lock (#1494), [1] = DELETE, [2] = INSERT; JSON
+      // rows are the second interpolated value.
+      const callArgs = mockDb.$executeRaw.mock.calls[2] as unknown[];
       const jsonPayload = callArgs[1] as string;
       const rows = JSON.parse(jsonPayload) as {
         jurisdictionId: string;
@@ -207,7 +208,8 @@ describe('JurisdictionResolutionService', () => {
       await service.resolveForAddress('user-1', 'addr-1', 37.8, -122.2);
 
       // calls[0] = DELETE, calls[1] = INSERT
-      const callArgs = mockDb.$executeRaw.mock.calls[1] as unknown[];
+      // The links lock (#1494), the delete, then the insert.
+      const callArgs = mockDb.$executeRaw.mock.calls[2] as unknown[];
       const jsonPayload = callArgs[1] as string;
       const rows = JSON.parse(jsonPayload) as unknown[];
 

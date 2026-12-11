@@ -2,6 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Interval, Timeout } from '@nestjs/schedule';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 
+/**
+ * One transaction-scoped advisory lock over readers' district links, taken
+ * by this job and by address resolution (which deletes an address's links
+ * and writes new ones): so the job never runs between the two, where it
+ * would collide with the new links or link a point the address just left.
+ */
+export const ADDRESS_LINKS_LOCK = 1_494_001;
+
 /** Hourly: a map loaded since the last run is linked within the hour. */
 const LINK_EVERY_MS = 60 * 60 * 1000;
 /** Once soon after boot, so a deploy that loads a map doesn't wait an hour. */
@@ -56,7 +64,9 @@ export class BoundaryLinkService {
 
   /** The links added: each resolved address to every named-map district holding it. */
   async linkNewMaps(): Promise<number> {
-    return this.db.$executeRaw`
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ADDRESS_LINKS_LOCK})`;
+      return tx.$executeRaw`
       INSERT INTO user_jurisdictions
         (id, user_id, user_address_id, jurisdiction_id, resolved_by, resolved_at)
       SELECT gen_random_uuid()::text, a.user_id, a.id, j.id, 'postgis', now()
@@ -72,5 +82,6 @@ export class BoundaryLinkService {
          )
       ON CONFLICT (user_address_id, jurisdiction_id) DO NOTHING
     `;
+    });
   }
 }
