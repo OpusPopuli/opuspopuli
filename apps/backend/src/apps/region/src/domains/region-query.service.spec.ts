@@ -1941,10 +1941,10 @@ describe('RegionQueryService — getMyCountySupervisors (#1136)', () => {
       await service.getCountySupervisorsAt(['c', 'c', 's']);
       expect(mockDb.jurisdiction.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
+          where: expect.objectContaining({
             id: { in: ['c', 's'] },
             type: { in: ['COUNTY', 'COUNTY_SUPERVISOR_DISTRICT'] },
-          },
+          }),
         }),
       );
     });

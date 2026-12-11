@@ -1,4 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { inEffectWhere } from 'src/common/geocoding/in-effect';
 import { governmentNamesOf } from './government-names';
 import type { GovernmentNamesModel } from './models/government-names.model';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
@@ -1780,6 +1781,7 @@ export class RegionQueryService {
       where: {
         id: { in: [...new Set(jurisdictionIds)] },
         type: { in: ['COUNTY', 'COUNTY_SUPERVISOR_DISTRICT'] },
+        ...inEffectWhere(),
       },
       select: { type: true, fipsCode: true, name: true },
       orderBy: [{ fipsCode: 'asc' }, { name: 'asc' }],
@@ -2579,7 +2581,13 @@ export class RegionQueryService {
     }>[]
   > {
     return this.db.userJurisdiction.findMany({
-      where: { userId, userAddress: { isPrimary: true } },
+      // Every map's districts are stored at resolution; the reader sees the
+      // ones in effect today, so they move to a new map on its day (#1494).
+      where: {
+        userId,
+        userAddress: { isPrimary: true },
+        jurisdiction: inEffectWhere(),
+      },
       include: {
         jurisdiction: {
           include: { parent: true },
