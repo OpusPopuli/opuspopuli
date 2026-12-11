@@ -1,10 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import {
-  ActivityFeed,
-  formatRelativeTime,
-  truncate,
-} from "@/components/petition/ActivityFeed";
+import i18n from "@/lib/i18n";
+import { ActivityFeed, truncate } from "@/components/petition/ActivityFeed";
 
 const mockUseActivityFeed = jest.fn();
 jest.mock("@/lib/hooks", () => ({
@@ -41,42 +38,37 @@ const mockFeed = {
   activePetitionsLast24h: 2,
 };
 
-describe("formatRelativeTime", () => {
-  it("returns 'just now' for times less than 1 minute ago", () => {
-    const now = new Date();
-    expect(formatRelativeTime(now)).toBe("just now");
-    expect(formatRelativeTime(new Date(Date.now() - 30_000))).toBe("just now");
+describe("ActivityFeed times in the reader's language (#1547)", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
   });
 
-  it("returns minutes for times 1-59 minutes ago", () => {
-    expect(formatRelativeTime(new Date(Date.now() - 60_000))).toBe("1m ago");
-    expect(formatRelativeTime(new Date(Date.now() - 5 * 60_000))).toBe(
-      "5m ago",
-    );
-    expect(formatRelativeTime(new Date(Date.now() - 59 * 60_000))).toBe(
-      "59m ago",
-    );
+  it("says how long ago each petition was scanned, in Spanish", async () => {
+    await i18n.changeLanguage("es");
+    const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000 - 1_000);
+    mockUseActivityFeed.mockReturnValue({
+      feed: {
+        ...mockFeed,
+        items: [{ ...mockFeed.items[0], latestScanAt: fiveMinutesAgo }],
+      },
+      loading: false,
+      error: null,
+    });
+    render(<ActivityFeed />);
+    expect(screen.getByText("hace 5 min")).toBeInTheDocument();
   });
 
-  it("returns hours for times 1-23 hours ago", () => {
-    expect(formatRelativeTime(new Date(Date.now() - 60 * 60_000))).toBe(
-      "1h ago",
-    );
-    expect(formatRelativeTime(new Date(Date.now() - 12 * 60 * 60_000))).toBe(
-      "12h ago",
-    );
-    expect(formatRelativeTime(new Date(Date.now() - 23 * 60 * 60_000))).toBe(
-      "23h ago",
-    );
-  });
-
-  it("returns days for times 24+ hours ago", () => {
-    expect(formatRelativeTime(new Date(Date.now() - 24 * 60 * 60_000))).toBe(
-      "1d ago",
-    );
-    expect(formatRelativeTime(new Date(Date.now() - 72 * 60 * 60_000))).toBe(
-      "3d ago",
-    );
+  it("keeps the feed up when an item's time can't be read", () => {
+    mockUseActivityFeed.mockReturnValue({
+      feed: {
+        ...mockFeed,
+        items: [{ ...mockFeed.items[0], latestScanAt: "not-a-date" }],
+      },
+      loading: false,
+      error: null,
+    });
+    render(<ActivityFeed />);
+    expect(screen.getByText("not-a-date")).toBeInTheDocument();
   });
 });
 

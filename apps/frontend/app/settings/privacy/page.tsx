@@ -19,6 +19,7 @@ import {
 } from "@/lib/graphql/profile";
 import { SettingsLoadingSkeleton } from "@/components/settings/SettingsLoadingSkeleton";
 import { StatusPill, type StatusPillTone } from "@/components/StatusPill";
+import { useDates } from "@/lib/use-dates";
 
 const STATUS_TONES: Record<ConsentStatus, StatusPillTone> = {
   granted: "sage-filled",
@@ -50,14 +51,9 @@ function ConsentItem({
   const statusDate =
     consent?.grantedAt || consent?.withdrawnAt || consent?.deniedAt;
 
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return "";
-    return new Date(dateStr).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
+  const dates = useDates();
+  const formatDate = (dateStr?: string) =>
+    dateStr ? dates.formatDate(dateStr) : "";
 
   const getStatusBadge = (status?: ConsentStatus) => {
     const tone = status ? STATUS_TONES[status] : "neutral";

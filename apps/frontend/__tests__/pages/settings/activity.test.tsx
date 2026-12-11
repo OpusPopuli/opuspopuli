@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import i18n from "@/lib/i18n";
 import ActivityPage from "@/app/settings/activity/page";
 import { I18nProvider } from "@/lib/i18n/context";
 
@@ -210,6 +211,21 @@ describe("ActivityPage", () => {
 
     mockRevokeMutationResult = { loading: false };
     mockRevokeAllMutationResult = { loading: false };
+  });
+
+  describe("in the reader's language (#1547)", () => {
+    afterEach(async () => {
+      await i18n.changeLanguage("en");
+    });
+
+    it("gives when each thing happened in Spanish", async () => {
+      // Without the provider, which would put back the account's language.
+      await i18n.changeLanguage("es");
+      render(<ActivityPage />);
+      expect(
+        (await screen.findAllByText("20 de enero de 2024")).length,
+      ).toBeGreaterThan(0);
+    });
   });
 
   describe("loading state", () => {

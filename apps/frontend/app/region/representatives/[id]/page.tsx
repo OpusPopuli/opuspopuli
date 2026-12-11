@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { useDates } from "@/lib/use-dates";
 
 import { useState } from "react";
 import Image from "next/image";
@@ -69,7 +70,8 @@ function SourceAttribution({
   readonly sourceUrl?: string | null;
   readonly updatedAt?: string;
 }) {
-  const { t, i18n } = useTranslation("region");
+  const { t } = useTranslation("region");
+  const { formatDate } = useDates();
   const host = sourceUrl ? hostOf(sourceUrl) : null;
   if (!sourceUrl || !host) return null;
 
@@ -91,7 +93,7 @@ function SourceAttribution({
       {updatedAt && (
         <span>
           {t("representative.lastSynced", {
-            date: new Date(updatedAt).toLocaleDateString(i18n.language),
+            date: formatDate(updatedAt),
           })}
         </span>
       )}
@@ -665,6 +667,7 @@ function HowTheyAreSupported({
   readonly onBack: () => void;
 }) {
   const { t } = useTranslation("region");
+  const { formatDate } = useDates();
   return (
     <div className="animate-layer-enter">
       <div className="mb-8">
@@ -701,7 +704,9 @@ function HowTheyAreSupported({
         </ul>
         {rep.updatedAt && (
           <p className="text-[11px] text-content-dim mt-4">
-            Last synced: {new Date(rep.updatedAt).toLocaleDateString()}
+            {t("representative.lastSynced", {
+              date: formatDate(rep.updatedAt),
+            })}
           </p>
         )}
       </div>

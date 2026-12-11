@@ -22,6 +22,7 @@ import { usePersonalizedImpact } from "@/components/petition/usePersonalizedImpa
 import { ReportIssueButton } from "@/components/ReportIssueButton";
 import { TrackOnBallotButton } from "@/components/petition/TrackOnBallotButton";
 import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
+import { useDates } from "@/lib/use-dates";
 
 const LIST_HREF = "/settings/scans";
 
@@ -55,6 +56,7 @@ export default function SettingsScanDetailPage() {
   const params = useParams();
   const router = useRouter();
   const { t } = useTranslation(["settings", "common"]);
+  const { formatDateTime } = useDates();
   const documentId = params.id as string;
 
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -154,7 +156,7 @@ export default function SettingsScanDetailPage() {
         </h1>
         <p className="mt-1 text-sm text-content-dim">
           {t("scans.scannedAt", {
-            date: new Date(scan.createdAt).toLocaleString(),
+            date: formatDateTime(scan.createdAt),
           })}
         </p>
       </div>

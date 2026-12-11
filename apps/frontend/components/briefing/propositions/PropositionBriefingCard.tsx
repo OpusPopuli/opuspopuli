@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
+import { useDates } from "@/lib/use-dates";
 import { RelevanceChip } from "../bills/RelevanceChip";
 import { WhyThisPanel } from "../bills/WhyThisPanel";
 import type { RankedProposition } from "./usePropositionsBriefing";
@@ -29,7 +30,8 @@ interface PropositionBriefingCardProps {
 export function PropositionBriefingCard({
   item,
 }: PropositionBriefingCardProps) {
-  const { t, i18n } = useTranslation("briefing");
+  const { t } = useTranslation("briefing");
+  const { formatDate } = useDates();
   const { proposition, result } = item;
   if (!proposition) return null;
 
@@ -38,9 +40,7 @@ export function PropositionBriefingCard({
   // empty. The summary column itself is required at the schema layer
   // so the fallback is virtually always defined.
   const summary = proposition.analysisSummary ?? proposition.summary;
-  const electionDate = proposition.electionDate
-    ? new Date(proposition.electionDate)
-    : null;
+  const electionDate = proposition.electionDate;
 
   return (
     <article
@@ -61,15 +61,9 @@ export function PropositionBriefingCard({
             {proposition.externalId}
             {electionDate
               ? ` · ${t("propositions.electionDate", {
-                  // Thread `i18n.language` so the rendered date matches
-                  // the surrounding i18next-translated copy rather than
-                  // defaulting to the browser locale (which may diverge
-                  // when a user has switched the in-app language).
-                  date: electionDate.toLocaleDateString(i18n.language, {
-                    year: "numeric",
-                    month: "short",
-                    day: "numeric",
-                  }),
+                  // In the page's language, and on its calendar day
+                  // wherever the reader is (#1167, #1547).
+                  date: formatDate(electionDate),
                 })}`
               : ""}
           </p>

@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { usePasskey } from "@/lib/hooks/usePasskey";
 import { AUTH_FULL_OPTIONS } from "@/lib/features";
 import { StatusPill } from "@/components/StatusPill";
+import { useDates } from "@/lib/use-dates";
 
 interface Session {
   id: string;
@@ -142,6 +143,7 @@ function DeviceIcon({ type }: Readonly<{ type: string }>) {
 
 export default function SecurityPage() {
   const { t } = useTranslation("settings");
+  const { formatDate } = useDates();
   const { user, logout } = useAuth();
   const {
     passkeys,
@@ -200,18 +202,6 @@ export default function SecurityPage() {
     // Sign out the current session (this will invalidate the token)
     // Note: To revoke sessions on other devices, backend session tracking is required
     logout();
-  };
-
-  const formatDate = (dateString: string) => {
-    try {
-      return new Date(dateString).toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      });
-    } catch {
-      return dateString;
-    }
   };
 
   return (

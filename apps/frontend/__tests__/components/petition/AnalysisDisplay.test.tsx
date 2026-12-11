@@ -7,15 +7,18 @@ import type {
 } from "@/lib/graphql/documents";
 
 // Mock react-i18next
+let mockLanguage = "en";
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: mockLanguage },
     t: (key: string, params?: Record<string, string>) => {
       if (params) {
         let result = key;
         for (const [k, v] of Object.entries(params)) {
           result = result.replace(`{{${k}}}`, v);
         }
-        return result;
+        // A date shows, so a test can read the language it is in.
+        return params.date ? `${result} ${params.date}` : result;
       }
       return key;
     },
@@ -226,5 +229,59 @@ describe("AnalysisDisplay", () => {
 
       expect(screen.getByText("results.linkedManually")).toBeInTheDocument();
     });
+  });
+});
+
+describe("AnalysisDisplay dates in the reader's language (#1547)", () => {
+  const proposition = {
+    id: "link-1",
+    propositionId: "prop-1",
+    title: "Proposition 47",
+    summary: "Criminal sentencing reform",
+    status: "PENDING",
+    electionDate: "2026-11-03T00:00:00.000Z",
+    linkSource: "auto_analysis",
+    confidence: 0.8,
+    matchedText: "Proposition 47",
+    linkedAt: new Date().toISOString(),
+  } as LinkedProposition;
+
+  const analysis: DocumentAnalysis = {
+    ...baseAnalysis,
+    sources: [
+      {
+        name: "Secretary of State",
+        accessedAt: "2026-12-01T18:00:00.000Z",
+        dataCompleteness: 90,
+      },
+    ],
+  };
+
+  afterEach(() => {
+    mockLanguage = "en";
+  });
+
+  it("gives election day itself west of UTC, not the day before (#1167)", () => {
+    render(
+      <AnalysisDisplay
+        analysis={analysis}
+        linkedPropositions={[proposition]}
+      />,
+    );
+    expect(screen.getByText("Nov 3, 2026")).toBeInTheDocument();
+  });
+
+  it("gives election day and a source's date in Spanish", () => {
+    mockLanguage = "es";
+    render(
+      <AnalysisDisplay
+        analysis={analysis}
+        linkedPropositions={[proposition]}
+      />,
+    );
+    expect(screen.getByText("3 de noviembre de 2026")).toBeInTheDocument();
+    expect(
+      screen.getByText("results.sourceAccessedAt 1 de diciembre de 2026"),
+    ).toBeInTheDocument();
   });
 });
