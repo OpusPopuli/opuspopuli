@@ -539,4 +539,20 @@ describe("CountyHero — a county figure on the map (#1576)", () => {
     expect(screen.getByTestId("layer")).toHaveTextContent(/^linear:$/);
     expect(screen.queryByTestId("rail-map-figure")).toBeNull();
   });
+
+  it("names a source that isn't https without linking it", async () => {
+    layerResult = {
+      data: {
+        countyStatisticLayer: { ...TURNOUT, sourceUrl: "javascript:alert(1)" },
+      },
+    };
+    render(<CountyHero />);
+    await choose("counties.modes.turnout");
+    expect(screen.getByTestId("map-layer-caption")).toHaveTextContent(
+      "Example Secretary of State",
+    );
+    expect(
+      screen.queryByRole("link", { name: /Example Secretary of State/ }),
+    ).toBeNull();
+  });
 });

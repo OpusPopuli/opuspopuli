@@ -81,7 +81,8 @@ export function useMapLayer(
       counties.flatMap((c): [string, number][] => {
         const value =
           mode === "share" ? c.shareOfRegistered : c.signaturesRequired;
-        return value === null ? [] : [[c.fips, value]];
+        // `== null`: a cached or partial row may lack the field entirely.
+        return value == null ? [] : [[c.fips, value]];
       }),
     );
     return {

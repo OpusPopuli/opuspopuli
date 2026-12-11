@@ -18,6 +18,7 @@ import { CountyRail } from "./CountyRail";
 import { MapModeToggle, type MapMode } from "./MapModeToggle";
 import { useMapLayer, type MapLayerState } from "./useMapLayer";
 import { isStatisticMode } from "@/lib/region/map-layers";
+import { SourceLink } from "@/components/map/ShapeSources";
 import { useFreshQuery } from "@/lib/use-fresh-query";
 import { defaultCountyOf } from "@/lib/region/default-county";
 import {
@@ -297,14 +298,17 @@ function LayerCaption({
         <>
           {" "}
           {t("counties.layers.vintage", { vintage: statistic.vintage })}{" "}
-          <a
-            href={statistic.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          {/* Linked only over https, as every source is (§3). */}
+          <SourceLink
+            source={{
+              name: statistic.sourceName,
+              url: statistic.sourceUrl,
+              retrievedAt: statistic.retrievedAt,
+            }}
           >
             {statistic.sourceName}
             <span className="sr-only"> {t("counties.layers.newTab")}</span>
-          </a>
+          </SourceLink>
         </>
       )}
     </p>
