@@ -25,6 +25,7 @@ interface LayerRow {
   unit: string;
   vintage: string;
   as_of: Date;
+  source_id: string;
   source_name: string;
   source_url: string;
   retrieved_at: Date;
@@ -98,7 +99,7 @@ export class CountyStatisticsQueryService {
       )
       SELECT c.fips, c.value::text AS value,
              c.margin_of_error::text AS margin_of_error,
-             c.unit, c.vintage, c.as_of,
+             c.unit, c.vintage, c.as_of, c.source_id,
              c.source_name, c.source_url, c.retrieved_at
         FROM county_statistics c
         JOIN latest l ON l.vintage = c.vintage AND l.source_id = c.source_id
@@ -112,6 +113,7 @@ export class CountyStatisticsQueryService {
         FROM county_statistics
        WHERE fips = ${first.fips.slice(0, 2)}
          AND metric = ${metric} AND vintage = ${first.vintage}
+         AND source_id = ${first.source_id}
     `;
     const retrievedAt = rows.reduce(
       (latest, r) => (r.retrieved_at > latest ? r.retrieved_at : latest),
