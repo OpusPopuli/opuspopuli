@@ -18,7 +18,7 @@ export function useDates(): {
   formatDate: (dateStr: string) => string;
   retrievedOn: (retrievedAt: string) => string;
   formatDateTime: (dateStr: string) => string;
-  relativeTime: (dateStr: string) => string;
+  relativeTime: (date: string | Date) => string;
 } {
   const { i18n } = useTranslation();
   const language = i18n.language;
@@ -27,7 +27,7 @@ export function useDates(): {
       formatDate: (dateStr: string) => formatDate(dateStr, language),
       retrievedOn: (retrievedAt: string) => retrievedOn(retrievedAt, language),
       formatDateTime: (dateStr: string) => formatDateTime(dateStr, language),
-      relativeTime: (dateStr: string) => relativeTime(dateStr, language),
+      relativeTime: (date: string | Date) => relativeTime(date, language),
     }),
     [language],
   );

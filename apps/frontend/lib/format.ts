@@ -147,12 +147,13 @@ const RELATIVE_STEPS: ReadonlyArray<{
  * ago", "hace 3 h". A week or more back gives the date instead.
  */
 export function relativeTime(
-  dateStr: string,
+  date: string | Date,
   language: string,
   now: number = Date.now(),
 ): string {
-  const when = new Date(dateStr).getTime();
-  if (Number.isNaN(when)) return dateStr;
+  const when = new Date(date).getTime();
+  if (Number.isNaN(when)) return String(date);
+  const dateStr = new Date(when).toISOString();
   const elapsed = Math.max(0, now - when);
   const format = new Intl.RelativeTimeFormat(localeOf(language), {
     numeric: "auto",

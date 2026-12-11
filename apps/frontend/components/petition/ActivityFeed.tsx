@@ -48,7 +48,7 @@ function ActivityItem({ item }: { item: PetitionActivityItem }) {
           {item.locationCount}{" "}
           {item.locationCount === 1 ? "location" : "locations"}
         </span>
-        <span>{relativeTime(new Date(item.latestScanAt).toISOString())}</span>
+        <span>{relativeTime(item.latestScanAt)}</span>
       </div>
     </div>
   );

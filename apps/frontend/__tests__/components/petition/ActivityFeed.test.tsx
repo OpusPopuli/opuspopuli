@@ -57,6 +57,19 @@ describe("ActivityFeed times in the reader's language (#1547)", () => {
     render(<ActivityFeed />);
     expect(screen.getByText("hace 5 min")).toBeInTheDocument();
   });
+
+  it("keeps the feed up when an item's time can't be read", () => {
+    mockUseActivityFeed.mockReturnValue({
+      feed: {
+        ...mockFeed,
+        items: [{ ...mockFeed.items[0], latestScanAt: "not-a-date" }],
+      },
+      loading: false,
+      error: null,
+    });
+    render(<ActivityFeed />);
+    expect(screen.getByText("not-a-date")).toBeInTheDocument();
+  });
 });
 
 describe("truncate", () => {
