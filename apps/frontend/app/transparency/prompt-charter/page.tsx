@@ -187,30 +187,31 @@ export default function PromptCharterPage() {
               5. What We Do Not Disclose
             </h2>
             <p className="mb-3">
-              The exact text of our prompts is proprietary. We do not publish
-              prompt templates because:
+              The text of every prompt is published in the{" "}
+              <a
+                href="https://github.com/OpusPopuli/prompt-service"
+                className="text-info hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                prompt-service repository
+              </a>
+              . What we do not publish is the runtime state of the deployed
+              service:
             </p>
             <ul className="list-disc pl-6 space-y-2">
               <li>
-                Publishing exact prompts would allow bad actors to craft
-                documents specifically designed to manipulate or evade the
-                analysis pipeline.
+                Live experiment assignments &mdash; which share of requests
+                receives which prompt version while an experiment is running.
               </li>
               <li>
-                Prompt engineering is a key part of our value proposition and
-                intellectual property.
-              </li>
-              <li>
-                The principles, constraints, and verification mechanisms
-                described above provide meaningful transparency without
-                compromising system integrity.
+                Per-region tuning values stored in the deployed service&apos;s
+                database.
               </li>
             </ul>
             <p className="mt-3">
-              We believe this approach balances transparency with security
-              &mdash; you can verify <em>what</em> the AI is constrained to do
-              and <em>how</em> those constraints are enforced, without exposing
-              implementation details that could be exploited.
+              Every analysis still names the exact prompt version that produced
+              it, so you can check any output against the published text.
             </p>
           </section>
 
