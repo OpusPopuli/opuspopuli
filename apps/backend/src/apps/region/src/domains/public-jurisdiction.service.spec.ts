@@ -105,7 +105,7 @@ describe('PublicJurisdictionService (#1456)', () => {
     expect(db.$queryRaw).toHaveBeenCalledTimes(1);
     expect(db.jurisdiction.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: { in: ['j-county'] } },
+        where: expect.objectContaining({ id: { in: ['j-county'] } }),
         include: { parent: true },
       }),
     );
@@ -208,7 +208,9 @@ describe('PublicJurisdictionService (#1456)', () => {
     expect(db.jurisdiction.findMany).not.toHaveBeenCalled();
     await service.byIds(['a', 'b', 'a']);
     expect(db.jurisdiction.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: ['a', 'b'] } } }),
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { in: ['a', 'b'] } }),
+      }),
     );
   });
 });

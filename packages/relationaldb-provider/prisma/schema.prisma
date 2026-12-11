@@ -3534,7 +3534,7 @@ model CountyAdjacency {
 model Jurisdiction {
   id              String                                        @id @default(uuid())
   fipsCode        String?                                       @unique @map("fips_code") @db.VarChar(20)
-  ocdId           String?                                       @unique @map("ocd_id") @db.VarChar(255)
+  ocdId           String?                                       @map("ocd_id") @db.VarChar(255)
   name            String                                        @db.VarChar(255)
   type            JurisdictionType
   level           JurisdictionLevel
@@ -3550,6 +3550,13 @@ model Jurisdiction {
   /// name), so a changed source is re-fetched without a full reload.
   displaySource   String?                                       @map("display_source")
   metadata        Json?
+  /// Which map the row comes from, where a redistricting keeps the same
+  /// districts under a new one (e.g. 'ab-604'); '' where there is one (#1494).
+  vintage         String                                        @default("") @db.VarChar(40)
+  /// The first day the boundary is in effect; null from the start.
+  validFrom       DateTime?                                     @map("valid_from") @db.Date
+  /// The day it stops being in effect (exclusive); null indefinitely.
+  validUntil      DateTime?                                     @map("valid_until") @db.Date
 
   parent            Jurisdiction?      @relation("JurisdictionHierarchy", fields: [parentId], references: [id])
   children          Jurisdiction[]     @relation("JurisdictionHierarchy")
@@ -3565,6 +3572,7 @@ model Jurisdiction {
   shapeFrame       ShapeFrame?         @relation("ShapeFrameCounty")
   shapes           JurisdictionShape[]
 
+  @@unique([ocdId, vintage])
   @@index([type])
   @@index([level])
   @@index([stateCode])

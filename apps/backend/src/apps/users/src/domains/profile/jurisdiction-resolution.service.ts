@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ADDRESS_LINKS_LOCK } from './boundary-link.service';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import { MAX_CIVIC_ERROR_LENGTH } from './models/user-address.model';
 import { jurisdictionIdsAtPoint } from 'src/common/geocoding/jurisdictions-at-point';
@@ -148,7 +149,10 @@ export class JurisdictionResolutionService {
     if (candidates.length === 0) return [];
 
     const found = await this.db.jurisdiction.findMany({
-      where: { OR: candidates },
+      // The Census geocoder names districts of its own map, matched here by
+      // name: never a district of another map that shares the name, which
+      // may cover different ground (#1494). Those link by geometry alone.
+      where: { OR: candidates, vintage: '' },
       select: { id: true },
     });
 
@@ -196,6 +200,10 @@ export class JurisdictionResolutionService {
     // changes location, and prevents duplicates from concurrent geocoding calls.
     // Callers pass either the top-level client (own transaction not needed)
     // or an interactive tx (composed with setStatus for the resolved path).
+    //
+    // Under the links lock (#1494), so the hourly map-linking job can't run
+    // between the delete and the insert.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ADDRESS_LINKS_LOCK})`;
     await tx.$executeRaw`
       DELETE FROM user_jurisdictions WHERE user_address_id = ${userAddressId}
     `;

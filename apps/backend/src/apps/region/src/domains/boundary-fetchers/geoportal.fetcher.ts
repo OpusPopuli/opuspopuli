@@ -6,6 +6,7 @@ import {
   substituteVerbatim,
   type BoundaryRow,
   type RegionContext,
+  validityOf,
 } from './arcgis.utils';
 
 /**
@@ -73,6 +74,7 @@ export class GeoportalFetcher {
         ocdIdSegment: layer.ocdIdSegment,
         nameTemplate: layer.nameTemplate,
         sourceLabel,
+        validity: validityOf(layer),
       },
       this.logger,
     );

@@ -41,6 +41,12 @@ export interface BoundaryRow {
    */
   unprefixedFipsCode?: string;
   ocdId?: string;
+  /** Which map the row comes from; '' (or absent) where there is one (#1494). */
+  vintage?: string;
+  /** The first day the boundary is in effect, 'YYYY-MM-DD'; none from the start. */
+  validFrom?: string;
+  /** The day it stops (exclusive); none indefinitely. */
+  validUntil?: string;
   /**
    * GeoJSON Geometry object (the `.geometry` of a GeoJSON Feature). PostGIS
    * reads via ST_GeomFromGeoJSON, then wraps in ST_Multi to land in the
@@ -73,6 +79,18 @@ export interface BuildBoundaryRowOptions {
   ocdIdSegment?: string;
   nameTemplate?: string;
   sourceLabel: string;
+  /** The layer's map and the days it is in effect (#1494). */
+  validity?: LayerValidity;
+}
+
+/**
+ * Which map a layer's rows come from and the days they are in effect
+ * (#1494). Two maps of the same districts load side by side.
+ */
+export interface LayerValidity {
+  vintage?: string;
+  validFrom?: string;
+  validUntil?: string;
 }
 
 /**
@@ -514,7 +532,19 @@ export function buildBoundaryRow(
       ? { unprefixedFipsCode: String(rawFipsValue) }
       : {}),
     ocdId,
+    vintage: opts.validity?.vintage ?? '',
+    ...(opts.validity?.validFrom && { validFrom: opts.validity.validFrom }),
+    ...(opts.validity?.validUntil && { validUntil: opts.validity.validUntil }),
     geometryGeoJSON: feature.geometry as object,
+  };
+}
+
+/** A layer config's map and validity, as the row builder takes them. */
+export function validityOf(layer: LayerValidity): LayerValidity {
+  return {
+    vintage: layer.vintage,
+    validFrom: layer.validFrom,
+    validUntil: layer.validUntil,
   };
 }
 

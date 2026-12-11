@@ -2,6 +2,7 @@ import {
   ApolloFederationDriver,
   ApolloFederationDriverConfig,
 } from '@nestjs/apollo';
+import { ScheduleModule } from '@nestjs/schedule';
 import {
   MiddlewareConsumer,
   Module,
@@ -69,6 +70,8 @@ import { MetricsModule } from 'src/common/metrics';
     SecretsModule,
     ThrottlerModule.forRoot(throttlerModuleOptions(THROTTLER_CONFIG)),
     DbModule.forRoot(),
+    // BoundaryLinkService links addresses to newly loaded maps (#1494).
+    ScheduleModule.forRoot(),
     AuditModule.forRoot(),
     GraphQLModule.forRoot<ApolloFederationDriverConfig>({
       driver: ApolloFederationDriver,

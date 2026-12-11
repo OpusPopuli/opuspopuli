@@ -1430,6 +1430,16 @@ export interface TigerLayerConfig {
    * fipsField and fipsPrefix, and fetched with its `where` (#1475).
    */
   display?: DisplayLayerConfig;
+  /**
+   * Which map of these features this layer is, where a redistricting keeps
+   * the same features under a new map, e.g. 'ab-604' (#1494). Rows of two
+   * maps share OCD ids and differ by vintage. '' (omitted) for one map.
+   */
+  vintage?: string;
+  /** The first day this layer's boundaries are in effect, 'YYYY-MM-DD'. */
+  validFrom?: string;
+  /** The day they stop being in effect (exclusive), 'YYYY-MM-DD'. */
+  validUntil?: string;
 }
 
 /** Where a layer's display geometry comes from (#1475). */
@@ -1470,6 +1480,23 @@ export interface GeoportalLayerConfig {
   districtField?: string;
   ocdIdSegment?: string;
   nameTemplate?: string;
+  /**
+   * Which map of these features this layer is, where a redistricting keeps
+   * the same features under a new map, e.g. 'ab-604' (#1494). Rows of two
+   * maps share OCD ids and differ by vintage. '' (omitted) for one map.
+   */
+  vintage?: string;
+  /** The first day this layer's boundaries are in effect, 'YYYY-MM-DD'. */
+  validFrom?: string;
+  /** The day they stop being in effect (exclusive), 'YYYY-MM-DD'. */
+  validUntil?: string;
+  /**
+   * Draw this layer on the region's maps from its own geometry, where the
+   * source publishes no separate display version (#1494).
+   */
+  drawn?: boolean;
+  /** The source's name as a map credits it, for a drawn layer. */
+  sourceName?: string;
 }
 
 /** Single source of truth for boundary-layer jurisdiction types. */

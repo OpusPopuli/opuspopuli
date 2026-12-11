@@ -1,4 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { inEffectSql } from 'src/common/geocoding/in-effect';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import { JurisdictionTypeGQL } from './models/jurisdiction.model';
 import type {
@@ -70,6 +71,7 @@ export class StateLegislatureQueryService {
           JOIN jurisdiction_shapes s
             ON s.jurisdiction_id = j.id AND s.frame_key = ${REGION_FRAME}
          WHERE j.type::text = ANY(${CHAMBER_TYPES}::text[])
+           AND ${inEffectSql('j')}
          ORDER BY j.id, s.retrieved_at DESC
       ),
       loaded AS (
@@ -78,6 +80,7 @@ export class StateLegislatureQueryService {
           JOIN state ON state.state_code = j.state_code
          WHERE j.type::text = ANY(${CHAMBER_TYPES}::text[])
            AND j.boundary IS NOT NULL
+           AND ${inEffectSql('j')}
          GROUP BY j.type
       )
       SELECT d.type,

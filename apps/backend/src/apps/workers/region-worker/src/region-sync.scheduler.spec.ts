@@ -174,8 +174,8 @@ describe('RegionSyncScheduler', () => {
 
       await scheduler.onApplicationBootstrap();
 
-      // One call for the daily sync, one for the weekly status-scan.
-      expect(queueService.upsertScheduler).toHaveBeenCalledTimes(2);
+      // The daily sync, the weekly status-scan, and the daily redraw check.
+      expect(queueService.upsertScheduler).toHaveBeenCalledTimes(3);
 
       const calls = queueService.upsertScheduler.mock.calls;
       const statusScanCall = calls.find(
@@ -210,8 +210,8 @@ describe('RegionSyncScheduler', () => {
 
       await scheduler.onApplicationBootstrap();
 
-      // Only the daily syncCadence scheduler — no status-scan job.
-      expect(queueService.upsertScheduler).toHaveBeenCalledTimes(1);
+      // The daily syncCadence scheduler and the redraw check — no status-scan.
+      expect(queueService.upsertScheduler).toHaveBeenCalledTimes(2);
       expect(queueService.upsertScheduler).toHaveBeenCalledWith(
         'region-sync',
         'california-meetings-cron',
@@ -246,7 +246,7 @@ describe('RegionSyncScheduler', () => {
 
       await scheduler.onApplicationBootstrap();
 
-      expect(queueService.upsertScheduler).toHaveBeenCalledTimes(2);
+      expect(queueService.upsertScheduler).toHaveBeenCalledTimes(3);
 
       const byKey = Object.fromEntries(
         queueService.upsertScheduler.mock.calls.map((c) => [c[1], c[2]]),
@@ -334,7 +334,35 @@ describe('RegionSyncScheduler', () => {
         .mockResolvedValue(undefined);
 
       await expect(scheduler.onApplicationBootstrap()).resolves.not.toThrow();
-      expect(queueService.upsertScheduler).toHaveBeenCalledTimes(2);
+      expect(queueService.upsertScheduler).toHaveBeenCalledTimes(3);
+    });
+
+    it('checks daily, just after the UTC day turns, whether a map has taken effect (#1494)', async () => {
+      regionService.getPluginDataSourceConfigs.mockResolvedValueOnce([
+        {
+          regionId: 'california',
+          sources: [
+            {
+              url: 'https://example.com/meetings',
+              dataType: 'meetings' as never,
+              contentGoal: 'meetings',
+              syncCadence: '0 2 * * *',
+            },
+          ],
+        },
+      ]);
+
+      await scheduler.onApplicationBootstrap();
+
+      const redraw = queueService.upsertScheduler.mock.calls.find(
+        (c) => c[1] === 'boundaries-redraw-cron',
+      );
+      expect(redraw?.[2]).toBe('15 0 * * *');
+      // Unforced: the boundaries stay loaded; only a changed build redraws.
+      expect(redraw?.[3]).toEqual(
+        expect.objectContaining({ dataTypes: ['boundaries'] }),
+      );
+      expect(redraw?.[3]).not.toHaveProperty('force');
     });
 
     it('removes stale scheduler keys not in the active config', async () => {

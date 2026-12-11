@@ -88,6 +88,24 @@ describe('JurisdictionResolutionService', () => {
       expect(mockDb.$executeRaw).toHaveBeenCalled();
     });
 
+    it("matches the Census's districts by name only on the current map (#1494)", async () => {
+      // AB 604's district 1 shares its name with the 119th's but covers other
+      // ground: it links by geometry, never by the Census's name for it.
+      mockDb.userAddress.findUnique.mockResolvedValue(
+        mockAddress as UserAddress,
+      );
+      mockDb.jurisdiction.findMany.mockResolvedValue([]);
+      mockDb.$queryRaw.mockResolvedValue([]);
+
+      await service.resolveForAddress('user-1', 'addr-1', 37.8, -122.2);
+
+      expect(mockDb.jurisdiction.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ vintage: '' }),
+        }),
+      );
+    });
+
     it('should mark census-only results as census_geocoder and postgis-only as postgis', async () => {
       mockDb.userAddress.findUnique.mockResolvedValue(
         mockAddress as UserAddress,
@@ -108,8 +126,9 @@ describe('JurisdictionResolutionService', () => {
 
       await service.resolveForAddress('user-1', 'addr-1', 37.8, -122.2);
 
-      // calls[0] = DELETE, calls[1] = INSERT; JSON rows are the second interpolated value
-      const callArgs = mockDb.$executeRaw.mock.calls[1] as unknown[];
+      // calls[0] = the links lock (#1494), [1] = DELETE, [2] = INSERT; JSON
+      // rows are the second interpolated value.
+      const callArgs = mockDb.$executeRaw.mock.calls[2] as unknown[];
       const jsonPayload = callArgs[1] as string;
       const rows = JSON.parse(jsonPayload) as {
         jurisdictionId: string;
@@ -189,7 +208,8 @@ describe('JurisdictionResolutionService', () => {
       await service.resolveForAddress('user-1', 'addr-1', 37.8, -122.2);
 
       // calls[0] = DELETE, calls[1] = INSERT
-      const callArgs = mockDb.$executeRaw.mock.calls[1] as unknown[];
+      // The links lock (#1494), the delete, then the insert.
+      const callArgs = mockDb.$executeRaw.mock.calls[2] as unknown[];
       const jsonPayload = callArgs[1] as string;
       const rows = JSON.parse(jsonPayload) as unknown[];
 

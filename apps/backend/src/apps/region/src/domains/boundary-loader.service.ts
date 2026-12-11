@@ -3,6 +3,7 @@ import { DbService } from '@opuspopuli/relationaldb-provider';
 import {
   PluginRegistryService,
   type BoundarySourcesConfig,
+  type GeoportalLayerConfig,
   type TigerLayerConfig,
 } from '@opuspopuli/region-provider';
 import {
@@ -10,7 +11,10 @@ import {
   displaySourceKey,
   type DisplayRow,
 } from './boundary-fetchers/tiger.fetcher';
-import { ambiguousDisplayLayers } from './shapes/display-layers';
+import {
+  ambiguousDisplayLayers,
+  type DisplayLayer,
+} from './shapes/display-layers';
 import {
   ShapesBuilderService,
   type ShapesBuildResult,
@@ -240,8 +244,28 @@ export class BoundaryLoaderService {
       SELECT count(*)::int AS count FROM jurisdictions WHERE boundary IS NOT NULL
     `;
     const existing = withBoundary?.[0]?.count ?? 0;
-    const precheck = this.checkPreconditions(existing, opts, groups);
+    // A map newly configured beside one already loaded (#1494) is loaded
+    // without a forced refresh: a node with boundaries would otherwise skip
+    // it until someone remembered to force one.
+    const unloaded = await this.unloadedMaps(groups);
+    if (unloaded.size > 0) {
+      this.logger.log(
+        `BoundaryLoader: map(s) ${[...unloaded].join(', ')} configured but not loaded — loading ${opts.force ? 'all layers' : 'those layers'}.`,
+      );
+    }
+    const precheck = this.checkPreconditions(
+      existing,
+      { force: opts.force || unloaded.size > 0 },
+      groups,
+    );
     if ('skip' in precheck) return precheck.skip;
+    // Unforced, only the missing maps' layers are fetched: a source that is
+    // down costs one layer's fetch a day until it answers, not a full reload.
+    const only =
+      opts.force || existing === 0
+        ? undefined
+        : (layer: TigerLayerConfig | GeoportalLayerConfig) =>
+            unloaded.has(mapKeyOf(layer));
 
     const { region, counties } = precheck;
 
@@ -271,13 +295,13 @@ export class BoundaryLoaderService {
     // State-level sources first, then each enabled county's own layers.
     // Counties without boundarySources (57 of 58 today) cost one indexed
     // DB read total via collectCountyBoundarySources().
-    await applyGroup(await this.fetchAll(region.sources, region.ctx));
+    await applyGroup(await this.fetchAll(region.sources, region.ctx, only));
     for (const county of counties) {
       // Isolate per county: one county's flaky published endpoint must not
       // sink the whole refresh (or the state group already persisted above).
       // Its rows are already committed by the time the next county runs.
       try {
-        await applyGroup(await this.fetchAll(county.sources, county.ctx));
+        await applyGroup(await this.fetchAll(county.sources, county.ctx, only));
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         this.logger.error(
@@ -298,6 +322,35 @@ export class BoundaryLoaderService {
       ok: failed === 0,
       counts: { existing, upserted, failed, missingKey },
     };
+  }
+
+  /**
+   * The named maps (vintages) the config declares that have no boundary
+   * loaded yet (#1494). The unnamed map is the one the populated-skip
+   * already accounts for.
+   */
+  private async unloadedMaps(groups: RegionGroups): Promise<Set<string>> {
+    if ('skip' in groups) return new Set();
+    const configured = [
+      ...new Set(
+        [groups.region, ...groups.counties]
+          .flatMap((g) => [
+            ...(g.sources.tigerLayers ?? []),
+            ...(g.sources.geoportalLayers ?? []),
+          ])
+          .filter((l) => (l.vintage ?? '') !== '')
+          .map(mapKeyOf),
+      ),
+    ];
+    if (configured.length === 0) return new Set();
+    // By type and map: two types sharing a map name are two maps.
+    const loaded = await this.db.$queryRaw<{ key: string }[]>`
+      SELECT DISTINCT type::text || ':' || vintage AS key FROM jurisdictions
+       WHERE boundary IS NOT NULL
+         AND type::text || ':' || vintage = ANY(${configured}::text[])
+    `;
+    const have = new Set((loaded ?? []).map((r) => r.key));
+    return new Set(configured.filter((k) => !have.has(k)));
   }
 
   /**
@@ -463,18 +516,56 @@ export class BoundaryLoaderService {
       ),
     );
     for (const group of [groups.region, ...groups.counties]) {
-      for (const layer of group.sources.tigerLayers ?? []) {
-        if (!layer.display) continue;
-        if (ambiguous.layers.has(layer)) {
-          result.ambiguousLayers++;
-        } else {
-          await this.tryDisplayLayer(layer, group.ctx, opts, result);
-        }
-      }
+      await this.displayGroup(group, ambiguous.layers, opts, result);
     }
 
     this.logger.log(displaySummary(result));
     return result;
+  }
+
+  /** One source group's display layers, TIGER and drawn (#1494). */
+  private async displayGroup(
+    group: SourceGroup,
+    ambiguous: Set<DisplayLayer>,
+    opts: { force?: boolean },
+    result: DisplayLoadResult,
+  ): Promise<void> {
+    for (const layer of group.sources.tigerLayers ?? []) {
+      if (!layer.display) continue;
+      if (ambiguous.has(layer)) result.ambiguousLayers++;
+      else await this.tryDisplayLayer(layer, group.ctx, opts, result);
+    }
+    for (const layer of group.sources.geoportalLayers ?? []) {
+      if (!layer.drawn) continue;
+      if (ambiguous.has(layer)) result.ambiguousLayers++;
+      else result.updated += await this.drawFromBoundary(layer, opts);
+    }
+  }
+
+  /**
+   * A geoportal layer drawn from its own geometry (#1494): its source
+   * publishes no separate display version, so its rows' display geometry is
+   * their boundary, repaired. Only the layer's rows (its type, map and code
+   * prefix), and only where not already drawn from it unless forced.
+   */
+  private async drawFromBoundary(
+    layer: GeoportalLayerConfig,
+    opts: { force?: boolean },
+  ): Promise<number> {
+    const key = `${layer.url}#drawn`;
+    const prefix = layer.fipsPrefix ?? '';
+    return this.db.$executeRaw`
+      UPDATE jurisdictions
+         SET display_boundary = ST_Multi(
+               ST_CollectionExtract(ST_MakeValid(boundary::geometry), 3)
+             )::geography,
+             display_source = ${key}
+       WHERE type::text = ${layer.jurisdictionType}
+         AND vintage = ${layer.vintage ?? ''}
+         AND boundary IS NOT NULL
+         AND left(coalesce(fips_code, ''), length(${prefix})) = ${prefix}
+         AND (${opts.force ?? false} OR display_source IS DISTINCT FROM ${key})
+    `;
   }
 
   /** One layer, its failure counted and logged rather than thrown. */
@@ -684,15 +775,17 @@ export class BoundaryLoaderService {
   private async fetchAll(
     sources: BoundarySourcesConfig,
     ctx: RegionContext,
+    only: (layer: TigerLayerConfig | GeoportalLayerConfig) => boolean = () =>
+      true,
   ): Promise<BoundaryRow[][]> {
     const layers: BoundaryRow[][] = [];
 
-    for (const layer of sources.tigerLayers ?? []) {
+    for (const layer of (sources.tigerLayers ?? []).filter(only)) {
       layers.push(
         await this.tigerFetcher.fetch(layer, ctx, sources.ocdIdPrefix),
       );
     }
-    for (const layer of sources.geoportalLayers ?? []) {
+    for (const layer of (sources.geoportalLayers ?? []).filter(only)) {
       layers.push(
         await this.geoportalFetcher.fetch(layer, ctx, sources.ocdIdPrefix),
       );
@@ -757,6 +850,11 @@ export class BoundaryLoaderService {
       type: row.type,
       level: row.level,
       stateCode: row.stateCode,
+      // The days the map is in effect, as its layer says now (#1494).
+      validFrom: row.validFrom ? new Date(`${row.validFrom}T00:00:00Z`) : null,
+      validUntil: row.validUntil
+        ? new Date(`${row.validUntil}T00:00:00Z`)
+        : null,
     };
   }
 
@@ -779,7 +877,7 @@ export class BoundaryLoaderService {
     if (row.fipsCode) {
       const byFips = await this.db.jurisdiction.findUnique({
         where: { fipsCode: row.fipsCode },
-        select: { id: true, type: true, name: true },
+        select: { id: true, type: true, name: true, vintage: true },
       });
       if (byFips) {
         return { id: sameType(row, byFips, 'fipsCode'), matchedBy: 'fips' };
@@ -787,9 +885,11 @@ export class BoundaryLoaderService {
     }
 
     if (row.ocdId) {
+      // Of this map only (#1494): another map of the same districts shares
+      // the OCD id, legitimately.
       const byOcd = await this.db.jurisdiction.findUnique({
-        where: { ocdId: row.ocdId },
-        select: { id: true, type: true, name: true },
+        where: { ocdId_vintage: { ocdId: row.ocdId, vintage: vintageOf(row) } },
+        select: { id: true, type: true, name: true, vintage: true },
       });
       if (byOcd) return { id: sameType(row, byOcd, 'ocdId'), matchedBy: 'ocd' };
     }
@@ -797,7 +897,11 @@ export class BoundaryLoaderService {
     if (row.unprefixedFipsCode) {
       // Of this type only: another type may hold the bare code, legitimately.
       const byBareCode = await this.db.jurisdiction.findFirst({
-        where: { fipsCode: row.unprefixedFipsCode, type: row.type },
+        where: {
+          fipsCode: row.unprefixedFipsCode,
+          type: row.type,
+          vintage: vintageOf(row),
+        },
         select: { id: true },
       });
       if (byBareCode) return { id: byBareCode.id, matchedBy: 'unprefixed' };
@@ -828,6 +932,7 @@ export class BoundaryLoaderService {
           ...shared,
           fipsCode: row.fipsCode ?? null,
           ocdId: row.ocdId ?? null,
+          vintage: vintageOf(row),
         },
         select: { id: true },
       });
@@ -902,11 +1007,32 @@ function displaySummary(result: DisplayLoadResult): string {
  * The matched row's id, or an error when it's another type's (#1526): a key
  * shared across types means two jurisdictions, never one to overwrite.
  */
+/** A layer's map, by type: 'CONGRESSIONAL_DISTRICT:ab-604' (#1494). */
+function mapKeyOf(layer: {
+  jurisdictionType: string;
+  vintage?: string;
+}): string {
+  return `${layer.jurisdictionType}:${layer.vintage ?? ''}`;
+}
+
+/** A row's map: '' where its layer has one (#1494). */
+function vintageOf(row: BoundaryRow): string {
+  return row.vintage ?? '';
+}
+
 function sameType(
   row: BoundaryRow,
-  match: { id: string; type: string; name: string },
+  match: { id: string; type: string; name: string; vintage?: string },
   key: 'fipsCode' | 'ocdId',
 ): string {
+  if ((match.vintage ?? '') !== vintageOf(row)) {
+    // A code is one map's (#1494): two maps sharing one would redraw each
+    // other's districts.
+    throw new Error(
+      `${key} ${String(row[key])} of ${row.type} ${row.name} (map '${vintageOf(row)}') is held by map '${match.vintage ?? ''}' — ` +
+        'give one layer a distinct fipsPrefix',
+    );
+  }
   if (match.type === row.type) return match.id;
   throw new Error(
     `${key} ${String(row[key])} of ${row.type} ${row.name} is held by ${match.type} ${match.name} — ` +
