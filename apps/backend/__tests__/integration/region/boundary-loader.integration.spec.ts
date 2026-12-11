@@ -290,9 +290,15 @@ describe('BoundaryLoaderService — integration (#804)', () => {
         await db.jurisdiction.count({ where: { vintage: 'ab-604' } }),
       ).toBe(0);
 
+      mockTigerFetcher.fetch.mockClear();
+      mockGeoportalFetcher.fetch.mockClear();
       const second = await service.loadAll();
 
       expect(second.skipped).toBeUndefined();
+      // Only the missing map's layer: the loaded one isn't fetched again, so
+      // a source that is down costs one layer a day, not a full reload.
+      expect(mockTigerFetcher.fetch).not.toHaveBeenCalled();
+      expect(mockGeoportalFetcher.fetch).toHaveBeenCalledTimes(1);
       expect(
         await db.jurisdiction.count({ where: { vintage: 'ab-604' } }),
       ).toBe(1);
