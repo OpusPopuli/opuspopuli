@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { inEffectSql, utcDay } from 'src/common/geocoding/in-effect';
 import { Injectable, Logger } from '@nestjs/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import type {
@@ -64,6 +65,24 @@ interface ShapeSource {
 interface SourceRef extends ShapeSource {
   jurisdictionType: string;
   fipsPrefix?: string;
+}
+
+/** A layer's days in effect, 'YYYY-MM-DD' (#1494). */
+interface Validity {
+  validFrom?: string;
+  validUntil?: string;
+}
+
+/**
+ * Whether a layer is in effect on a day (#1494). Only the maps in effect are
+ * drawn, and they are part of the build's fingerprint, so a map that takes
+ * effect redraws the shapes on its day.
+ */
+function inEffectOn(layer: Validity, day: string): boolean {
+  return (
+    (!layer.validFrom || layer.validFrom <= day) &&
+    (!layer.validUntil || layer.validUntil > day)
+  );
 }
 
 interface ProjectedRow {
@@ -153,7 +172,7 @@ export class ShapesBuilderService {
     const srid = region.displayProjection;
     if (!srid) return { result: { ...empty, skipped: 'no-projection' } };
 
-    const refs = sourceRefs([region, ...counties], this.logger);
+    const refs = sourceRefs([region, ...counties], this.logger, new Date());
     const drawnTypes = [...new Set(refs.layers.map((r) => r.jurisdictionType))];
     if (drawnTypes.length === 0) {
       return { result: { ...empty, skipped: 'no-display-layers' } };
@@ -257,6 +276,7 @@ export class ShapesBuilderService {
         FROM jurisdiction_shapes s
         JOIN jurisdictions j ON j.id = s.jurisdiction_id
        WHERE s.frame_key = ${REGION_FRAME} AND j.type::text = ANY(${types}::text[])
+         AND ${inEffectSql('j')}
     `;
     return rows.map((r) => r.type);
   }
@@ -289,6 +309,7 @@ export class ShapesBuilderService {
         LEFT JOIN jurisdictions j
           ON j.type::text = l.type
          AND j.boundary IS NOT NULL
+         AND ${inEffectSql('j')}
          AND left(j.fips_code, length(l.prefix)) = l.prefix
        GROUP BY l.type
     `;
@@ -308,13 +329,14 @@ export class ShapesBuilderService {
     srid: number,
   ): Promise<ProjectedRow[]> {
     return this.db.$queryRaw<ProjectedRow[]>`
-      SELECT id, type::text AS type, fips_code,
-             ST_AsGeoJSON(ST_Transform(display_boundary::geometry, ${srid}::int), 0) AS geom
-        FROM jurisdictions
-       WHERE type::text = ANY(${types}::text[])
-         AND display_boundary IS NOT NULL
-         AND NOT ST_IsEmpty(display_boundary::geometry)
-       ORDER BY id
+      SELECT j.id, j.type::text AS type, j.fips_code,
+             ST_AsGeoJSON(ST_Transform(j.display_boundary::geometry, ${srid}::int), 0) AS geom
+        FROM jurisdictions j
+       WHERE j.type::text = ANY(${types}::text[])
+         AND j.display_boundary IS NOT NULL
+         AND NOT ST_IsEmpty(j.display_boundary::geometry)
+         AND ${inEffectSql('j')}
+       ORDER BY j.id
     `;
   }
 
@@ -345,6 +367,7 @@ export class ShapesBuilderService {
           FROM jurisdictions j
           JOIN c ON ST_Covers(c.full_g, ST_PointOnSurface(j.boundary::geometry))
          WHERE j.type::text = ANY(${COUNTY_DISTRICT_TYPES}::text[]) AND j.boundary IS NOT NULL
+           AND ${inEffectSql('j')}
            -- Only districts a configured layer accounts for, so one that
            -- won't be drawn can't skew the county's measured fit.
            AND EXISTS (
@@ -572,7 +595,9 @@ function publicSourceUrl(url: string): URL | null {
 function sourceRefs(
   groups: BoundarySourcesConfig[],
   logger: Logger,
+  on: Date,
 ): { layers: SourceRef[]; districts: SourceRef[] } {
+  const day = utcDay(on).toISOString().slice(0, 10);
   const accept = (url: string): URL | null => {
     const parsed = publicSourceUrl(url);
     if (!parsed) {
@@ -586,12 +611,21 @@ function sourceRefs(
   ambiguous.clashes.forEach((clash) =>
     logger.warn(`ShapesBuilder: ${clash} — both left out.`),
   );
-  const tiger = groups.flatMap((g) => g.tigerLayers ?? []);
-  const geoportal = groups.flatMap((g) => g.geoportalLayers ?? []);
+  const tiger = groups
+    .flatMap((g) => g.tigerLayers ?? [])
+    .filter((l) => inEffectOn(l, day));
+  const geoportal = groups
+    .flatMap((g) => g.geoportalLayers ?? [])
+    .filter((l) => inEffectOn(l, day));
   return {
-    layers: tiger
-      .filter((l) => !ambiguous.layers.has(l))
-      .flatMap((l) => displayRef(l, accept)),
+    layers: [
+      ...tiger
+        .filter((l) => !ambiguous.layers.has(l))
+        .flatMap((l) => displayRef(l, accept)),
+      ...geoportal
+        .filter((l) => !ambiguous.layers.has(l))
+        .flatMap((l) => drawnRef(l, accept)),
+    ],
     districts: geoportal.flatMap((l) => districtRef(l, accept)),
   };
 }
@@ -608,6 +642,22 @@ function displayRef(
       fipsPrefix: layer.fipsPrefix,
       name: layer.display.layerName,
       url: layer.display.url,
+    },
+  ];
+}
+
+/** A geoportal layer drawn from its own geometry (#1494), if acceptable. */
+function drawnRef(
+  layer: GeoportalLayerConfig,
+  accept: (url: string) => URL | null,
+): SourceRef[] {
+  if (!layer.drawn || !accept(layer.url)) return [];
+  return [
+    {
+      jurisdictionType: layer.jurisdictionType,
+      fipsPrefix: layer.fipsPrefix,
+      name: layer.sourceName ?? layer.url,
+      url: layer.url,
     },
   ];
 }

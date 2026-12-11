@@ -464,7 +464,11 @@ describe('BoundaryLoaderService', () => {
 
       expect(mockDb.jurisdiction.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { fipsCode: '0614190', type: 'SCHOOL_DISTRICT_HIGH' },
+          where: {
+            fipsCode: '0614190',
+            type: 'SCHOOL_DISTRICT_HIGH',
+            vintage: '',
+          },
         }),
       );
       expect(mockDb.jurisdiction.create).not.toHaveBeenCalled();
@@ -492,7 +496,9 @@ describe('BoundaryLoaderService', () => {
       // Only the OCD-ID lookup runs — there is no FIPS to look up.
       expect(mockDb.jurisdiction.findUnique).toHaveBeenCalledTimes(1);
       expect(mockDb.jurisdiction.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { ocdId: SAMPLE_ROW.ocdId } }),
+        expect.objectContaining({
+          where: { ocdId_vintage: { ocdId: SAMPLE_ROW.ocdId, vintage: '' } },
+        }),
       );
       expect(mockDb.jurisdiction.update).toHaveBeenCalledWith(
         expect.objectContaining({

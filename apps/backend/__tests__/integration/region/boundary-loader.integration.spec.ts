@@ -184,6 +184,124 @@ describe('BoundaryLoaderService — integration (#804)', () => {
   // Persistence: the SQL path that the mock-based unit tests can't reach.
   // ---------------------------------------------------------------------
 
+  describe('a second map of the same districts (#1494)', () => {
+    const OCD = 'ocd-division/country:us/state:ca/cd:1';
+    const AB604_URL = 'https://gis.example.gov/AB_604/FeatureServer/0';
+    const MAPS: BoundarySourcesConfig = {
+      ocdIdPrefix: 'ocd-division/country:us/state:ca',
+      tigerLayers: [
+        {
+          layer: 'Legislative/MapServer',
+          outFields: 'GEOID,NAME,CD119',
+          jurisdictionType: 'CONGRESSIONAL_DISTRICT',
+          level: 'FEDERAL',
+          nameField: 'NAME',
+          fipsPrefix: 'cd-',
+          validUntil: '2027-01-03',
+        },
+      ],
+      geoportalLayers: [
+        {
+          url: AB604_URL,
+          outFields: 'DISTRICT',
+          jurisdictionType: 'CONGRESSIONAL_DISTRICT',
+          level: 'FEDERAL',
+          nameField: 'DISTRICT',
+          fipsPrefix: 'ab604-cd-',
+          vintage: 'ab-604',
+          validFrom: '2027-01-03',
+          drawn: true,
+        },
+      ],
+    };
+    const district = (over: Partial<BoundaryRow>): BoundaryRow => ({
+      name: 'Congressional District 1',
+      type: 'CONGRESSIONAL_DISTRICT',
+      level: 'FEDERAL',
+      stateCode: 'CA',
+      ocdId: OCD,
+      geometryGeoJSON: SAMPLE_GEOJSON,
+      ...over,
+    });
+    const OLD = district({ fipsCode: 'cd-0601', validUntil: '2027-01-03' });
+    const NEW = district({
+      fipsCode: 'ab604-cd-1',
+      vintage: 'ab-604',
+      validFrom: '2027-01-03',
+    });
+
+    beforeEach(() => {
+      mockRegistry.getActive.mockReturnValue(buildPlugin(MAPS));
+      mockTigerFetcher.fetch.mockResolvedValue([OLD]);
+      mockGeoportalFetcher.fetch.mockResolvedValue([NEW]);
+    });
+
+    it('loads both under one OCD id, each with its days and its own map', async () => {
+      const result = await service.loadAll();
+
+      expect(result.counts.upserted).toBe(2);
+      const rows = await db.jurisdiction.findMany({
+        where: { ocdId: OCD },
+        select: {
+          vintage: true,
+          fipsCode: true,
+          validFrom: true,
+          validUntil: true,
+        },
+        orderBy: { vintage: 'asc' },
+      });
+      expect(rows).toEqual([
+        {
+          vintage: '',
+          fipsCode: 'cd-0601',
+          validFrom: null,
+          validUntil: new Date('2027-01-03T00:00:00Z'),
+        },
+        {
+          vintage: 'ab-604',
+          fipsCode: 'ab604-cd-1',
+          validFrom: new Date('2027-01-03T00:00:00Z'),
+          validUntil: null,
+        },
+      ]);
+    });
+
+    it('draws the new map from its own geometry, and only its rows', async () => {
+      await service.loadAll();
+
+      const drawn = await db.$queryRaw<
+        { vintage: string; drawn: boolean; source: string | null }[]
+      >`
+        SELECT vintage, display_boundary IS NOT NULL AS drawn,
+               display_source AS source
+          FROM jurisdictions WHERE ocd_id = ${OCD} ORDER BY vintage
+      `;
+      expect(drawn).toEqual([
+        { vintage: '', drawn: false, source: null },
+        { vintage: 'ab-604', drawn: true, source: `${AB604_URL}#drawn` },
+      ]);
+    });
+
+    it('loads a map newly configured beside one already loaded, unforced', async () => {
+      // The 119th map alone, as a node had it before AB 604 was configured.
+      mockGeoportalFetcher.fetch.mockResolvedValueOnce([]);
+      await service.loadAll();
+      expect(
+        await db.jurisdiction.count({ where: { vintage: 'ab-604' } }),
+      ).toBe(0);
+
+      const second = await service.loadAll();
+
+      expect(second.skipped).toBeUndefined();
+      expect(
+        await db.jurisdiction.count({ where: { vintage: 'ab-604' } }),
+      ).toBe(1);
+      // And once both are in, an unforced load skips as before.
+      const third = await service.loadAll();
+      expect(third.skipped).toBe('already-populated');
+    });
+  });
+
   describe('upsertBoundary persistence', () => {
     function buildRow(overrides: Partial<BoundaryRow> = {}): BoundaryRow {
       return {
@@ -291,8 +409,11 @@ describe('BoundaryLoaderService — integration (#804)', () => {
       expect(result.counts.upserted).toBe(1);
       const row = await db.jurisdiction.findUnique({
         where: {
-          ocdId:
-            'ocd-division/country:us/state:ca/fire_district:berkeley_fire_department',
+          ocdId_vintage: {
+            ocdId:
+              'ocd-division/country:us/state:ca/fire_district:berkeley_fire_department',
+            vintage: '',
+          },
         },
       });
       expect(row).not.toBeNull();
