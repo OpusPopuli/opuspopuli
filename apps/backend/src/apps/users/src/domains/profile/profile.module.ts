@@ -7,6 +7,7 @@ import { ProfileService } from './profile.service';
 import { ProfileResolver } from './profile.resolver';
 import { GeocodingService } from 'src/common/geocoding/geocoding.service';
 import { JurisdictionResolutionService } from './jurisdiction-resolution.service';
+import { BoundaryLinkService } from './boundary-link.service';
 
 @Module({
   imports: [StorageModule],
@@ -15,6 +16,7 @@ import { JurisdictionResolutionService } from './jurisdiction-resolution.service
     ProfileResolver,
     GeocodingService,
     JurisdictionResolutionService,
+    BoundaryLinkService,
   ],
   exports: [ProfileService],
 })
