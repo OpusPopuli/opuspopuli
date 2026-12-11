@@ -16,6 +16,8 @@ import { useRegionShapesFile } from "@/lib/shapes/use-shape-file";
 import { CountyMap } from "./CountyMap";
 import { CountyRail } from "./CountyRail";
 import { MapModeToggle, type MapMode } from "./MapModeToggle";
+import { useMapLayer, type MapLayerState } from "./useMapLayer";
+import { isStatisticMode } from "@/lib/region/map-layers";
 import { useFreshQuery } from "@/lib/use-fresh-query";
 import { defaultCountyOf } from "@/lib/region/default-county";
 import {
@@ -68,6 +70,7 @@ export function CountyHero({
   // Where a reader who does nothing lands: the operator's choice, or the
   // region's first county (#1561).
   const landing = useMemo(() => defaultCountyOf(counties) ?? "", [counties]);
+  const mapLayer = useMapLayer(mode, counties);
   const current = selectedFips ?? landing;
 
   // Hover previews without committing, so the pointer can wander the map and
@@ -146,7 +149,7 @@ export function CountyHero({
             <CountyMap
               counties={hasData ? counties : NO_COUNTIES}
               shapes={shapes}
-              mode={mode}
+              layer={mapLayer.layer}
               selectedFips={hoveredFips ?? current}
               onHover={setHoveredFips}
               reducedMotion={reducedMotion}
@@ -155,9 +158,10 @@ export function CountyHero({
           {hasData && (
             <div className="mt-4 flex max-w-[440px] flex-wrap items-center justify-between gap-4">
               <MapModeToggle value={mode} onChange={setMode} />
-              <Legend />
+              <Legend mode={mode} />
             </div>
           )}
+          {hasData && <LayerCaption mode={mode} state={mapLayer} />}
           {/* Below the map, not above it: the shapes make the claim, and this
               names it. Reading the attribution first asks for agreement before
               showing the reader anything to agree with. */}
@@ -172,6 +176,15 @@ export function CountyHero({
             <CountyRail
               county={shown}
               countyCount={counties.length}
+              mapFigure={
+                isStatisticMode(mode) && mapLayer.statistic
+                  ? {
+                      label: t(`counties.layers.${mode}`),
+                      value: mapLayer.figureOf(shown.fips),
+                      vintage: mapLayer.statistic.vintage,
+                    }
+                  : null
+              }
               onSelectFips={choose}
             />
           )}
@@ -261,16 +274,57 @@ function HeroCta({
   );
 }
 
-function Legend() {
+/**
+ * What the shading means in this mode, and where the figure comes from:
+ * said in words, since colour alone says neither (WCAG 1.4.1), and announced
+ * when the mode changes.
+ */
+function LayerCaption({
+  mode,
+  state,
+}: Readonly<{ mode: MapMode; state: MapLayerState }>) {
   const { t } = useTranslation("landing");
+  const { statistic } = state;
+  return (
+    <p
+      aria-live="polite"
+      className="mt-3 max-w-[440px] text-sm text-content-dim"
+      data-testid="map-layer-caption"
+    >
+      {t(`counties.modes.${mode}Hint`)}
+      {state.failed && <> {t("counties.layers.failed")}</>}
+      {statistic && (
+        <>
+          {" "}
+          {t("counties.layers.vintage", { vintage: statistic.vintage })}{" "}
+          <a
+            href={statistic.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {statistic.sourceName}
+            <span className="sr-only"> {t("counties.layers.newTab")}</span>
+          </a>
+        </>
+      )}
+    </p>
+  );
+}
+
+function Legend({ mode }: Readonly<{ mode: MapMode }>) {
+  const { t } = useTranslation("landing");
+  // Signatures are fewer or more; a figure is lower or higher.
+  const words = isStatisticMode(mode)
+    ? (["rampLowFigure", "rampHighFigure"] as const)
+    : (["rampLow", "rampHigh"] as const);
   return (
     <p className="flex items-center gap-2.5 text-xs text-content-dim">
-      <span>{t("counties.modes.rampLow")}</span>
+      <span>{t(`counties.modes.${words[0]}`)}</span>
       <span
         aria-hidden="true"
         className="h-2 w-[104px] rounded-[1px] bg-[linear-gradient(90deg,var(--map-ramp-low),var(--map-ramp-high))]"
       />
-      <span>{t("counties.modes.rampHigh")}</span>
+      <span>{t(`counties.modes.${words[1]}`)}</span>
     </p>
   );
 }

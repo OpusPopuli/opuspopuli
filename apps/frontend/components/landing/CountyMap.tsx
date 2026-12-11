@@ -15,7 +15,13 @@ import { cn } from "@/lib/ui/cn";
 import type { CountyThreshold } from "@/lib/graphql/counties";
 import type { MapShape, RegionShapes } from "@/lib/shapes";
 import { ShapeSources, distinctSources } from "@/components/map/ShapeSources";
-import type { MapMode } from "./MapModeToggle";
+import {
+  boundsOf,
+  rampFill,
+  rampPosition,
+  type RampBounds,
+  type RampScale,
+} from "@/lib/region/map-layers";
 
 interface HoverState {
   county: CountyThreshold;
@@ -27,7 +33,7 @@ export interface CountyMapProps {
   counties: CountyThreshold[];
   /** The region's county outlines, built by the region sync (#1475). */
   shapes: RegionShapes;
-  mode: MapMode;
+  layer: MapLayer;
   selectedFips: string | null;
   /** Reports the county under the pointer, or null when the pointer leaves. */
   onHover?: (fips: string | null) => void;
@@ -38,58 +44,15 @@ export interface CountyMapProps {
 }
 
 /**
- * Position a county on its ramp, 0..1.
- *
- * `share` is linear: the values sit in a narrow band (3.28%-6.98% across all
- * 58), so a linear ramp uses the full colour range on the differences that
- * exist.
- *
- * `people` is logarithmic because raw counts span four orders of magnitude —
- * 62 signatures in Alpine against 238,923 in Los Angeles. Linear there renders
- * 55 of 58 counties as the same shade and says nothing.
+ * What the map shades by: each county's value, how values spread along the
+ * ramp, and what the tooltip says about a county. The caller builds it from
+ * the mode, so the map draws any figure the same way (#1576).
  */
-export function rampPosition(
-  county: CountyThreshold,
-  mode: MapMode,
-  bounds: { min: number; max: number },
-): number | null {
-  const value =
-    mode === "share" ? county.shareOfRegistered : county.signaturesRequired;
-  if (value === null || value === undefined) return null;
-  if (bounds.max === bounds.min) return 0.5;
-
-  if (mode === "people") {
-    const lo = Math.log10(Math.max(1, bounds.min));
-    const hi = Math.log10(Math.max(1, bounds.max));
-    return hi === lo ? 0.5 : (Math.log10(Math.max(1, value)) - lo) / (hi - lo);
-  }
-  return (value - bounds.min) / (bounds.max - bounds.min);
-}
-
-/**
- * A county's fill, mixed in CSS from the theme's ramp, so the map follows
- * light and dark without reading the stylesheet from script.
- *
- * A county with no figure stays unshaded rather than landing at the bottom
- * of the ramp, where it would read as "lowest" instead of "unknown".
- */
-export function rampFill(position: number | null): string {
-  if (position === null) return "var(--map-ramp-unshaded)";
-  const share = Math.round(Math.min(1, Math.max(0, position)) * 100);
-  return `color-mix(in srgb, var(--map-ramp-high) ${share}%, var(--map-ramp-low))`;
-}
-
-function useBounds(counties: CountyThreshold[], mode: MapMode) {
-  return useMemo(() => {
-    const values = counties
-      .map((c) =>
-        mode === "share" ? c.shareOfRegistered : c.signaturesRequired,
-      )
-      .filter((v): v is number => v !== null && v !== undefined);
-    return values.length
-      ? { min: Math.min(...values), max: Math.max(...values) }
-      : { min: 0, max: 1 };
-  }, [counties, mode]);
+export interface MapLayer {
+  readonly values: ReadonlyMap<string, number>;
+  readonly scale: RampScale;
+  /** The tooltip's lines for a county; empty when it has no figure. */
+  readonly describe: (county: CountyThreshold) => readonly string[];
 }
 
 /**
@@ -100,7 +63,7 @@ function useBounds(counties: CountyThreshold[], mode: MapMode) {
 export function CountyMap({
   counties,
   shapes,
-  mode,
+  layer,
   selectedFips,
   onHover,
   reducedMotion = false,
@@ -123,21 +86,15 @@ export function CountyMap({
     () => new Map(counties.map((c) => [c.fips, c])),
     [counties],
   );
-  const bounds = useBounds(counties, mode);
+  const bounds = useMemo(
+    () => boundsOf(Array.from(layer.values.values())),
+    [layer],
+  );
 
   const nf = useMemo(
     () => new Intl.NumberFormat(i18n.language),
     [i18n.language],
   );
-  const pf = useMemo(
-    () =>
-      new Intl.NumberFormat(i18n.language, {
-        style: "percent",
-        maximumFractionDigits: 2,
-      }),
-    [i18n.language],
-  );
-
   // The selected county is drawn last, so its outline sits on top of its
   // neighbours' shared borders rather than under them.
   const ordered = useMemo(
@@ -193,7 +150,7 @@ export function CountyMap({
               key={shape.jurisdictionId}
               shape={shape}
               county={shape.fipsCode ? byFips.get(shape.fipsCode) : undefined}
-              fill={rampFill(countyPosition(shape, byFips, mode, bounds))}
+              fill={rampFill(countyPosition(shape, layer, bounds))}
               selected={shape.fipsCode === selectedFips}
               reducedMotion={reducedMotion}
               onOpen={open}
@@ -217,18 +174,7 @@ export function CountyMap({
             <div className="font-semibold text-content">
               {hover.county.name}
             </div>
-            <div className="tabular-nums text-content">
-              {nf.format(hover.county.signaturesRequired)}{" "}
-              <span className="text-content-dim">
-                {t("counties.rail.signaturesRequired").toLowerCase()}
-              </span>
-            </div>
-            {hover.county.shareOfRegistered !== null && (
-              <div className="text-xs text-content-dim">
-                {pf.format(hover.county.shareOfRegistered)}{" "}
-                {t("counties.rail.shareOfRegistered").toLowerCase()}
-              </div>
-            )}
+            <TooltipLines lines={layer.describe(hover.county)} />
             <div className="mt-1 text-xs text-content-dim">
               {t("counties.rail.clickToOpen")}
             </div>
@@ -265,12 +211,32 @@ export function CountyMap({
 
 function countyPosition(
   shape: MapShape,
-  byFips: Map<string, CountyThreshold>,
-  mode: MapMode,
-  bounds: { min: number; max: number },
+  layer: MapLayer,
+  bounds: RampBounds,
 ): number | null {
-  const county = shape.fipsCode ? byFips.get(shape.fipsCode) : undefined;
-  return county ? rampPosition(county, mode, bounds) : null;
+  const value = shape.fipsCode ? layer.values.get(shape.fipsCode) : undefined;
+  return rampPosition(value, layer.scale, bounds);
+}
+
+/** The figure first, in ink; anything after it as context. */
+function TooltipLines({ lines }: Readonly<{ lines: readonly string[] }>) {
+  const { t } = useTranslation("landing");
+  if (lines.length === 0) {
+    return (
+      <div className="text-content-dim">{t("counties.layers.noFigure")}</div>
+    );
+  }
+  const [first, ...rest] = lines;
+  return (
+    <>
+      <div className="tabular-nums text-content">{first}</div>
+      {rest.map((line) => (
+        <div key={line} className="text-xs tabular-nums text-content-dim">
+          {line}
+        </div>
+      ))}
+    </>
+  );
 }
 
 function CountyPath({

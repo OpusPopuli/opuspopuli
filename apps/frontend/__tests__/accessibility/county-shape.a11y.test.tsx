@@ -88,7 +88,11 @@ describe("statewide CountyMap accessibility (#1498)", () => {
           viewBox: [0, 0, 1000, 1100],
           shapes: [{ ...shape("a"), fipsCode: "99001", type: "COUNTY" }],
         }}
-        mode="share"
+        layer={{
+          values: new Map([["99001", 0.05]]),
+          scale: "linear",
+          describe: () => ["100 signatures required"],
+        }}
         selectedFips="99001"
       />,
     );

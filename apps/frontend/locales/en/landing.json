@@ -20,7 +20,15 @@
       "people": "People",
       "peopleHint": "Signatures required, on a logarithmic scale, because the raw counts span four orders of magnitude.",
       "rampLow": "Fewer",
-      "rampHigh": "More"
+      "rampHigh": "More",
+      "turnout": "Turnout",
+      "turnoutHint": "Share of registered voters who voted.",
+      "unincorporated": "Outside any city",
+      "unincorporatedHint": "Share of residents living outside any city, where the county board is their local government.",
+      "spending": "Spending per resident",
+      "spendingHint": "What the county spends per resident, shaded by order rather than amount: a few very small counties spend several times what the rest do.",
+      "rampLowFigure": "Lower",
+      "rampHighFigure": "Higher"
     },
     "rail": {
       "selectPrompt": "Point at a county to see what it requires.",
@@ -84,6 +92,15 @@
       "notPassing": "Qualifying a measure is not passing one. These figures put a question to the voters; the voters decide it.",
       "cities": "Cities work differently: a general-law city sets its bar at 10% of registered voters rather than votes cast, and a charter city sets its own.",
       "cycle": "Figures reflect the {{year}} election and will change once the next one is certified."
+    },
+    "layers": {
+      "turnout": "Turnout of registered voters",
+      "unincorporated": "Share living outside any city",
+      "spending": "Spent per resident",
+      "noFigure": "No figure",
+      "failed": "This figure couldn't be loaded just now.",
+      "vintage": "Figures for {{vintage}}, from",
+      "newTab": "(opens in a new tab)"
     }
   }
 }
