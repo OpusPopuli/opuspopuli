@@ -259,4 +259,17 @@ describe("PetitionSidebar dates in the reader's language (#1547)", () => {
     expect(screen.getByText(/Document · doc-1/)).toBeInTheDocument();
     expect(screen.queryByText(/zoning_notice/)).toBeNull();
   });
+
+  it("never reads a kind with a dot in it as a path into the catalog", () => {
+    render(
+      <PetitionSidebar
+        markers={[{ ...mockMarkers[0], documentType: "stats.total" }]}
+        stats={mockStats}
+        selectedMarker={null}
+        onSelect={jest.fn()}
+        loading={false}
+      />,
+    );
+    expect(screen.getByText(/Document · doc-1/)).toBeInTheDocument();
+  });
 });

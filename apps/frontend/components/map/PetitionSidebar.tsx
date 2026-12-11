@@ -311,7 +311,9 @@ export function PetitionSidebar({
  * doesn't name reads as a document, rather than as its raw key.
  */
 function documentTypeOf(type: string | undefined, t: TFunction): string {
-  return t(`map.documentTypes.${type ?? "petition"}`, {
-    defaultValue: t("map.documentTypes.other"),
-  });
+  const other = t("map.documentTypes.other");
+  const key = type ?? "petition";
+  // A plain key only: a dot would be read as a path into the catalog.
+  if (!/^[a-z_]+$/.test(key)) return other;
+  return t(`map.documentTypes.${key}`, { defaultValue: other });
 }
