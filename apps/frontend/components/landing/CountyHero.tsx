@@ -148,7 +148,6 @@ export function CountyHero({
               shapes={shapes}
               mode={mode}
               selectedFips={hoveredFips ?? current}
-              onSelect={choose}
               onHover={setHoveredFips}
               reducedMotion={reducedMotion}
             />

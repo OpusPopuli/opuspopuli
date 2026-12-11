@@ -35,7 +35,9 @@
       "sources": "Secretaría de Estado, Declaración de Votación · Informe de Inscripción · Censo de EE. UU. Cada cifra enlaza a su registro.",
       "unknown": "No disponible",
       "countiesLabel": "Condados",
-      "countyOption": "{{name}}, {{count}} firmas"
+      "countyOption": "{{name}}, {{count}} firmas",
+      "open": "Abrir la página de {{name}} →",
+      "clickToOpen": "Haz clic para abrir su página"
     },
     "scale": {
       "heading": "El condado no es una conveniencia.",

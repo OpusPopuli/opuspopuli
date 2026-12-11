@@ -9,6 +9,12 @@ import {
 import type { CountyThreshold } from "@/lib/graphql/counties";
 import type { MapShape, RegionShapes } from "@/lib/shapes";
 
+const mockPush = jest.fn();
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+beforeEach(() => mockPush.mockClear());
+
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, vars?: Record<string, unknown>) =>
@@ -110,7 +116,6 @@ function renderMap(props: Partial<CountyMapProps> = {}) {
       shapes={SHAPES}
       mode="share"
       selectedFips={null}
-      onSelect={jest.fn()}
       {...props}
     />,
   );
@@ -158,18 +163,27 @@ describe("CountyMap (#1498)", () => {
     expect(pathFor("06057").style.stroke).toBe("var(--color-surface)");
   });
 
-  it("selects a county by clicking its shape", () => {
-    const onSelect = jest.fn();
-    renderMap({ onSelect });
+  it("opens a county's page by clicking its shape", () => {
+    renderMap();
     fireEvent.click(pathFor("06057"));
-    expect(onSelect).toHaveBeenCalledWith("06057");
+    expect(mockPush).toHaveBeenCalledWith("/region/county/06057");
   });
 
-  it("does nothing for a shape with no county figure", () => {
-    const onSelect = jest.fn();
-    renderMap({ onSelect });
+  it("leaves a click meant for a new tab to the browser", () => {
+    renderMap();
+    fireEvent.click(pathFor("06057"), { metaKey: true });
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(pathFor("06057").closest("a")).toHaveAttribute(
+      "href",
+      "/region/county/06057",
+    );
+  });
+
+  it("opens nothing for a shape with no county figure", () => {
+    renderMap();
     fireEvent.click(pathFor("06999"));
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(pathFor("06999").closest("a")).toBeNull();
   });
 
   it("keeps the drawing out of the accessibility tree", () => {
@@ -188,32 +202,32 @@ describe("CountyMap (#1498)", () => {
     );
   });
 
-  it("gives every county a focusable, labelled control", () => {
-    // The drawing is hidden from assistive technology. These buttons are the
-    // same information as real controls (WCAG 2.1.1).
+  it("gives every county a focusable, labelled link to its page", () => {
+    // The drawing is hidden from assistive technology. These links are the
+    // same information, and go where a click on a shape goes (WCAG 2.1.1).
     renderMap();
     expect(
-      screen.getByRole("button", { name: "Nevada County — 5,074" }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /County — / })).toHaveLength(
-      3,
+      screen.getByRole("link", { name: "Nevada County — 5,074" }),
+    ).toHaveAttribute("href", "/region/county/06057");
+    expect(screen.getAllByRole("link", { name: /County — / })).toHaveLength(3);
+  });
+
+  it("reaches a county's page from the keyboard", async () => {
+    renderMap();
+    await userEvent.tab(); // the source link
+    await userEvent.tab();
+    expect(document.activeElement).toHaveAttribute(
+      "href",
+      "/region/county/06003",
     );
   });
 
-  it("selects a county from the keyboard", async () => {
-    const onSelect = jest.fn();
-    renderMap({ onSelect });
-    await userEvent.tab(); // the source link
-    await userEvent.tab();
-    await userEvent.keyboard("{Enter}");
-    expect(onSelect).toHaveBeenCalledWith("06003");
-  });
-
-  it("marks the selected county as pressed", () => {
+  it("marks the county the ledger shows as current", () => {
     renderMap({ selectedFips: "06057" });
-    expect(
-      screen.getByRole("button", { name: /Nevada County/ }),
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("link", { name: /Nevada County/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
   });
 
   it("suppresses the fill transition under prefers-reduced-motion", () => {
