@@ -148,7 +148,10 @@ export class JurisdictionResolutionService {
     if (candidates.length === 0) return [];
 
     const found = await this.db.jurisdiction.findMany({
-      where: { OR: candidates },
+      // The Census geocoder names districts of its own map, matched here by
+      // name: never a district of another map that shares the name, which
+      // may cover different ground (#1494). Those link by geometry alone.
+      where: { OR: candidates, vintage: '' },
       select: { id: true },
     });
 

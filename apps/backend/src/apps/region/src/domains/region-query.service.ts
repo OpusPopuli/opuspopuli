@@ -1743,7 +1743,7 @@ export class RegionQueryService {
       where: {
         userId,
         userAddress: { isPrimary: true },
-        jurisdiction: { type: 'COUNTY' },
+        jurisdiction: { type: 'COUNTY', ...inEffectWhere() },
       },
       include: { jurisdiction: { select: { fipsCode: true } } },
     });
@@ -1756,7 +1756,10 @@ export class RegionQueryService {
         where: {
           userId,
           userAddress: { isPrimary: true },
-          jurisdiction: { type: 'COUNTY_SUPERVISOR_DISTRICT' },
+          jurisdiction: {
+            type: 'COUNTY_SUPERVISOR_DISTRICT',
+            ...inEffectWhere(),
+          },
         },
         include: { jurisdiction: { select: { name: true } } },
       });
@@ -1862,7 +1865,10 @@ export class RegionQueryService {
       this.db.jurisdictionShape.count({
         where: {
           frame: { jurisdiction: { fipsCode, type: 'COUNTY' } },
-          jurisdiction: { type: 'COUNTY_SUPERVISOR_DISTRICT' },
+          jurisdiction: {
+            type: 'COUNTY_SUPERVISOR_DISTRICT',
+            ...inEffectWhere(),
+          },
         },
       }),
     ]);
