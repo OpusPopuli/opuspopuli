@@ -59,7 +59,10 @@ export class CountyStatisticModel {
 /** One county's value of a figure on the map (#1576). */
 @ObjectType({ description: "One county's value of a figure." })
 export class CountyStatisticValueModel {
-  @Field(() => String, { description: 'County FIPS code, e.g. "06097".' })
+  @Field(() => String, {
+    description:
+      "County FIPS code: the state's two digits, then the county's three.",
+  })
   fips!: string;
 
   @Field(() => Float)
