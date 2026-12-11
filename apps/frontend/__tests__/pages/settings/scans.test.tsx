@@ -8,8 +8,10 @@ import {
 import "@testing-library/jest-dom";
 import SettingsScansPage from "@/app/settings/scans/page";
 
+let mockLanguage = "en";
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: mockLanguage },
     t: (key: string, params?: Record<string, string | number>) => {
       if (params) {
         let result = key;
@@ -242,5 +244,17 @@ describe("SettingsScansPage", () => {
     fireEvent.click(within(dialog).getByText("scans.deleteAllScans"));
 
     await waitFor(() => expect(mockDeleteAllMyScans).toHaveBeenCalled());
+  });
+
+  describe("in the reader's language (#1547)", () => {
+    afterEach(() => {
+      mockLanguage = "en";
+    });
+
+    it("gives each scan's date in Spanish", () => {
+      mockLanguage = "es";
+      render(<SettingsScansPage />);
+      expect(screen.getByText("15 de junio de 2026")).toBeInTheDocument();
+    });
   });
 });

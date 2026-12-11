@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import i18n from "@/lib/i18n";
 import EmailHistoryPage from "@/app/settings/email-history/page";
 
 // Mock Apollo Client
@@ -454,5 +455,26 @@ describe("EmailHistoryPage", () => {
 
       expect(screen.queryByText("View Rep")).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("EmailHistoryPage dates in the reader's language (#1547)", () => {
+  beforeEach(() => {
+    mockQueryResult = {
+      data: { myEmailHistory: { items: mockEmails, total: 3, hasMore: false } },
+      loading: false,
+      error: null,
+      refetch: mockRefetch,
+    };
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+
+  it("gives each email's date in Spanish", async () => {
+    await i18n.changeLanguage("es");
+    render(<EmailHistoryPage />);
+    expect(screen.getByText("28 de diciembre de 2024")).toBeInTheDocument();
   });
 });
