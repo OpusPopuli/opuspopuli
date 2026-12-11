@@ -147,6 +147,16 @@ describe("relativeTime (#1547)", () => {
     );
   });
 
+  it("gives the date from exactly a week back", () => {
+    expect(relativeTime(ago(7 * 86_400_000), "en", NOW)).toBe("Dec 4, 2026");
+    expect(relativeTime(ago(7 * 86_400_000 - 1), "en", NOW)).toBe("6 days ago");
+  });
+
+  it("returns what it was given when it isn't a date", () => {
+    expect(relativeTime("soon", "en", NOW)).toBe("soon");
+    expect(formatDate("soon", "en")).toBe("soon");
+  });
+
   it("reads a moment a clock puts a little ahead as now", () => {
     expect(relativeTime(ago(-30_000), "en", NOW)).toBe("now");
   });

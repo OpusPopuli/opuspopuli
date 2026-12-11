@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { formatDate } from "@/lib/format";
+import { useDates } from "@/lib/use-dates";
 import type { AiProvenance } from "@/lib/graphql/region";
 
 /**
@@ -40,13 +40,14 @@ export function AiReceipt({
    */
   readonly sourceRefLabel?: string;
 }) {
-  const { t, i18n } = useTranslation("common");
+  const { t } = useTranslation("common");
+  const { formatDate } = useDates();
   if (!provenance) return null;
 
   const date = (iso?: string | null): string | null => {
     const when = iso ? new Date(iso) : null;
     if (!when || Number.isNaN(when.getTime())) return null;
-    return formatDate(when.toISOString(), i18n.language);
+    return formatDate(when.toISOString());
   };
 
   // UNKNOWN shows every row as "Not recorded" rather than hiding them: the

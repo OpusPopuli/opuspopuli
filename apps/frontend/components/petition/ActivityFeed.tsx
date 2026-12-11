@@ -2,17 +2,7 @@
 
 import { useActivityFeed } from "@/lib/hooks";
 import { PetitionActivityItem } from "@/lib/graphql/documents";
-
-export function formatRelativeTime(date: Date | string): string {
-  const now = Date.now();
-  const diffMs = now - new Date(date).getTime();
-  const diffMin = Math.floor(diffMs / 60_000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  return `${Math.floor(diffHr / 24)}d ago`;
-}
+import { useDates } from "@/lib/use-dates";
 
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -43,6 +33,7 @@ function Sparkline({
 }
 
 function ActivityItem({ item }: { item: PetitionActivityItem }) {
+  const { relativeTime } = useDates();
   return (
     // A hairline card. Semantic tokens throughout so it reads correctly both
     // inside the camera shell (where `.on-fixed-dark` remaps them to paper) and
@@ -57,7 +48,7 @@ function ActivityItem({ item }: { item: PetitionActivityItem }) {
           {item.locationCount}{" "}
           {item.locationCount === 1 ? "location" : "locations"}
         </span>
-        <span>{formatRelativeTime(item.latestScanAt)}</span>
+        <span>{relativeTime(new Date(item.latestScanAt).toISOString())}</span>
       </div>
     </div>
   );

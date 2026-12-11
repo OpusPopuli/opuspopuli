@@ -96,7 +96,11 @@ export const formatDate = (dateStr: string, language: string) => {
     });
   }
 
-  return new Date(dateStr).toLocaleDateString(locale, options);
+  const when = new Date(dateStr);
+  // What it was given, rather than "Invalid Date", as the others do.
+  return Number.isNaN(when.getTime())
+    ? dateStr
+    : when.toLocaleDateString(locale, options);
 };
 
 /**
