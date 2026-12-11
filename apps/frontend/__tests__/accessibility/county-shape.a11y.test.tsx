@@ -15,6 +15,9 @@ import type { CountyShapes, MapShape } from "@/lib/shapes";
 
 expect.extend(toHaveNoViolations);
 
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: jest.fn() }),
+}));
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,
@@ -87,7 +90,6 @@ describe("statewide CountyMap accessibility (#1498)", () => {
         }}
         mode="share"
         selectedFips="99001"
-        onSelect={() => {}}
       />,
     );
     expect(await axe(container)).toHaveNoViolations();

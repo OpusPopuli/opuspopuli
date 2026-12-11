@@ -68,20 +68,15 @@ jest.mock("@/components/landing/CountyMap", () => ({
   CountyMap: ({
     counties,
     selectedFips,
-    onSelect,
     onHover,
   }: {
     counties: unknown[];
     selectedFips: string;
-    onSelect: (f: string) => void;
     onHover: (f: string | null) => void;
   }) => (
     <div>
       <span data-testid="highlighted">{selectedFips}</span>
       <span data-testid="shaded">{counties.length}</span>
-      <button type="button" onClick={() => onSelect("06075")}>
-        click sf
-      </button>
       <button type="button" onClick={() => onHover("06001")}>
         hover alameda
       </button>
@@ -321,9 +316,29 @@ describe("CountyHero", () => {
 
     it("stops for good once the reader picks a county", async () => {
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      // A county is picked from the ledger now (its cheapest neighbour); a
+      // click on the map opens the county's own page instead.
+      queryResult = {
+        data: {
+          countyThresholds: COUNTIES.map((c) =>
+            c.fips === "06097"
+              ? {
+                  ...c,
+                  cheapestNeighbor: {
+                    fips: "06075",
+                    name: "San Francisco County",
+                    signaturesRequired: 100,
+                  },
+                }
+              : c,
+          ),
+        },
+      };
       render(<CountyHero />);
 
-      await user.click(screen.getByRole("button", { name: "click sf" }));
+      await user.click(
+        screen.getByRole("button", { name: /San Francisco County/ }),
+      );
       expect(screen.getByTestId("highlighted")).toHaveTextContent("06075");
 
       advance(20000);
@@ -332,9 +347,29 @@ describe("CountyHero", () => {
 
     it("previews the hovered county without losing the chosen one", async () => {
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      // A county is picked from the ledger now (its cheapest neighbour); a
+      // click on the map opens the county's own page instead.
+      queryResult = {
+        data: {
+          countyThresholds: COUNTIES.map((c) =>
+            c.fips === "06097"
+              ? {
+                  ...c,
+                  cheapestNeighbor: {
+                    fips: "06075",
+                    name: "San Francisco County",
+                    signaturesRequired: 100,
+                  },
+                }
+              : c,
+          ),
+        },
+      };
       render(<CountyHero />);
 
-      await user.click(screen.getByRole("button", { name: "click sf" }));
+      await user.click(
+        screen.getByRole("button", { name: /San Francisco County/ }),
+      );
       await user.click(screen.getByRole("button", { name: "hover alameda" }));
       expect(screen.getByRole("complementary")).toHaveAccessibleName(
         "Alameda County",

@@ -35,7 +35,9 @@
       "sources": "Secretary of State, Statement of Vote · Report of Registration · US Census. Every figure links to its record.",
       "unknown": "Not available",
       "countiesLabel": "Counties",
-      "countyOption": "{{name}}, {{count}} signatures"
+      "countyOption": "{{name}}, {{count}} signatures",
+      "open": "Open {{name}}'s page →",
+      "clickToOpen": "Click to open its page"
     },
     "scale": {
       "heading": "The county is not a convenience.",

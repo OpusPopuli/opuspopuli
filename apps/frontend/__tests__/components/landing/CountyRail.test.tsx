@@ -70,6 +70,15 @@ describe("CountyRail", () => {
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
   });
 
+  it("opens the county's own page", () => {
+    render(<CountyRail county={NEVADA} countyCount={58} />);
+    expect(
+      screen.getByRole("link", {
+        name: "counties.rail.open(name=Nevada County)",
+      }),
+    ).toHaveAttribute("href", "/region/county/06057");
+  });
+
   it("makes the cheapest neighbour selectable", async () => {
     const onSelectFips = jest.fn();
     render(

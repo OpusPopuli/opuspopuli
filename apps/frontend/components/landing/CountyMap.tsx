@@ -1,7 +1,16 @@
 "use client";
 
-import { useMemo, useRef, useState, type PointerEvent } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
+import { countyHref } from "@/lib/region/counties";
 import { cn } from "@/lib/ui/cn";
 import type { CountyThreshold } from "@/lib/graphql/counties";
 import type { MapShape, RegionShapes } from "@/lib/shapes";
@@ -20,7 +29,6 @@ export interface CountyMapProps {
   shapes: RegionShapes;
   mode: MapMode;
   selectedFips: string | null;
-  onSelect: (fips: string) => void;
   /** Reports the county under the pointer, or null when the pointer leaves. */
   onHover?: (fips: string | null) => void;
   /** Skip the fill transition. Threaded in so the caller owns the media query. */
@@ -94,12 +102,20 @@ export function CountyMap({
   shapes,
   mode,
   selectedFips,
-  onSelect,
   onHover,
   reducedMotion = false,
   className,
 }: Readonly<CountyMapProps>) {
   const { t, i18n } = useTranslation("landing");
+  const router = useRouter();
+  // A plain click opens the county's page in place; a modified one (new
+  // tab, new window) is left to the browser, as on any link.
+  const open = (event: MouseEvent, fips: string) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
+    if (event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    router.push(countyHref(fips));
+  };
   const frame = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<HoverState | null>(null);
 
@@ -180,7 +196,7 @@ export function CountyMap({
               fill={rampFill(countyPosition(shape, byFips, mode, bounds))}
               selected={shape.fipsCode === selectedFips}
               reducedMotion={reducedMotion}
-              onSelect={onSelect}
+              onOpen={open}
               onEnter={(event, county) => {
                 point(event, county);
                 onHover?.(county.fips);
@@ -213,6 +229,9 @@ export function CountyMap({
                 {t("counties.rail.shareOfRegistered").toLowerCase()}
               </div>
             )}
+            <div className="mt-1 text-xs text-content-dim">
+              {t("counties.rail.clickToOpen")}
+            </div>
           </div>
         )}
       </div>
@@ -226,16 +245,17 @@ export function CountyMap({
       <ul className="sr-only">
         {counties.map((county) => (
           <li key={county.fips}>
-            <button
-              type="button"
-              onClick={() => onSelect(county.fips)}
-              aria-pressed={county.fips === selectedFips}
+            {/* Each county's own page (#1477), as clicking its shape opens. */}
+            <Link
+              href={countyHref(county.fips)}
+              prefetch={false}
+              aria-current={county.fips === selectedFips ? "true" : undefined}
             >
               {t("counties.rail.cheapestNeighborValue", {
                 name: county.name,
                 count: nf.format(county.signaturesRequired),
               })}
-            </button>
+            </Link>
           </li>
         ))}
       </ul>
@@ -259,7 +279,7 @@ function CountyPath({
   fill,
   selected,
   reducedMotion,
-  onSelect,
+  onOpen,
   onEnter,
   onMove,
 }: Readonly<{
@@ -268,11 +288,11 @@ function CountyPath({
   fill: string;
   selected: boolean;
   reducedMotion: boolean;
-  onSelect: (fips: string) => void;
+  onOpen: (event: MouseEvent, fips: string) => void;
   onEnter: (event: PointerEvent, county: CountyThreshold) => void;
   onMove: (event: PointerEvent, county: CountyThreshold) => void;
 }>) {
-  return (
+  const drawn = (
     <path
       d={shape.path}
       data-fips={shape.fipsCode ?? undefined}
@@ -289,9 +309,21 @@ function CountyPath({
       vectorEffect="non-scaling-stroke"
       strokeLinejoin="round"
       className={cn(county && "cursor-pointer hover:brightness-95")}
-      onClick={county ? () => onSelect(county.fips) : undefined}
       onPointerEnter={county ? (e) => onEnter(e, county) : undefined}
       onPointerMove={county ? (e) => onMove(e, county) : undefined}
     />
+  );
+  if (!county) return drawn;
+  // A link to the county's page: a click opens it in place, and a new tab
+  // opens as any link would. Out of the tab order, as the drawing is hidden
+  // from assistive technology: the list under the map is the same links.
+  return (
+    <a
+      href={countyHref(county.fips)}
+      tabIndex={-1}
+      onClick={(event) => onOpen(event, county.fips)}
+    >
+      {drawn}
+    </a>
   );
 }

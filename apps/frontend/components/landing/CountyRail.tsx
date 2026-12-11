@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { countyHref } from "@/lib/region/counties";
+import { buttonVariants } from "@/components/ui/Button";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { CountyThreshold } from "@/lib/graphql/counties";
@@ -136,6 +139,18 @@ export function CountyRail({
           </div>
         )}
       </dl>
+
+      {/* The county's own page (#1477): what it governs, who sits on its
+          board, and what is on its ballot. */}
+      <p className="mt-5">
+        <Link
+          href={countyHref(county.fips)}
+          prefetch={false}
+          className={buttonVariants({ variant: "secondary", size: "sm" })}
+        >
+          {t("counties.rail.open", { name: county.name })}
+        </Link>
+      </p>
 
       {/* Provenance is part of the contract, not a footnote: the page asks the
           reader to trust a number, so it shows them where to check it. */}
