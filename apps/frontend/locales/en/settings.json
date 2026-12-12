@@ -476,5 +476,36 @@
     "scanNotFound": "Scan not found",
     "scanNotFoundDescription": "This scan may have been deleted, or it never existed.",
     "ocrProvider": "Text recognition: {{provider}}"
+  },
+  "emailHistory": {
+    "breadcrumb": "Email History",
+    "title": "Email History",
+    "subtitle": "View your sent emails and correspondence",
+    "filterLabel": "Filter by type:",
+    "allTypes": "All types",
+    "types": {
+      "WELCOME": "Welcome",
+      "REPRESENTATIVE_CONTACT": "Representative contact",
+      "CIVIC_UPDATE": "Civic update",
+      "ELECTION_REMINDER": "Election reminder",
+      "BALLOT_UPDATE": "Ballot update",
+      "ACCOUNT_ACTIVITY": "Account activity"
+    },
+    "statuses": {
+      "PENDING": "Pending",
+      "SENT": "Sent",
+      "DELIVERED": "Delivered",
+      "FAILED": "Failed",
+      "BOUNCED": "Bounced"
+    },
+    "to": "To: {{recipient}}",
+    "error": "Error: {{message}}",
+    "viewRep": "View representative",
+    "loadError": "Failed to load email history.",
+    "empty": "No emails found.",
+    "emptyDescription": "Emails you send will appear here.",
+    "showing": "Showing {{from}}–{{to}} of {{total}}",
+    "previous": "Previous",
+    "next": "Next"
   }
 }

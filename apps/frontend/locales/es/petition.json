@@ -137,13 +137,22 @@
     "unreadableBody": "La foto no produjo suficiente texto legible para analizar. Intenta de nuevo con más luz, menos reflejos y la página completa en el encuadre."
   },
   "activityFeed": {
-    "live": "En Vivo",
-    "scansLast24h": "{{count}} escaneos en las últimas 24 horas",
-    "activePetitions": "en {{count}} peticiones",
-    "scannedTimes": "Escaneado {{count}} veces en {{locations}} ubicaciones",
+    "live": "En vivo",
+    "scansLast24h_one": "<b>{{n}}</b> escaneo en las últimas 24 horas",
+    "scansLast24h_other": "<b>{{n}}</b> escaneos en las últimas 24 horas",
+    "activePetitions_one": "en <b>{{n}}</b> petición",
+    "activePetitions_other": "en <b>{{n}}</b> peticiones",
+    "scannedTimes_one": "Escaneado {{n}} vez",
+    "scannedTimes_other": "Escaneado {{n}} veces",
+    "inLocations_one": "en {{n}} ubicación",
+    "inLocations_other": "en {{n}} ubicaciones",
     "lastScanned": "Último escaneo {{time}}",
     "noActivity": "No hay actividad de peticiones en las últimas 24 horas. ¡Sé el primero en escanear!",
     "hourlyTrend": "Últimas 24 horas",
+    "hourlyTrendLabel": "Escaneos por hora en las últimas 24 horas",
+    "hourScans_one": "{{n}} escaneo",
+    "hourScans_other": "{{n}} escaneos",
+    "untitled": "Documento de petición",
     "loading": "Cargando actividad..."
   },
   "report": {
@@ -178,5 +187,24 @@
     "ifYes": "Si se aprueba",
     "ifNo": "Si no se aprueba",
     "fiscalImpact": "Impacto fiscal"
+  },
+  "map": {
+    "selected": "Petición seleccionada",
+    "documentId": "ID del documento",
+    "scanned": "Escaneado",
+    "all": "Todas las peticiones ({{n}})",
+    "loading": "Cargando peticiones...",
+    "empty": "Aún no se han escaneado peticiones en esta zona",
+    "documentTypes": {
+      "petition": "Petición",
+      "proposition": "Proposición",
+      "other": "Documento"
+    },
+    "stats": {
+      "total": "Peticiones en total",
+      "withLocation": "Con ubicación",
+      "recent": "Recientes (7 d)",
+      "inView": "En vista"
+    }
   }
 }

@@ -58,6 +58,32 @@ describe("ActivityFeed times in the reader's language (#1547)", () => {
     expect(screen.getByText("hace 5 min")).toBeInTheDocument();
   });
 
+  it("says the whole feed in Spanish, singular and plural", async () => {
+    await i18n.changeLanguage("es");
+    mockUseActivityFeed.mockReturnValue({
+      feed: {
+        ...mockFeed,
+        totalScansLast24h: 1234,
+        activePetitionsLast24h: 1,
+        items: [{ ...mockFeed.items[0], scanCount: 1, locationCount: 3 }],
+      },
+      loading: false,
+      error: null,
+    });
+    render(<ActivityFeed />);
+    expect(screen.getByText("En vivo")).toBeInTheDocument();
+    const summary = screen.getByText(/escaneos en las últimas 24 horas/);
+    expect(summary).toHaveTextContent(
+      "1,234 escaneos en las últimas 24 horas en 1 petición",
+    );
+    expect(
+      screen.getByText("Escaneado 1 vez en 3 ubicaciones"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Escaneos por hora en las últimas 24 horas"),
+    ).toBeInTheDocument();
+  });
+
   it("keeps the feed up when an item's time can't be read", () => {
     mockUseActivityFeed.mockReturnValue({
       feed: {
@@ -192,7 +218,9 @@ describe("ActivityFeed", () => {
 
     render(<ActivityFeed />);
 
-    expect(screen.getByLabelText("Hourly scan trend")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Scans per hour over the last 24 hours"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Last 24 hours")).toBeInTheDocument();
   });
 
@@ -274,7 +302,7 @@ describe("ActivityFeed", () => {
     render(<ActivityFeed />);
 
     expect(
-      screen.queryByLabelText("Hourly scan trend"),
+      screen.queryByLabelText("Scans per hour over the last 24 hours"),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Last 24 hours")).not.toBeInTheDocument();
   });

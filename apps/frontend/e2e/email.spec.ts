@@ -250,9 +250,9 @@ test.describe("Email History Page", () => {
   test("should display status badges", async ({ page }) => {
     await page.goto("/settings/email-history");
 
-    await expect(page.getByText("SENT", { exact: true })).toBeVisible();
-    await expect(page.getByText("DELIVERED", { exact: true })).toBeVisible();
-    await expect(page.getByText("FAILED", { exact: true })).toBeVisible();
+    await expect(page.getByText("Sent", { exact: true })).toBeVisible();
+    await expect(page.getByText("Delivered", { exact: true })).toBeVisible();
+    await expect(page.getByText("Failed", { exact: true })).toBeVisible();
   });
 
   test("should display email type labels", async ({ page }) => {
@@ -263,7 +263,7 @@ test.describe("Email History Page", () => {
 
     // Check for type labels in the cards
     const repContactLabels = await page
-      .getByText("Representative Contact")
+      .getByText("Representative contact")
       .count();
     expect(repContactLabels).toBeGreaterThan(0);
   });
@@ -277,7 +277,7 @@ test.describe("Email History Page", () => {
   test("should display pagination info", async ({ page }) => {
     await page.goto("/settings/email-history");
 
-    await expect(page.getByText(/Showing 1 - 3 of 3/)).toBeVisible();
+    await expect(page.getByText(/Showing 1–3 of 3/)).toBeVisible();
   });
 
   test("should have type filter dropdown", async ({ page }) => {
@@ -291,7 +291,7 @@ test.describe("Email History Page", () => {
     const combobox = page.getByRole("combobox", { name: /Filter by type/i });
     await expect(combobox).toBeVisible();
 
-    // Verify it has the "All Types" option selected
+    // Verify it has the "All types" option selected
     await expect(combobox).toHaveValue("");
   });
 
@@ -703,7 +703,7 @@ test.describe("Email Pages - Responsive Design", () => {
     await page.goto("/settings/email-history");
 
     // Wait for content to load - use status badge which won't be truncated
-    await expect(page.getByText("SENT", { exact: true })).toBeVisible();
+    await expect(page.getByText("Sent", { exact: true })).toBeVisible();
 
     // Verify filter is also visible on mobile
     await expect(page.getByText("Filter by type:")).toBeVisible();
@@ -714,7 +714,7 @@ test.describe("Email Pages - Responsive Design", () => {
     await page.goto("/settings/email-history");
 
     // Wait for content to load
-    await expect(page.getByText("SENT", { exact: true })).toBeVisible();
+    await expect(page.getByText("Sent", { exact: true })).toBeVisible();
     await expect(page.getByText("Regarding Education Bill")).toBeVisible();
   });
 });

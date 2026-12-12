@@ -138,12 +138,21 @@
   },
   "activityFeed": {
     "live": "Live",
-    "scansLast24h": "{{count}} scans in the last 24 hours",
-    "activePetitions": "across {{count}} petitions",
-    "scannedTimes": "Scanned {{count}} times in {{locations}} locations",
+    "scansLast24h_one": "<b>{{n}}</b> scan in the last 24 hours",
+    "scansLast24h_other": "<b>{{n}}</b> scans in the last 24 hours",
+    "activePetitions_one": "across <b>{{n}}</b> petition",
+    "activePetitions_other": "across <b>{{n}}</b> petitions",
+    "scannedTimes_one": "Scanned {{n}} time",
+    "scannedTimes_other": "Scanned {{n}} times",
+    "inLocations_one": "in {{n}} location",
+    "inLocations_other": "in {{n}} locations",
     "lastScanned": "Last scanned {{time}}",
     "noActivity": "No petition activity in the last 24 hours. Be the first to scan!",
     "hourlyTrend": "Last 24 hours",
+    "hourlyTrendLabel": "Scans per hour over the last 24 hours",
+    "hourScans_one": "{{n}} scan",
+    "hourScans_other": "{{n}} scans",
+    "untitled": "Petition document",
     "loading": "Loading activity..."
   },
   "report": {
@@ -178,5 +187,24 @@
     "ifYes": "If it passes",
     "ifNo": "If it fails",
     "fiscalImpact": "Fiscal impact"
+  },
+  "map": {
+    "selected": "Selected petition",
+    "documentId": "Document ID",
+    "scanned": "Scanned",
+    "all": "All petitions ({{n}})",
+    "loading": "Loading petitions...",
+    "empty": "No petitions scanned in this area yet",
+    "documentTypes": {
+      "petition": "Petition",
+      "proposition": "Proposition",
+      "other": "Document"
+    },
+    "stats": {
+      "total": "Total petitions",
+      "withLocation": "With location",
+      "recent": "Recent (7d)",
+      "inView": "In view"
+    }
   }
 }

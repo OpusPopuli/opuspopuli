@@ -10,7 +10,9 @@ import {
   EmailType,
   EmailStatus,
 } from "@/lib/graphql/email";
+import { useTranslation } from "react-i18next";
 import { useDates } from "@/lib/use-dates";
+import { localeOf } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
@@ -22,27 +24,30 @@ const STATUS_STYLES: Record<EmailStatus, { bg: string; text: string }> = {
   BOUNCED: { bg: "bg-warning-surface", text: "text-warning" },
 };
 
-const EMAIL_TYPE_LABELS: Record<EmailType, string> = {
-  WELCOME: "Welcome",
-  REPRESENTATIVE_CONTACT: "Representative Contact",
-  CIVIC_UPDATE: "Civic Update",
-  ELECTION_REMINDER: "Election Reminder",
-  BALLOT_UPDATE: "Ballot Update",
-  ACCOUNT_ACTIVITY: "Account Activity",
-};
+/** Every type, in the order the filter offers them. */
+const EMAIL_TYPES: readonly EmailType[] = [
+  "REPRESENTATIVE_CONTACT",
+  "CIVIC_UPDATE",
+  "WELCOME",
+  "ELECTION_REMINDER",
+  "BALLOT_UPDATE",
+  "ACCOUNT_ACTIVITY",
+];
 
 function StatusBadge({ status }: { readonly status: EmailStatus }) {
+  const { t } = useTranslation("settings");
   const style = STATUS_STYLES[status];
   return (
     <span
       className={`px-2 py-0.5 text-xs font-medium rounded-full ${style.bg} ${style.text}`}
     >
-      {status}
+      {t(`emailHistory.statuses.${status}`)}
     </span>
   );
 }
 
 function EmailCard({ email }: { readonly email: EmailCorrespondence }) {
+  const { t } = useTranslation("settings");
   const { formatDate } = useDates();
   return (
     <div className="bg-surface rounded-lg border border-line p-4 transition-shadow">
@@ -51,7 +56,7 @@ function EmailCard({ email }: { readonly email: EmailCorrespondence }) {
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             <StatusBadge status={email.status} />
             <span className="text-xs text-content-dim">
-              {EMAIL_TYPE_LABELS[email.emailType]}
+              {t(`emailHistory.types.${email.emailType}`)}
             </span>
             <span className="text-xs text-content-dim">
               {formatDate(email.createdAt)}
@@ -59,7 +64,9 @@ function EmailCard({ email }: { readonly email: EmailCorrespondence }) {
           </div>
           <h3 className="font-medium text-content truncate">{email.subject}</h3>
           <p className="text-sm text-content-dim mt-1">
-            To: {email.recipientName || email.recipientEmail}
+            {t("emailHistory.to", {
+              recipient: email.recipientName || email.recipientEmail,
+            })}
           </p>
           {email.bodyPreview && (
             <p className="text-sm text-content-dim mt-2 line-clamp-2">
@@ -68,7 +75,7 @@ function EmailCard({ email }: { readonly email: EmailCorrespondence }) {
           )}
           {email.errorMessage && (
             <p className="text-sm text-danger mt-2">
-              Error: {email.errorMessage}
+              {t("emailHistory.error", { message: email.errorMessage })}
             </p>
           )}
         </div>
@@ -78,7 +85,7 @@ function EmailCard({ email }: { readonly email: EmailCorrespondence }) {
             prefetch={false}
             className="text-sm text-info hover:underline flex-shrink-0"
           >
-            View Rep
+            {t("emailHistory.viewRep")}
           </Link>
         )}
       </div>
@@ -87,6 +94,8 @@ function EmailCard({ email }: { readonly email: EmailCorrespondence }) {
 }
 
 export default function EmailHistoryPage() {
+  const { t, i18n } = useTranslation("settings");
+  const nf = new Intl.NumberFormat(localeOf(i18n.language));
   const [page, setPage] = useState(0);
   const [typeFilter, setTypeFilter] = useState<EmailType | "">("");
 
@@ -121,7 +130,7 @@ export default function EmailHistoryPage() {
     if (error) {
       return (
         <div className="bg-danger-surface border border-danger-line rounded-lg p-6">
-          <p className="text-danger">Failed to load email history.</p>
+          <p className="text-danger">{t("emailHistory.loadError")}</p>
         </div>
       );
     }
@@ -142,9 +151,9 @@ export default function EmailHistoryPage() {
               d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
             />
           </svg>
-          <p className="text-content-dim">No emails found.</p>
+          <p className="text-content-dim">{t("emailHistory.empty")}</p>
           <p className="text-sm text-content-dim mt-1">
-            Emails you send will appear here.
+            {t("emailHistory.emptyDescription")}
           </p>
         </div>
       );
@@ -161,8 +170,11 @@ export default function EmailHistoryPage() {
         {/* Pagination */}
         <div className="mt-8 flex items-center justify-between">
           <p className="text-sm text-content-dim">
-            Showing {page * PAGE_SIZE + 1} -{" "}
-            {Math.min((page + 1) * PAGE_SIZE, total)} of {total}
+            {t("emailHistory.showing", {
+              from: nf.format(page * PAGE_SIZE + 1),
+              to: nf.format(Math.min((page + 1) * PAGE_SIZE, total)),
+              total: nf.format(total),
+            })}
           </p>
           <div className="flex gap-2">
             <button
@@ -170,14 +182,14 @@ export default function EmailHistoryPage() {
               disabled={page === 0}
               className="px-4 py-2 text-sm font-medium text-content bg-surface border border-line rounded-lg hover:bg-surface-alt disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              Previous
+              {t("emailHistory.previous")}
             </button>
             <button
               onClick={() => setPage((p) => p + 1)}
               disabled={!hasMore}
               className="px-4 py-2 text-sm font-medium text-content bg-surface border border-line rounded-lg hover:bg-surface-alt disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              Next
+              {t("emailHistory.next")}
             </button>
           </div>
         </div>
@@ -193,24 +205,26 @@ export default function EmailHistoryPage() {
           href="/settings"
           className="text-sm text-info hover:text-info-strong hover:underline"
         >
-          Settings
+          {t("nav.settings")}
         </Link>
         <span className="mx-2 text-content-dim">/</span>
-        <span className="text-sm text-content-dim">Email History</span>
+        <span className="text-sm text-content-dim">
+          {t("emailHistory.breadcrumb")}
+        </span>
       </nav>
 
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-content">Email History</h1>
-        <p className="mt-2 text-content-dim">
-          View your sent emails and correspondence
-        </p>
+        <h1 className="text-3xl font-bold text-content">
+          {t("emailHistory.title")}
+        </h1>
+        <p className="mt-2 text-content-dim">{t("emailHistory.subtitle")}</p>
       </div>
 
       {/* Filter */}
       <div className="mb-6 flex items-center gap-2">
         <label htmlFor="email-type-filter" className="text-sm text-content-dim">
-          Filter by type:
+          {t("emailHistory.filterLabel")}
         </label>
         <select
           id="email-type-filter"
@@ -221,13 +235,12 @@ export default function EmailHistoryPage() {
           }}
           className="px-3 py-2 text-sm border border-line rounded-lg bg-surface focus:border-content focus:ring-1 focus:ring-content outline-none"
         >
-          <option value="">All Types</option>
-          <option value="REPRESENTATIVE_CONTACT">Representative Contact</option>
-          <option value="CIVIC_UPDATE">Civic Updates</option>
-          <option value="WELCOME">Welcome</option>
-          <option value="ELECTION_REMINDER">Election Reminders</option>
-          <option value="BALLOT_UPDATE">Ballot Updates</option>
-          <option value="ACCOUNT_ACTIVITY">Account Activity</option>
+          <option value="">{t("emailHistory.allTypes")}</option>
+          {EMAIL_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {t(`emailHistory.types.${type}`)}
+            </option>
+          ))}
         </select>
       </div>
 

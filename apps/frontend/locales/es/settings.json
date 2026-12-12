@@ -476,5 +476,36 @@
     "scanNotFound": "Escaneo no encontrado",
     "scanNotFoundDescription": "Es posible que este escaneo se haya eliminado o que nunca haya existido.",
     "ocrProvider": "Reconocimiento de texto: {{provider}}"
+  },
+  "emailHistory": {
+    "breadcrumb": "Historial de correos",
+    "title": "Historial de correos",
+    "subtitle": "Consulta los correos y la correspondencia que has enviado",
+    "filterLabel": "Filtrar por tipo:",
+    "allTypes": "Todos los tipos",
+    "types": {
+      "WELCOME": "Bienvenida",
+      "REPRESENTATIVE_CONTACT": "Contacto con representante",
+      "CIVIC_UPDATE": "Novedad cívica",
+      "ELECTION_REMINDER": "Recordatorio de elección",
+      "BALLOT_UPDATE": "Novedad de la boleta",
+      "ACCOUNT_ACTIVITY": "Actividad de la cuenta"
+    },
+    "statuses": {
+      "PENDING": "Pendiente",
+      "SENT": "Enviado",
+      "DELIVERED": "Entregado",
+      "FAILED": "Fallido",
+      "BOUNCED": "Rebotado"
+    },
+    "to": "Para: {{recipient}}",
+    "error": "Error: {{message}}",
+    "viewRep": "Ver representante",
+    "loadError": "No se pudo cargar el historial de correos.",
+    "empty": "No se encontraron correos.",
+    "emptyDescription": "Los correos que envíes aparecerán aquí.",
+    "showing": "Mostrando {{from}}–{{to}} de {{total}}",
+    "previous": "Anterior",
+    "next": "Siguiente"
   }
 }
