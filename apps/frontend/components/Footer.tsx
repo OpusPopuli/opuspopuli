@@ -45,7 +45,7 @@ export function Footer() {
             </>
           )}
         </p>
-        <nav className="flex items-center gap-6">
+        <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
           <Link
             href="/privacy"
             className="text-sm text-content-dim hover:text-content"
