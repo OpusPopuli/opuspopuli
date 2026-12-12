@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { RegionHome } from "./RegionHome";
+
+export const metadata: Metadata = { title: "Find your county" };
 
 /**
  * The region home (#1476). The county outlines are read in the browser, by

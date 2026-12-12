@@ -1,5 +1,4 @@
-"use client";
-
+import type { Metadata } from "next";
 /**
  * The camera shell, scoped to the one route that needs it (#1075).
  *
@@ -12,6 +11,8 @@
  * `on-ink` inverts in dark theme (to a paper panel), which would put ink-
  * coloured text over the black video. `on-fixed-dark` pins the tokens instead.
  */
+export const metadata: Metadata = { title: "Scan a petition" };
+
 export default function PetitionCaptureLayout({
   children,
 }: Readonly<{

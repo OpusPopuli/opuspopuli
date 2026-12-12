@@ -352,6 +352,28 @@ test.describe("PWA - Mobile Experience", () => {
     expect(bodyWidth).toBeLessThanOrEqual(viewportWidth + 1); // +1 for rounding
   });
 
+  // Spanish runs longer: the footer's links once pushed the page wider than
+  // a phone (WCAG 1.4.10), in Spanish only.
+  test("fits a phone in Spanish too", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto("/");
+    // At phone width the language choice is in the menu.
+    await page.getByRole("button", { name: "Open menu" }).click();
+    // The radio is visually hidden under its label, as on the page.
+    await page
+      .getByRole("group", { name: "Language" })
+      .getByText("ES", { exact: true })
+      .click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("footer")).toContainText("Transparencia");
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
   test("should have touch-friendly targets", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/login");

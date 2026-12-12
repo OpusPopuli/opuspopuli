@@ -1,5 +1,5 @@
-"use client";
-
+import type { Metadata } from "next";
+import { sectionTitle } from "@/lib/site-title";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 
@@ -18,6 +18,10 @@ import { Footer } from "@/components/Footer";
  * `/petition/map` stays outside it too — it paints its own full-screen chrome —
  * as do the `/petition/history` routes, which only redirect.
  */
+export const metadata: Metadata = {
+  title: sectionTitle("Know what you're signing"),
+};
+
 export default function PetitionShellLayout({
   children,
 }: Readonly<{

@@ -1,3 +1,4 @@
+import { BRAND, TITLE_TEMPLATE } from "@/lib/site-title";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
@@ -67,8 +68,9 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3200";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "OPUS - Civic Engagement Platform | Opus Populi",
-    template: "%s | Opus Populi",
+    // The brand alone: a page without its own title must not name it twice.
+    default: BRAND,
+    template: TITLE_TEMPLATE,
   },
   description:
     "Empowering citizens with transparent access to propositions, representatives, campaign finance, and public meetings.",
