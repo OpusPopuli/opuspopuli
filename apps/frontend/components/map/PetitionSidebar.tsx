@@ -4,7 +4,11 @@ import type {
   PetitionMapMarker,
   PetitionMapStats,
 } from "../../lib/graphql/documents";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useDates } from "@/lib/use-dates";
+import { localeOf } from "@/lib/format";
 
 interface PetitionSidebarProps {
   markers: PetitionMapMarker[];
@@ -21,7 +25,14 @@ export function PetitionSidebar({
   onSelect,
   loading,
 }: PetitionSidebarProps) {
+  const { t, i18n } = useTranslation("petition");
   const { formatDate } = useDates();
+  const nf = useMemo(
+    () => new Intl.NumberFormat(localeOf(i18n.language)),
+    [i18n.language],
+  );
+  const count = (n: number | undefined | null) =>
+    n === undefined || n === null ? "—" : nf.format(n);
   const sorted = [...markers].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
@@ -57,7 +68,7 @@ export function PetitionSidebar({
               marginBottom: 8,
             }}
           >
-            Selected Petition
+            {t("map.selected")}
           </div>
           <div
             style={{
@@ -67,7 +78,7 @@ export function PetitionSidebar({
               marginBottom: 12,
             }}
           >
-            {selectedMarker.documentType ?? "Petition"}
+            {documentTypeOf(selectedMarker.documentType, t)}
           </div>
           <div style={{ display: "flex", gap: 16 }}>
             <div>
@@ -85,9 +96,10 @@ export function PetitionSidebar({
                   fontSize: 10,
                   color: "#4a6080",
                   letterSpacing: "1px",
+                  textTransform: "uppercase",
                 }}
               >
-                DOCUMENT ID
+                {t("map.documentId")}
               </div>
             </div>
             <div>
@@ -99,9 +111,10 @@ export function PetitionSidebar({
                   fontSize: 10,
                   color: "#4a6080",
                   letterSpacing: "1px",
+                  textTransform: "uppercase",
                 }}
               >
-                SCANNED
+                {t("map.scanned")}
               </div>
             </div>
           </div>
@@ -123,7 +136,7 @@ export function PetitionSidebar({
             textTransform: "uppercase",
           }}
         >
-          All Petitions ({markers.length})
+          {t("map.all", { n: count(markers.length) })}
         </div>
 
         {loading && markers.length === 0 && (
@@ -135,7 +148,7 @@ export function PetitionSidebar({
               fontSize: 13,
             }}
           >
-            Loading petitions...
+            {t("map.loading")}
           </div>
         )}
 
@@ -148,7 +161,7 @@ export function PetitionSidebar({
               fontSize: 13,
             }}
           >
-            No petitions scanned in this area yet
+            {t("map.empty")}
           </div>
         )}
 
@@ -196,7 +209,7 @@ export function PetitionSidebar({
                     flex: 1,
                   }}
                 >
-                  {marker.documentType ?? "Petition"} &middot;{" "}
+                  {documentTypeOf(marker.documentType, t)} &middot;{" "}
                   {marker.id.substring(0, 8)}
                 </div>
                 <div
@@ -257,20 +270,20 @@ export function PetitionSidebar({
       >
         {[
           {
-            label: "Total Petitions",
-            value: stats?.totalPetitions?.toLocaleString() ?? "—",
+            label: t("map.stats.total"),
+            value: count(stats?.totalPetitions),
           },
           {
-            label: "With Location",
-            value: stats?.totalWithLocation?.toLocaleString() ?? "—",
+            label: t("map.stats.withLocation"),
+            value: count(stats?.totalWithLocation),
           },
           {
-            label: "Recent (7d)",
-            value: stats?.recentPetitions?.toLocaleString() ?? "—",
+            label: t("map.stats.recent"),
+            value: count(stats?.recentPetitions),
           },
           {
-            label: "In View",
-            value: markers.length.toLocaleString(),
+            label: t("map.stats.inView"),
+            value: count(markers.length),
           },
         ].map((s) => (
           <div key={s.label}>
@@ -291,4 +304,16 @@ export function PetitionSidebar({
       </div>
     </div>
   );
+}
+
+/**
+ * A scanned document's kind in the reader's words. A kind the catalog
+ * doesn't name reads as a document, rather than as its raw key.
+ */
+function documentTypeOf(type: string | undefined, t: TFunction): string {
+  const other = t("map.documentTypes.other");
+  const key = type ?? "petition";
+  // A plain key only: a dot would be read as a path into the catalog.
+  if (!/^[a-z_]+$/.test(key)) return other;
+  return t(`map.documentTypes.${key}`, { defaultValue: other });
 }

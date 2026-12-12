@@ -197,15 +197,15 @@ describe("EmailHistoryPage", () => {
     it("should render status badges", () => {
       render(<EmailHistoryPage />);
 
-      expect(screen.getByText("SENT")).toBeInTheDocument();
-      expect(screen.getByText("DELIVERED")).toBeInTheDocument();
-      expect(screen.getByText("FAILED")).toBeInTheDocument();
+      expect(screen.getByText("Sent")).toBeInTheDocument();
+      expect(screen.getByText("Delivered")).toBeInTheDocument();
+      expect(screen.getByText("Failed")).toBeInTheDocument();
     });
 
     it("should render email type labels", () => {
       render(<EmailHistoryPage />);
 
-      const repContactLabels = screen.getAllByText("Representative Contact");
+      const repContactLabels = screen.getAllByText("Representative contact");
       expect(repContactLabels.length).toBeGreaterThan(0);
       // Welcome appears both in filter and card, check for multiple
       const welcomeLabels = screen.getAllByText("Welcome");
@@ -235,10 +235,10 @@ describe("EmailHistoryPage", () => {
       ).toBeInTheDocument();
     });
 
-    it("should render View Rep link for representative emails", () => {
+    it("should render a link to the representative for representative emails", () => {
       render(<EmailHistoryPage />);
 
-      const viewRepLinks = screen.getAllByText("View Rep");
+      const viewRepLinks = screen.getAllByText("View representative");
       expect(viewRepLinks.length).toBe(2);
       expect(viewRepLinks[0]).toHaveAttribute(
         "href",
@@ -282,10 +282,10 @@ describe("EmailHistoryPage", () => {
 
       expect(options.length).toBe(7);
       expect(
-        screen.getByRole("option", { name: "All Types" }),
+        screen.getByRole("option", { name: "All types" }),
       ).toBeInTheDocument();
       expect(
-        screen.getByRole("option", { name: "Representative Contact" }),
+        screen.getByRole("option", { name: "Representative contact" }),
       ).toBeInTheDocument();
       expect(
         screen.getByRole("option", { name: "Welcome" }),
@@ -297,7 +297,7 @@ describe("EmailHistoryPage", () => {
     it("should render pagination controls", () => {
       render(<EmailHistoryPage />);
 
-      expect(screen.getByText("Showing 1 - 3 of 3")).toBeInTheDocument();
+      expect(screen.getByText("Showing 1–3 of 3")).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: "Previous" }),
       ).toBeInTheDocument();
@@ -361,7 +361,7 @@ describe("EmailHistoryPage", () => {
       // After clicking, the page state should update
       // We verify by checking the pagination text shows updated range
       await waitFor(() => {
-        expect(screen.getByText(/Showing 11 - /)).toBeInTheDocument();
+        expect(screen.getByText(/Showing 11–/)).toBeInTheDocument();
       });
     });
   });
@@ -370,9 +370,9 @@ describe("EmailHistoryPage", () => {
     it("should apply correct style classes for each status", () => {
       render(<EmailHistoryPage />);
 
-      const sentBadge = screen.getByText("SENT");
-      const deliveredBadge = screen.getByText("DELIVERED");
-      const failedBadge = screen.getByText("FAILED");
+      const sentBadge = screen.getByText("Sent");
+      const deliveredBadge = screen.getByText("Delivered");
+      const failedBadge = screen.getByText("Failed");
 
       expect(sentBadge).toHaveClass("bg-info-surface", "text-info");
       expect(deliveredBadge).toHaveClass(
@@ -437,7 +437,7 @@ describe("EmailHistoryPage", () => {
   });
 
   describe("email without representative", () => {
-    it("should not show View Rep link when no representativeId", () => {
+    it("should not show the representative link when no representativeId", () => {
       mockQueryResult = {
         data: {
           myEmailHistory: {
@@ -453,7 +453,7 @@ describe("EmailHistoryPage", () => {
 
       render(<EmailHistoryPage />);
 
-      expect(screen.queryByText("View Rep")).not.toBeInTheDocument();
+      expect(screen.queryByText("View representative")).not.toBeInTheDocument();
     });
   });
 });
@@ -476,5 +476,24 @@ describe("EmailHistoryPage dates in the reader's language (#1547)", () => {
     await i18n.changeLanguage("es");
     render(<EmailHistoryPage />);
     expect(screen.getByText("28 de diciembre de 2024")).toBeInTheDocument();
+  });
+
+  it("says everything else in Spanish too", async () => {
+    await i18n.changeLanguage("es");
+    render(<EmailHistoryPage />);
+    expect(
+      screen.getByRole("heading", { name: "Historial de correos" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Enviado")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Contacto con representante").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("option", { name: "Todos los tipos" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Mostrando 1–3 de 3")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Siguiente" }),
+    ).toBeInTheDocument();
   });
 });

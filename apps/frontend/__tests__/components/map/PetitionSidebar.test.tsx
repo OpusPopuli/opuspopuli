@@ -54,7 +54,7 @@ describe("PetitionSidebar", () => {
     render(<PetitionSidebar {...defaultProps} />);
 
     expect(
-      screen.getByText(`All Petitions (${mockMarkers.length})`),
+      screen.getByText(`All petitions (${mockMarkers.length})`),
     ).toBeInTheDocument();
   });
 
@@ -68,9 +68,9 @@ describe("PetitionSidebar", () => {
     render(<PetitionSidebar {...defaultProps} />);
 
     // doc-1 has documentType "petition"
-    expect(screen.getByText(/petition · doc-1/)).toBeInTheDocument();
+    expect(screen.getByText(/Petition · doc-1/)).toBeInTheDocument();
     // doc-2 has documentType "proposition"
-    expect(screen.getByText(/proposition · doc-2/)).toBeInTheDocument();
+    expect(screen.getByText(/Proposition · doc-2/)).toBeInTheDocument();
   });
 
   it("renders fallback type for markers without documentType", () => {
@@ -87,10 +87,10 @@ describe("PetitionSidebar", () => {
     expect(screen.getByText("35")).toBeInTheDocument();
     expect(screen.getByText("8")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument(); // In View count
-    expect(screen.getByText("Total Petitions")).toBeInTheDocument();
-    expect(screen.getByText("With Location")).toBeInTheDocument();
+    expect(screen.getByText("Total petitions")).toBeInTheDocument();
+    expect(screen.getByText("With location")).toBeInTheDocument();
     expect(screen.getByText("Recent (7d)")).toBeInTheDocument();
-    expect(screen.getByText("In View")).toBeInTheDocument();
+    expect(screen.getByText("In view")).toBeInTheDocument();
   });
 
   it("renders dash for stats when null", () => {
@@ -105,16 +105,16 @@ describe("PetitionSidebar", () => {
       <PetitionSidebar {...defaultProps} selectedMarker={mockMarkers[0]} />,
     );
 
-    expect(screen.getByText("Selected Petition")).toBeInTheDocument();
+    expect(screen.getByText("Selected petition")).toBeInTheDocument();
     expect(screen.getByText("doc-1...")).toBeInTheDocument();
-    expect(screen.getByText("DOCUMENT ID")).toBeInTheDocument();
-    expect(screen.getByText("SCANNED")).toBeInTheDocument();
+    expect(screen.getByText("Document ID")).toBeInTheDocument();
+    expect(screen.getByText("Scanned")).toBeInTheDocument();
   });
 
   it("does not show selected detail when no marker selected", () => {
     render(<PetitionSidebar {...defaultProps} />);
 
-    expect(screen.queryByText("Selected Petition")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected petition")).not.toBeInTheDocument();
   });
 
   it("calls onSelect when clicking a petition item", async () => {
@@ -226,5 +226,50 @@ describe("PetitionSidebar dates in the reader's language (#1547)", () => {
       />,
     );
     expect(screen.getAllByText("15 de junio de 2024")).toHaveLength(2);
+  });
+
+  it("names everything in Spanish, with counts grouped as Spanish readers expect", async () => {
+    await i18n.changeLanguage("es");
+    render(
+      <PetitionSidebar
+        markers={mockMarkers}
+        stats={{ ...mockStats, totalPetitions: 12345 }}
+        selectedMarker={mockMarkers[0]}
+        onSelect={jest.fn()}
+        loading={false}
+      />,
+    );
+    expect(screen.getByText("Petición seleccionada")).toBeInTheDocument();
+    expect(screen.getByText("Todas las peticiones (3)")).toBeInTheDocument();
+    expect(screen.getByText("Peticiones en total")).toBeInTheDocument();
+    expect(screen.getByText("12,345")).toBeInTheDocument();
+    expect(screen.getByText(/Proposición · doc-2/)).toBeInTheDocument();
+  });
+
+  it("calls a kind of document it has no name for a document, not its key", () => {
+    render(
+      <PetitionSidebar
+        markers={[{ ...mockMarkers[0], documentType: "zoning_notice" }]}
+        stats={mockStats}
+        selectedMarker={null}
+        onSelect={jest.fn()}
+        loading={false}
+      />,
+    );
+    expect(screen.getByText(/Document · doc-1/)).toBeInTheDocument();
+    expect(screen.queryByText(/zoning_notice/)).toBeNull();
+  });
+
+  it("never reads a kind with a dot in it as a path into the catalog", () => {
+    render(
+      <PetitionSidebar
+        markers={[{ ...mockMarkers[0], documentType: "stats.total" }]}
+        stats={mockStats}
+        selectedMarker={null}
+        onSelect={jest.fn()}
+        loading={false}
+      />,
+    );
+    expect(screen.getByText(/Document · doc-1/)).toBeInTheDocument();
   });
 });
