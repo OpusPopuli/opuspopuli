@@ -18,5 +18,3 @@ values:
     value: ""
   - key: llm_rerank_job_id
     value: ""
-  - key: county_fips
-    value: "06097"
