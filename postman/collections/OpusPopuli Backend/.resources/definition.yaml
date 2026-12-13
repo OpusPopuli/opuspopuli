@@ -22,6 +22,9 @@ variables:
   prompt_service_url: http://localhost:3210
   supabase_url: http://localhost:8000
   county_fips: "06097"
+  supabase_anon_key: ""
+  test_password: ""
+  csrf_token: ""
 scripts:
   - type: http:beforeRequest
     code: |-
@@ -52,8 +55,14 @@ scripts:
           test_password: 'Admin1234!',
           county_fips: '06097'
       };
+      // An environment that DEFINES a variable but leaves it empty (a secret
+      // kept without a value in git) shadows the collection's, so the default
+      // goes into that environment's current value, which stays on this machine.
       Object.keys(localDefaults).forEach(function (k) {
-          if (!(pm.environment.get(k) || pm.collectionVariables.get(k))) {
+          if (pm.environment.get(k) || pm.collectionVariables.get(k)) return;
+          if (pm.environment.has(k)) {
+              pm.environment.set(k, localDefaults[k]);
+          } else {
               pm.collectionVariables.set(k, localDefaults[k]);
           }
       });
