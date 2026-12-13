@@ -1,9 +1,9 @@
 name: OpusPopuli - PROD (Node)
 values:
   - key: gateway_url
-    value: http://opuspopuli-us-ca:8080
+    value: https://api-us-ca.opuspopuli.org
   - key: supabase_url
-    value: http://opuspopuli-us-ca:8000
+    value: https://auth-us-ca.opuspopuli.org
   - key: supabase_anon_key
     type: secret
   - key: test_email
@@ -18,5 +18,3 @@ values:
     value: ""
   - key: llm_rerank_job_id
     value: ""
-  - key: county_fips
-    value: "06097"
