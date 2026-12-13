@@ -25,6 +25,7 @@ variables:
   supabase_anon_key: ""
   test_password: ""
   csrf_token: ""
+  access_token: ""
 scripts:
   - type: http:beforeRequest
     code: |-
@@ -60,11 +61,19 @@ scripts:
       // an environment that defines a variable but leaves it empty (a secret
       // kept without a value in git) would otherwise shadow it. Local
       // variables last for this request only, so nothing is written anywhere.
-      Object.keys(localDefaults).forEach(function (k) {
-          if (!pm.variables.get(k)) {
-              pm.variables.set(k, localDefaults[k]);
-          }
-      });
+      //
+      // Only against a local stack: a deployed node's secrets differ, and the
+      // local demo anon key and seeded password must never be sent to one.
+      // An environment that names a remote gateway gets no defaults at all,
+      // so a missing secret fails visibly rather than silently going wrong.
+      const gateway = pm.variables.get('gateway_url') || localDefaults.gateway_url;
+      if (/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(gateway)) {
+          Object.keys(localDefaults).forEach(function (k) {
+              if (!pm.variables.get(k)) {
+                  pm.variables.set(k, localDefaults[k]);
+              }
+          });
+      }
       // CSRF double-submit cookie + Apollo preflight
       // Run 'Seed CSRF Token' request first to populate csrf_token env var
       const csrfToken = pm.environment.get('csrf_token') || pm.collectionVariables.get('csrf_token');
