@@ -1,0 +1,29 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query Committees($skip: Int!, $take: Int!) {
+        committees(skip: $skip, take: $take) {
+          items {
+            id
+            name
+            type
+            sourceSystem
+          }
+          total
+          hasMore
+        }
+      }
+    variables: |-
+      {
+        "skip": 0,
+        "take": 10
+      }
+auth:
+  type: noauth
+order: 5000

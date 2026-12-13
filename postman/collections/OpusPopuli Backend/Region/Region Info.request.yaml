@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query {
+        regionInfo {
+          id
+          name
+          description
+          timezone
+          dataSourceUrls
+          supportedDataTypes
+        }
+      }
+auth:
+  type: noauth
+order: 1000

@@ -1,0 +1,24 @@
+$kind: http-request
+description: Enqueue an idempotent boundary load and return a RegionSyncJob immediately (#1122). With force=false the loader SKIPS whenever any jurisdiction already has a boundary. This now runs on the region-sync queue instead of in the request, so it returns well inside Cloudflare's ~100s proxy timeout. Copy the returned jobId and poll it with 'Region Sync Job (poll status)' — the final counts land on the job's results, not on this response.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation RefreshBoundaries($force: Boolean) {
+        refreshBoundaries(force: $force) {
+          jobId
+          status
+          triggerSource
+          dataTypes
+          enqueuedAt
+        }
+      }
+    variables: |-
+      {
+        "force": false
+      }
+order: 18000

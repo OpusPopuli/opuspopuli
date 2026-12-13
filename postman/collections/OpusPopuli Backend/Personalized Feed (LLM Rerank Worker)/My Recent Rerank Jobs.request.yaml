@@ -1,0 +1,29 @@
+$kind: http-request
+description: List the authenticated user's most-recent rerank jobs. Useful for a dashboard view of rerank history. Limit defaults to 20 and is clamped to 100.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query MyRecentLlmRerankJobs($limit: Int) {
+        myRecentLlmRerankJobs(limit: $limit) {
+          jobId
+          status
+          triggerSource
+          candidateLimit
+          attempts
+          enqueuedAt
+          startedAt
+          finishedAt
+          elapsedMs
+          errorMessage
+        }
+      }
+    variables: |-
+      {
+        "limit": 10
+      }
+order: 4000

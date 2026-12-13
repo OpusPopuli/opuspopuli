@@ -1,0 +1,19 @@
+$kind: http-request
+description: Deactivate cached structural manifests for a source URL so the next sync triggers fresh AI re-analysis.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation InvalidateManifest($regionId: String!, $sourceUrl: String!) {
+        invalidateManifest(regionId: $regionId, sourceUrl: $sourceUrl)
+      }
+    variables: |-
+      {
+        "regionId": "california-sonoma",
+        "sourceUrl": "https://sonomacounty.gov/administrative-support-and-fiscal-services/board-of-supervisors"
+      }
+order: 10000

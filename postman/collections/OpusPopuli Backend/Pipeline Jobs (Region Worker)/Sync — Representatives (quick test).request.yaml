@@ -1,0 +1,52 @@
+$kind: http-request
+description: |-
+  Bounded representatives sync.
+
+  `maxReps` is applied PER DATA SOURCE, not per sync (#1389). Assembly and Senate are separate sources, so maxReps: 1 means one rep per chamber and BOTH chambers get exercised — a sync-wide cap left one chamber untouched, which is the opposite of a smoke test.
+
+  It bounds FETCHES now, not just Ollama bio generation. Before #1389 a maxReps: 5 run still performed 120 detail fetches plus 80 secondary /biography fetches with retries against two government sites, because the cap only reached generation.
+
+  What to expect with the #1382 extractor fix in place: Senate reps should return bio_source = 'scraped' with verbatim text from their own caucus page, and their AI attribution columns cleared (#1391). Assembly reps will NOT get scraped bios — asmdc.org chains to a distrusted Entrust root and asmrc.org sits behind a Cloudflare challenge (#1383) — so they keep an AI-generated bio.
+
+  Raise maxReps to widen the test. Saves sync_job_id for the poll requests below.
+
+  Verify with:
+    SELECT bio_source, count(*) FROM representatives GROUP BY 1;
+    SELECT name, bio_source, bio_llm_model, length(bio) FROM representatives WHERE chamber = 'Senate' ORDER BY district::int LIMIT 5;
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation SyncRegionData($dataTypes: [DataType!], $regionId: String, $maxReps: Int) {
+        syncRegionData(dataTypes: $dataTypes, regionId: $regionId, maxReps: $maxReps) {
+          jobId
+          status
+          triggerSource
+          regionId
+          dataTypes
+          enqueuedAt
+        }
+      }
+    variables: |-
+      {
+        "dataTypes": ["REPRESENTATIVES"],
+        "regionId": "california",
+        "maxReps": 1
+      }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      const job = res.data && res.data.syncRegionData;
+      if (job && job.jobId) {
+          pm.environment.set('sync_job_id', job.jobId);
+          console.log('sync_job_id saved:', job.jobId, '— status:', job.status);
+      } else {
+          console.log('No jobId in response:', JSON.stringify(res));
+      }
+    language: text/javascript
+order: 1000

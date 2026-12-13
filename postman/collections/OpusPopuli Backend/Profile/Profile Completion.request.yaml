@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query {
+        myProfileCompletion {
+          percentage
+          isComplete
+          suggestedNextSteps
+          coreFieldsComplete {
+            hasName
+            hasPhoto
+            hasAddress
+            hasCivic
+            hasDemographic
+          }
+        }
+      }
+order: 2000

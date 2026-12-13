@@ -1,0 +1,44 @@
+$kind: http-request
+description: |-
+  Supersede amended filings, then re-reconcile, without a ~15h finance sync (#1000). Returns both halves.
+
+  CAL-ACCESS restates a whole schedule on amendment, so a filing with a higher `AMEND_ID` makes every earlier version's rows stale duplicates. This removes them — only rows a higher `amend_id` already supersedes, batched at 25,000 to bound WAL and lock duration.
+
+  Reconciliation is ALWAYS re-run in the same call and there is no flag to skip it. Supersession is the one step that can invalidate every stored verdict, so letting it run alone is exactly how the 14x overstatement described on `Reconcile Filings` happened. One extra statement is not worth a known-wrong fault count in a table that reads as authoritative.
+
+  Safe to re-run: idempotent, so a second run finds nothing left to supersede and returns zeros for `superseded`. Note that zeros from a SECOND run mean "already clean", which is the intended result — the mutation errors rather than returning zeros when it cannot reach a database, so a zeroed success is always a real measurement.
+
+  This also gives #997's corrected batch loop its first real exercise: the 2026-08-13 corrective run was hand-written SQL and bypassed that code path entirely. Requires an admin session.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation SupersedeAmendments {
+        supersedeAmendments {
+          supersession {
+            contributions {
+              superseded
+              filingsAffected
+            }
+            expenditures {
+              superseded
+              filingsAffected
+            }
+          }
+          reconciliation {
+            reconciled
+            overItemizedContributions
+            overItemizedExpenditures
+            withUnitemized
+            unitemizedTotal
+            unknownSchedule
+            versionMismatch
+          }
+        }
+      }
+    variables: "{}"
+order: 7000

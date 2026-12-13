@@ -1,0 +1,46 @@
+$kind: http-request
+description: |-
+  Returns the ranking flags the app derives for the authenticated user, plus their interestTags.
+
+  Run this FIRST and paste the result into 'Trigger My LLM Rerank'. That request ships with a canned renter/transit-rider persona which is NOT your profile -- triggering a rerank with it produces explanations personalised to someone who does not exist.
+
+  Flags are derived in users/domains/personalization/ranking-flags.service.ts. The T3 (sensitive) flags return false under no-fields-mode, so this query is the only reliable source -- they cannot be inferred from the signal profile.
+
+  Note: GraphQL introspection is disabled in production (#378), so Postman's schema explorer shows nothing for any query. That is expected.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query MyRankingFlags {
+        myRankingFlags {
+          isRenter
+          isHomeowner
+          isParent
+          isCaregiver
+          isStudent
+          isEducator
+          isWorker
+          isBusinessOwner
+          isUnionMember
+          isGigWorker
+          isTransitRider
+          isDriver
+          hasSpecialLicense
+          hasImmigrationConcern
+          hasHealthCondition
+          hasPublicHealthInsurance
+          isVeteran
+          hasJusticeInvolvement
+          isLowIncome
+          receivesPublicBenefits
+        }
+        mySignalProfile {
+          interestTags
+        }
+      }
+    variables: "{}"
+order: 1000

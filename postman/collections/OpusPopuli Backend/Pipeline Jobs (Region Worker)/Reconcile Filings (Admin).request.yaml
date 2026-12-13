@@ -1,0 +1,32 @@
+$kind: http-request
+description: |-
+  Re-run filing reconciliation on its own, without a ~15h finance sync (#1000). Returns the recomputed summary.
+
+  `filing_reconciliations` is written ONLY by the post-sync chain, and the chain's sole entry point was `syncRegionData`. So any change to reconciliation logic left the stored verdicts stale until someone spent 15 hours. #1000 measured that cost: after supersession corrected 2M rows underneath it, the table went on serving `OVER_ITEMIZED: 7,140` when the true figure was 515 — a 14x overstatement of a fault condition, with nothing marking it stale. #1376 made it live again by changing how `amend_id` is compared.
+
+  Safe to re-run: one set-based statement upserting on `filing_id`, so it converges and a timed-out call can simply be retried.
+
+  REQUIRES an already-synced and already-linked corpus. Reconciliation reads `committee_id` and runs last in the sync chain for that reason — against a freshly-ingested unlinked corpus it would under-attribute. It corrects derived verdicts; it does not ingest.
+
+  Check `overItemizedContributions` and `overItemizedExpenditures` in the response: detail exceeding the filer's own summary is the fault condition this exists to surface. `versionMismatch` is #1376's new verdict and the stored table cannot currently report it. Requires an admin session.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation ReconcileFilings {
+        reconcileFilings {
+          reconciled
+          overItemizedContributions
+          overItemizedExpenditures
+          withUnitemized
+          unitemizedTotal
+          unknownSchedule
+          versionMismatch
+        }
+      }
+    variables: "{}"
+order: 6000

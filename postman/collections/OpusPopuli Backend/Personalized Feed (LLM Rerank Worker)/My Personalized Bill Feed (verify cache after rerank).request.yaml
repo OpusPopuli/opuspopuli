@@ -1,0 +1,56 @@
+$kind: http-request
+description: Reads the user's personalized feed. After the worker processes the triggerMyLlmRerank job, rows in this response should carry a non-null relevanceExplanation (the LLM-written 'why this matters to you' sentence). Rows without it fell back to embedding-only ranking (LLM declined, validator rejected, or budget exhausted — see myLlmRerankJob result for the per-user summary).
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query MyPersonalizedBillFeed($input: PersonalizationInputDto!, $limit: Int) {
+        myPersonalizedBillFeed(input: $input, limit: $limit) {
+          billId
+          relevanceScore
+          relevanceExplanation
+          axisScores {
+            directMaterial
+            valuesAlignment
+            actionability
+            indirectMaterial
+            coalitionSignal
+            counterfactual
+            noveltyRepetition
+          }
+        }
+      }
+    variables: |-
+      {
+        "input": {
+          "interestTags": ["housing", "healthcare"],
+          "flags": {
+            "isRenter": true,
+            "isHomeowner": false,
+            "isParent": false,
+            "isCaregiver": false,
+            "isStudent": false,
+            "isEducator": false,
+            "isWorker": true,
+            "isBusinessOwner": false,
+            "isUnionMember": false,
+            "isGigWorker": false,
+            "isTransitRider": true,
+            "isDriver": false,
+            "hasSpecialLicense": false,
+            "hasImmigrationConcern": false,
+            "hasHealthCondition": false,
+            "hasPublicHealthInsurance": false,
+            "isVeteran": false,
+            "hasJusticeInvolvement": false,
+            "isLowIncome": false,
+            "receivesPublicBenefits": false
+          }
+        },
+        "limit": 5
+      }
+order: 5000

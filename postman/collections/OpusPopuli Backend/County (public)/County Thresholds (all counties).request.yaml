@@ -1,0 +1,42 @@
+$kind: http-request
+description: "Signatures a county initiative needs, for every county, fewest first (#1107, #1113)."
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query CountyThresholds {
+        countyThresholds {
+          fips
+          name
+          signaturesRequired
+          gubernatorialYear
+          population
+          legalBasis {
+            citation
+            url
+          }
+          sourceUrl
+          retrievedAt
+        }
+      }
+    variables: "{}"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('answers without errors', () => {
+          pm.response.to.have.status(200);
+          const body = pm.response.json();
+          pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;
+          pm.expect(body.data).to.have.property('countyThresholds');
+      });
+      pm.test('lists counties', () => {
+          pm.expect(pm.response.json().data.countyThresholds).to.be.an('array');
+      });
+    language: text/javascript
+order: 1000

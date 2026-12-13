@@ -1,0 +1,18 @@
+$kind: http-request
+description: Enqueue AI-synopsis (re)generation for existing minutes rows (#813). Optionally filter by chamber via `body` ("Assembly" | "Senate") and cap with `limit`. Returns the number of jobs enqueued; the minutes-summary worker fans out and MinutesSummaryService writes minutes.summary + summary_claims. Use to backfill synopses over the historical corpus or re-run after a prompt tweak (force is applied). Requires an admin session.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation RegenerateMinutesSummaries($body: String, $limit: Int) {
+        regenerateMinutesSummaries(body: $body, limit: $limit)
+      }
+    variables: |-
+      {
+        "limit": 50
+      }
+order: 4000

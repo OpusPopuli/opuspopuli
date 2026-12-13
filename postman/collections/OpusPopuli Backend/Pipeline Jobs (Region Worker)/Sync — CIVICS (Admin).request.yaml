@@ -1,0 +1,40 @@
+$kind: http-request
+description: |-
+  Trigger a CIVICS data sync. Returns a job ID immediately; the worker processes it async. Saves sync_job_id.
+
+  A civics sync skips every page whose text, prompt, model and source config are unchanged since its last extraction (K1). Set `resetWatermark` to `true` to resync from scratch: every page goes back through the LLM, ignoring the skip records. Leave it `false` for a normal sync.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation SyncRegionData($dataTypes: [DataType!], $regionId: String, $resetWatermark: Boolean) {
+        syncRegionData(dataTypes: $dataTypes, regionId: $regionId, resetWatermark: $resetWatermark) {
+          jobId
+          status
+          triggerSource
+          regionId
+          dataTypes
+          enqueuedAt
+        }
+      }
+    variables: |-
+      {
+        "dataTypes": ["CIVICS"],
+        "regionId": "california",
+        "resetWatermark": false
+      }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      const job = res.data && res.data.syncRegionData;
+      if (job && job.jobId) {
+          pm.environment.set('sync_job_id', job.jobId);
+          console.log('sync_job_id saved:', job.jobId, '— status:', job.status);
+      }
+    language: text/javascript
+order: 10000

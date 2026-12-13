@@ -1,0 +1,10 @@
+$kind: collection
+description: |-
+  Personalized bill-feed re-rank job management (opuspopuli#745).
+
+  triggerMyLlmRerank enqueues a BullMQ job onto the llm-rerank queue and returns immediately with the lifecycle row jobId (UUID of the llm_rerank_jobs row). The llm-rerank-worker (:3007) consumes the queue, runs LlmRerankService.rerankForUser, and writes per-user, per-bill rows to personalized_feed_cache.
+
+  In UAT the nightly cron is disabled (LLM_RERANK_CRON_ENABLED=false) — use this mutation to trigger an ad-hoc rerank for the authenticated user. Production runs the cron at 3 AM UTC by default.
+
+  Poll job status via myLlmRerankJob(jobId) using the llm_rerank_job_id env var the trigger request saves. Status values: QUEUED → RUNNING → SUCCEEDED | FAILED. The result payload (candidatesConsidered, cacheWrites, validatorRejections, totalTokens, budgetExhausted) is populated on success. Polling is scoped to the authenticated user — you only see your own jobs.
+order: 8000

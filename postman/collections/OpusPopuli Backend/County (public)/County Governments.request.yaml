@@ -1,0 +1,45 @@
+$kind: http-request
+description: The cities and school districts that share a county (#1484). Special districts aren't included.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query CountyGovernments($fips: String!) {
+        countyGovernments(fips: $fips) {
+          fips
+          loaded
+          cities {
+            id
+            name
+          }
+          schoolDistricts {
+            id
+            name
+            type
+          }
+        }
+      }
+    variables: |-
+      {
+        "fips": "{{county_fips}}"
+      }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('answers without errors', () => {
+          pm.response.to.have.status(200);
+          const body = pm.response.json();
+          pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;
+          pm.expect(body.data).to.have.property('countyGovernments');
+      });
+      pm.test('says whether the county is in the record', () => {
+          pm.expect(pm.response.json().data.countyGovernments.loaded).to.be.a('boolean');
+      });
+    language: text/javascript
+order: 6000

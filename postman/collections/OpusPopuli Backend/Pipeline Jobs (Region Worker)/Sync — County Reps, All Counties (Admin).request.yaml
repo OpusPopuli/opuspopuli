@@ -1,0 +1,38 @@
+$kind: http-request
+description: Sync Board of Supervisors for all 58 enabled CA county sub-regions. Saves sync_job_id.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation SyncRegionData($dataTypes: [DataType!], $depth: SyncDepth, $regionId: String, $maxReps: Int) {
+        syncRegionData(dataTypes: $dataTypes, depth: $depth, regionId: $regionId, maxReps: $maxReps) {
+          jobId
+          status
+          triggerSource
+          regionId
+          dataTypes
+          enqueuedAt
+        }
+      }
+    variables: |-
+      {
+        "dataTypes": ["REPRESENTATIVES"],
+        "regionId": "california",
+        "depth": "COUNTY",
+        "maxReps": 3
+      }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      const job = res.data && res.data.syncRegionData;
+      if (job && job.jobId) {
+          pm.environment.set('sync_job_id', job.jobId);
+          console.log('sync_job_id saved:', job.jobId, '— status:', job.status);
+      }
+    language: text/javascript
+order: 8000

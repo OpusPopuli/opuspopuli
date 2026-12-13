@@ -1,0 +1,8 @@
+$kind: collection
+description: |-
+  Async region sync job management.
+
+  syncRegionData now enqueues a BullMQ job and returns immediately. Use the returned jobId to poll status via regionSyncJob, or list recent jobs with recentRegionSyncJobs.
+
+  Status values: QUEUED → RUNNING → SUCCEEDED | FAILED
+order: 7000

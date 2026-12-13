@@ -1,0 +1,34 @@
+$kind: http-request
+url: "{{gateway_url}}/api?query={__typename}"
+method: GET
+headers:
+  apollo-require-preflight: "true"
+queryParams:
+  query: "{__typename}"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      var token = pm.cookies.get('csrf-token');
+      if (!token) {
+          pm.response.headers.each(function(header) {
+              if (header.key.toLowerCase() === 'set-cookie') {
+                  var match = header.value.match(/csrf-token=([^;]+)/);
+                  if (match) { token = match[1]; }
+              }
+          });
+      }
+      if (!token) {
+          var raw = pm.response.headers.toString();
+          var match = raw.match(/csrf-token=([0-9a-f-]{36})/);
+          if (match) { token = match[1]; }
+      }
+      if (token && token.indexOf('{') === -1) {
+          pm.environment.set('csrf_token', token); pm.collectionVariables.set('csrf_token', token);
+          console.log('CSRF token saved: ' + token);
+      } else {
+          console.log('WARNING: Could not extract CSRF token. Headers:', pm.response.headers.toString());
+      }
+    language: text/javascript
+order: 2000

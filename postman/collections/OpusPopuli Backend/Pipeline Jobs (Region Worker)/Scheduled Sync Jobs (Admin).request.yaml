@@ -1,0 +1,18 @@
+$kind: http-request
+description: List all BullMQ repeatable job schedulers currently registered on the region-sync queue. Each entry shows the scheduler key (e.g. 'california-meetings-cron'), its staggered cron pattern, and the next scheduled fire time as a Unix epoch millisecond value (null if not yet computed). Requires REGION_SYNC_CRON_ENABLED=true on the region-worker for entries to appear.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query {
+        scheduledSyncJobs {
+          id
+          pattern
+          next
+        }
+      }
+order: 17000

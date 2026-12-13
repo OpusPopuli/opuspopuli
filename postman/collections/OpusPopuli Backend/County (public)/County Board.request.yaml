@@ -1,0 +1,43 @@
+$kind: http-request
+description: "A county's governing board: members, seat count, and whether district lines are loaded (#1481)."
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query CountyBoard($fips: String!) {
+        countyBoard(fips: $fips) {
+          fips
+          loaded
+          seatCount
+          districtLinesLoaded
+          members {
+            id
+            name
+            district
+          }
+        }
+      }
+    variables: |-
+      {
+        "fips": "{{county_fips}}"
+      }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('answers without errors', () => {
+          pm.response.to.have.status(200);
+          const body = pm.response.json();
+          pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;
+          pm.expect(body.data).to.have.property('countyBoard');
+      });
+      pm.test('says whether the county is in the record', () => {
+          pm.expect(pm.response.json().data.countyBoard.loaded).to.be.a('boolean');
+      });
+    language: text/javascript
+order: 2000

@@ -1,0 +1,47 @@
+$kind: http-request
+description: How many meetings a county has held or scheduled in the last 12 months. Null when its meetings aren't in the record, which isn't zero (#1482).
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query MeetingsCount($fips: String!, $since: DateTime!) {
+        meetingsCount(fips: $fips, since: $since) {
+          since
+          count
+          sourceUrl
+          retrievedAt
+        }
+      }
+    variables: |-
+      {
+        "fips": "{{county_fips}}",
+        "since": "{{county_since}}"
+      }
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      // A year back from now, for $since.
+      const since = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+      pm.collectionVariables.set('county_since', since.toISOString());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('answers without errors', () => {
+          pm.response.to.have.status(200);
+          const body = pm.response.json();
+          pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;
+          pm.expect(body.data).to.have.property('meetingsCount');
+          const counted = body.data.meetingsCount;
+          if (counted !== null) {
+              pm.expect(counted.count).to.be.a('number');
+              pm.expect(counted.retrievedAt).to.be.a('string');
+          }
+      });
+    language: text/javascript
+order: 4000

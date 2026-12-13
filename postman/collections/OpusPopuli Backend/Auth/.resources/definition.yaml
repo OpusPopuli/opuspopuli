@@ -1,0 +1,8 @@
+$kind: collection
+description: |-
+  Authentication flows.
+
+  For UAT testing, use 'Login via Supabase Auth' to get a JWT, then all subsequent requests use it automatically via the collection's Bearer auth.
+
+  Setup: Run 'Seed CSRF Token' first, then 'Login via Supabase Auth'.
+order: 2000

@@ -1,0 +1,46 @@
+$kind: http-request
+description: A county's measures on its two most recent ballots, newest first, in ballot order (#1483).
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query CountyMeasures($fips: String!, $elections: Int) {
+        countyMeasures(fips: $fips, elections: $elections) {
+          fips
+          loaded
+          elections {
+            electionDate
+            measures {
+              id
+              externalId
+              title
+              status
+            }
+          }
+        }
+      }
+    variables: |-
+      {
+        "fips": "{{county_fips}}",
+        "elections": 2
+      }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('answers without errors', () => {
+          pm.response.to.have.status(200);
+          const body = pm.response.json();
+          pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;
+          pm.expect(body.data).to.have.property('countyMeasures');
+      });
+      pm.test('says whether the county is in the record', () => {
+          pm.expect(pm.response.json().data.countyMeasures.loaded).to.be.a('boolean');
+      });
+    language: text/javascript
+order: 5000

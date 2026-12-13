@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query {
+        listFiles {
+          filename
+          size
+          status
+          createdAt
+        }
+      }
+order: 1000

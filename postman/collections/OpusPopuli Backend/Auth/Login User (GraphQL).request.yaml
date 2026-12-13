@@ -1,0 +1,35 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation LoginUser($input: LoginUserDto!) {
+        loginUser(loginUserDto: $input) {
+          accessToken
+          idToken
+          refreshToken
+        }
+      }
+    variables: |-
+      {
+        "input": {
+          "email": "{{test_email}}",
+          "password": "{{test_password}}"
+        }
+      }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const response = pm.response.json();
+      if (response.data && response.data.loginUser) {
+          pm.environment.set('access_token', response.data.loginUser.accessToken);
+          console.log('Access token saved to environment');
+      }
+    language: text/javascript
+order: 3000

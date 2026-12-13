@@ -1,0 +1,30 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query Representatives($skip: Int!, $take: Int!, $chamber: String) {
+        representatives(skip: $skip, take: $take, chamber: $chamber) {
+          items {
+            id
+            name
+            party
+            chamber
+            district
+          }
+          total
+          hasMore
+        }
+      }
+    variables: |-
+      {
+        "skip": 0,
+        "take": 10
+      }
+auth:
+  type: noauth
+order: 3000

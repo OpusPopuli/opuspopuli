@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query FindUser($email: String!) {
+        findUser(email: $email) {
+          id
+          email
+          firstName
+          lastName
+          created
+        }
+      }
+    variables: |-
+      {
+        "email": "{{test_email}}"
+      }
+auth:
+  type: noauth
+order: 2000

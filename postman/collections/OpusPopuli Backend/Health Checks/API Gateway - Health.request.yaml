@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{gateway_url}}/health"
+method: GET
+auth:
+  type: noauth
+order: 1000
