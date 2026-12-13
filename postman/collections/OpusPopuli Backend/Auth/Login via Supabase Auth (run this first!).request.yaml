@@ -7,7 +7,7 @@ headers:
 queryParams:
   grant_type: password
 body:
-  type: text
+  type: json
   content: |-
     {
       "email": "{{test_email}}",

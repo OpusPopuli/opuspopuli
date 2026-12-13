@@ -29,8 +29,11 @@ even straight after a push. That's how the CLI compares query parameters; the
 files and the workspace hold the same thing.
 
 Secret-typed variables (`supabase_anon_key`, `test_password`, `access_token`)
-are kept without values in these files. Set them as the environment's
-**current** values in the app (see below).
+are kept without values in the environment files. Set them as the
+environment's **current** values in the app (see below). The collection's
+pre-request script still falls back to the local-dev defaults (the Supabase
+demo anon key and the seeded `Admin1234!`) when they're unset, as it always
+has; those are public local values, never a deployed node's.
 
 ## Environments
 
