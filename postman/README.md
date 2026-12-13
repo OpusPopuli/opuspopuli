@@ -40,7 +40,7 @@ has; those are public local values, never a deployed node's.
 | File | Target | `gateway_url` |
 |------|--------|---------------|
 | `environments/OpusPopuli - UAT (Local).environment.yaml` | Local dev / UAT — all services on `localhost` | `http://localhost:3000` |
-| `environments/OpusPopuli - PROD (Node).environment.yaml` | A deployed node (e.g. us-ca Studio) | `http://opuspopuli-us-ca:8080` |
+| `environments/OpusPopuli - PROD (Node).environment.yaml` | A deployed node (us-ca), through its Cloudflare tunnel | `https://api-us-ca.opuspopuli.org` |
 
 ### Why PROD only has the gateway
 
@@ -63,9 +63,19 @@ gateway. So the PROD environment deliberately carries only:
 
 ### Set `gateway_url` for your node
 
-- **Local-only node** (Tailscale/LAN, no public tunnel): `http://<node-host>:8080`
-  — e.g. `http://opuspopuli-us-ca:8080` (Tailscale) or `http://192.168.4.25:8080` (LAN).
-- **Public / Cloudflare-Tunnel node**: `https://api.<your-domain>` (443, no port).
+- **Public / Cloudflare-Tunnel node** (us-ca): `https://api-us-ca.opuspopuli.org`
+  for the gateway and `https://auth-us-ca.opuspopuli.org` for `supabase_url`.
+- **Not `http://<node-host>:8080` any more.** Since opuspopuli-node#70 a node
+  publishes the gateway and Kong on `127.0.0.1` only, so neither Tailscale nor
+  the LAN reaches them. Use the tunnel, or run the collection on the node
+  itself against `http://localhost:8080`.
+
+A deployed node needs `supabase_anon_key` and `test_password` set as current
+values: read the anon key on the node with
+`docker exec opuspopuli-api printenv SUPABASE_ANON_KEY`, and use that node's
+admin password. The collection's local-dev defaults apply only when
+`gateway_url` is `localhost`, so a remote node never receives them. A missing
+secret gets a 401, not a login with the wrong key.
 
 Keep the **same host** across a whole run — the `csrf-token` cookie is
 host-scoped, so seeding on one host and mutating on another won't carry it.
