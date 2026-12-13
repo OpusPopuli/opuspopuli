@@ -266,7 +266,9 @@ test.describe("Region without an account (#1456)", () => {
     // And Clear, from the header chip, by keyboard: on a phone it's in the
     // menu, which opens from its button.
     const menu = page.getByRole("button", { name: "Open menu" });
-    if (await menu.isVisible()) {
+    // Asked once, before the menu opens: opening it may rename the button.
+    const onPhone = await menu.isVisible();
+    if (onPhone) {
       await tabTo(menu, "back");
       await page.keyboard.press("Enter");
     }
@@ -275,7 +277,7 @@ test.describe("Region without an account (#1456)", () => {
       .locator("visible=true");
     // On a phone the chip follows the menu button just opened; on a desktop
     // it is above in the header.
-    await tabTo(chip, (await menu.isVisible()) ? "forward" : "back");
+    await tabTo(chip, onPhone ? "forward" : "back");
     await page.keyboard.press("Enter");
     await expect(chip).toHaveAttribute("aria-expanded", "true");
     await tabTo(page.getByRole("button", { name: "Clear location" }));
