@@ -1,0 +1,66 @@
+$kind: http-request
+description: |-
+  Enqueue a re-rank job for the authenticated user. Pass the user's interestTags + all 20 ranking flags (the resolver derives the TRUE-only list internally). Saves llm_rerank_job_id from the response.
+
+  candidateLimit is optional (defaults to 20 in the worker). Lower it to ~3-5 during local LLM testing so Ollama doesn't run for several minutes per call.
+
+  *** THE VARIABLES BELOW ARE A CANNED EXAMPLE, NOT YOUR PROFILE. *** They describe a renter / non-parent / transit-rider interested in housing and healthcare. Sending them reranks YOUR feed as if you were that person. Run 'My Ranking Flags' first and paste its result in. All 20 flags are required -- omitting any fails validation.
+
+  Returns FOUR receipts, one per entity type (bill, proposition, representative, committee) -- reranking 'my stuff' means all of it. Each carries its own jobId; poll any of them with 'Poll Rerank Job Status'. Committees and representatives only appear here from the release that added the fan-out; before it, this mutation reranked bills alone.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation TriggerMyLlmRerank($input: PersonalizationInputDto!, $candidateLimit: Int) {
+        triggerMyLlmRerank(input: $input, candidateLimit: $candidateLimit) {
+          jobId
+          status
+          entityType
+        }
+      }
+    variables: |-
+      {
+        "input": {
+          "interestTags": ["housing", "healthcare"],
+          "flags": {
+            "isRenter": true,
+            "isHomeowner": false,
+            "isParent": false,
+            "isCaregiver": false,
+            "isStudent": false,
+            "isEducator": false,
+            "isWorker": true,
+            "isBusinessOwner": false,
+            "isUnionMember": false,
+            "isGigWorker": false,
+            "isTransitRider": true,
+            "isDriver": false,
+            "hasSpecialLicense": false,
+            "hasImmigrationConcern": false,
+            "hasHealthCondition": false,
+            "hasPublicHealthInsurance": false,
+            "isVeteran": false,
+            "hasJusticeInvolvement": false,
+            "isLowIncome": false,
+            "receivesPublicBenefits": false
+          }
+        },
+        "candidateLimit": 5
+      }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      const job = res.data && res.data.triggerMyLlmRerank;
+      if (job && job.jobId) {
+          pm.environment.set('llm_rerank_job_id', job.jobId);
+          console.log('llm_rerank_job_id saved:', job.jobId, '— status:', job.status);
+      } else {
+          console.log('No jobId in response:', JSON.stringify(res));
+      }
+    language: text/javascript
+order: 2000

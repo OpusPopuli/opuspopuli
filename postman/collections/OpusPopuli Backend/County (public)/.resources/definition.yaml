@@ -1,0 +1,6 @@
+$kind: collection
+description: |-
+  The public county reads behind the county view (epic #1474): any county, signed out, by FIPS code. Set `county_fips` in your environment (default 06097, Sonoma). A county code chosen from a list isn't personal, so these are ordinary public reads.
+
+  A field `loaded: false` means the county's data isn't in the record yet, which is a different answer from having none.
+order: 6000

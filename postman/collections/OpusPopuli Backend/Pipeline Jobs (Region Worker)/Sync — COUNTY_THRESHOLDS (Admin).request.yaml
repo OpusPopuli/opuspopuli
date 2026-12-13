@@ -1,0 +1,33 @@
+$kind: http-request
+description: |-
+  Ingest per-county signature thresholds for a county initiative (#1107). Reads the CA SOS Statement of Vote for the Elections Code §9118 denominator — votes cast for ALL gubernatorial candidates at the last gubernatorial general, NOT the winner — and the Report of Registration for registered voters, then materializes county_adjacency from the loaded county boundaries.
+
+  Enqueues a BullMQ job and returns a jobId immediately, so unlike refreshBoundaries it cannot hit the Cloudflare 524 (#1122). Poll with 'Poll Job Status (by sync_job_id)'.
+
+  The load refuses to write a partial set: it aborts if any county is missing a matching jurisdiction, and it reconciles the county totals against the spreadsheet's own State Totals row before writing. That reconciliation is what proves the parse summed every candidate column rather than reading the winner's — which would understate every threshold by roughly half.
+
+  Requires county boundaries to be loaded first (Refresh Boundaries), since adjacency is derived from jurisdictions.boundary.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation SyncRegionData($dataTypes: [DataType!], $regionId: String) {
+        syncRegionData(dataTypes: $dataTypes, regionId: $regionId) {
+          jobId
+          status
+          triggerSource
+          regionId
+          dataTypes
+          enqueuedAt
+        }
+      }
+    variables: |-
+      {
+        "dataTypes": ["COUNTY_THRESHOLDS"],
+        "regionId": "california"
+      }
+order: 20000

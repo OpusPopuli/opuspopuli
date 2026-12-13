@@ -1,0 +1,25 @@
+$kind: http-request
+description: Get Board of Supervisors for the authenticated user's county (resolved from their primary address jurisdiction). Requires auth.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query {
+        myCountySupervisors {
+          id
+          name
+          chamber
+          district
+          party
+          photoUrl
+          contactInfo {
+            email
+            website
+          }
+        }
+      }
+order: 8000

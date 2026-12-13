@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation RegisterUser($input: RegisterUserDto!) {
+        registerUser(registerUserDto: $input)
+      }
+    variables: |-
+      {
+        "input": {
+          "email": "{{test_email}}",
+          "username": "testuser",
+          "password": "{{test_password}}"
+        }
+      }
+auth:
+  type: noauth
+order: 2000

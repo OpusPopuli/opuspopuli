@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query {
+        myProfile {
+          userId
+          displayName
+          bio
+          avatarUrl
+          timezone
+          preferredLanguage
+          locale
+          updatedAt
+        }
+      }
+order: 1000

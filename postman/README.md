@@ -1,16 +1,46 @@
 # Postman — OpusPopuli Backend
 
-`OpusPopuli.postman_collection.json` drives the backend GraphQL API through the
-API Gateway. It's environment-agnostic — every request uses `{{gateway_url}}`,
+The **OpusPopuli Backend** collection (`collections/OpusPopuli Backend/`) drives
+the backend GraphQL API through the API Gateway. It's environment-agnostic — every request uses `{{gateway_url}}`,
 so the same collection runs against local dev or a deployed node by swapping the
 environment.
+
+## The OpusPopuli workspace
+
+These files are Postman's git-native format, linked to the **OpusPopuli**
+Postman workspace by `.postman/resources.yaml` at the repo root. The repo is
+the source of truth; the workspace is a synced copy, so nothing is pasted by
+hand:
+
+```bash
+POSTMAN=~/.local/bin/postman      # the Postman CLI; `postman login` once
+$POSTMAN workspace diff           # what differs between the repo and the workspace
+$POSTMAN workspace push           # repo -> workspace, after changing files here
+$POSTMAN workspace pull           # workspace -> repo, after editing in the app
+```
+
+Push only creates and updates; it never deletes from the workspace unless asked
+with `--push-strategy force-sync`. Edit in one place at a time, then commit the
+files.
+
+`workspace diff` lists two requests whose URLs carry a query string (**Seed CSRF
+Token** and **Login via Supabase Auth**) and the collection itself as modified
+even straight after a push. That's how the CLI compares query parameters; the
+files and the workspace hold the same thing.
+
+Secret-typed variables (`supabase_anon_key`, `test_password`, `access_token`)
+are kept without values in the environment files. Set them as the
+environment's **current** values in the app (see below). The collection's
+pre-request script still falls back to the local-dev defaults (the Supabase
+demo anon key and the seeded `Admin1234!`) when they're unset, as it always
+has; those are public local values, never a deployed node's.
 
 ## Environments
 
 | File | Target | `gateway_url` |
 |------|--------|---------------|
-| `OpusPopuli-UAT.postman_environment.json` | Local dev / UAT — all services on `localhost` | `http://localhost:3000` |
-| `OpusPopuli-PROD.postman_environment.json` | A deployed node (e.g. us-ca Studio) | `http://opuspopuli-us-ca:8080` |
+| `environments/OpusPopuli - UAT (Local).environment.yaml` | Local dev / UAT — all services on `localhost` | `http://localhost:3000` |
+| `environments/OpusPopuli - PROD (Node).environment.yaml` | A deployed node (e.g. us-ca Studio) | `http://opuspopuli-us-ca:8080` |
 
 ### Why PROD only has the gateway
 

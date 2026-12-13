@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query {
+        myAddresses {
+          id
+          addressLine1
+          city
+          state
+          postalCode
+          country
+          isPrimary
+        }
+      }
+order: 3000

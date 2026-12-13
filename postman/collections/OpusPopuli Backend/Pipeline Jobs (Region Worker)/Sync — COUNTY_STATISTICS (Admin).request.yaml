@@ -1,0 +1,29 @@
+$kind: http-request
+description: |-
+  Ingest the region's county figures into county_statistics (#1485): each county_statistics source's bulk file, read by column into the metrics its statistics block names. Every county and the state are written for every metric, or none; an additive metric's counties must sum to the state's own row.
+
+  Enqueues a BullMQ job and returns a jobId immediately. Poll with 'Poll Job Status (by sync_job_id)'. Then check the County (public) folder's County Statistics request.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation SyncRegionData($dataTypes: [DataType!], $regionId: String) {
+        syncRegionData(dataTypes: $dataTypes, regionId: $regionId) {
+          jobId
+          status
+          triggerSource
+          regionId
+          dataTypes
+          enqueuedAt
+        }
+      }
+    variables: |-
+      {
+        "dataTypes": ["COUNTY_STATISTICS"],
+        "regionId": "california"
+      }
+order: 22000

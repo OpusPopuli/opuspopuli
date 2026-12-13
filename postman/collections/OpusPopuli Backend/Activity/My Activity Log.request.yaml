@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query MyActivityLog($limit: Int!, $offset: Int!) {
+        myActivityLog(limit: $limit, offset: $offset) {
+          items {
+            action
+            operationName
+            success
+            ipAddress
+            timestamp
+          }
+          total
+        }
+      }
+    variables: |-
+      {
+        "limit": 20,
+        "offset": 0
+      }
+order: 1000

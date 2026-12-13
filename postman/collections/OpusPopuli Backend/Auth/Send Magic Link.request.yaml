@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation SendMagicLink($input: SendMagicLinkDto!) {
+        sendMagicLink(input: $input)
+      }
+    variables: |-
+      {
+        "input": {
+          "email": "{{test_email}}"
+        }
+      }
+auth:
+  type: noauth
+order: 4000

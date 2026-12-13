@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation AnswerQuery($input: QueryInput!) {
+        answerQuery(input: $input) {
+          answer
+          sourcedFrom
+        }
+      }
+    variables: |-
+      {
+        "input": {
+          "query": "What are the latest California ballot propositions?"
+        }
+      }
+order: 2000

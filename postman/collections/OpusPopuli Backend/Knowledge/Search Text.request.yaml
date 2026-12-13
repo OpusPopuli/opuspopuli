@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query SearchText($input: SearchInput!) {
+        searchText(input: $input) {
+          results {
+            content
+            documentId
+            score
+          }
+          total
+          hasMore
+        }
+      }
+    variables: |-
+      {
+        "input": {
+          "query": "California water policy",
+          "limit": 5
+        }
+      }
+order: 1000

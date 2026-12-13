@@ -1,0 +1,39 @@
+$kind: http-request
+description: Poll the job saved by the last sync mutation. Refresh until status is SUCCEEDED or FAILED.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query RegionSyncJob($jobId: ID!) {
+        regionSyncJob(jobId: $jobId) {
+          jobId
+          status
+          triggerSource
+          regionId
+          dataTypes
+          enqueuedAt
+          startedAt
+          finishedAt
+          elapsedMs
+          errorMessage
+          results {
+            regionId
+            dataType
+            itemsProcessed
+            itemsCreated
+            itemsUpdated
+            itemsSkipped
+            errors
+            syncedAt
+          }
+        }
+      }
+    variables: |-
+      {
+        "jobId": "{{sync_job_id}}"
+      }
+order: 15000

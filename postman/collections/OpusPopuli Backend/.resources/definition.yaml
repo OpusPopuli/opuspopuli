@@ -1,0 +1,84 @@
+$kind: collection
+description: |-
+  GraphQL API collection for OpusPopuli backend microservices.
+
+  Services:
+  - API Gateway (:3000) - federated gateway
+  - Users (:3001) - auth, profiles, activity
+  - Documents (:3002) - file management, OCR, analysis
+  - Knowledge (:3003) - semantic search, RAG
+  - Region (:3004) - civic data, scraping pipeline
+  - Region Worker (:3005) - async BullMQ job processor
+  - Structural Analysis Worker (:3006) - async manifest analysis
+  - LLM Rerank Worker (:3007) - personalized feed nightly batch (#745)
+variables:
+  gateway_url: http://localhost:3000
+  users_url: http://localhost:3001
+  documents_url: http://localhost:3002
+  knowledge_url: http://localhost:3003
+  region_url: http://localhost:3004
+  region_worker_url: http://localhost:3005
+  llm_rerank_worker_url: http://localhost:3007
+  prompt_service_url: http://localhost:3210
+  supabase_url: http://localhost:8000
+  county_fips: "06097"
+  supabase_anon_key: ""
+  test_password: ""
+  csrf_token: ""
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      // Fill any variable that has no resolved value, at runtime.
+      //
+      // Postman keeps Initial Value (shipped in the exported file) separate from
+      // Current Value (local, never exported) and SENDS Current. Importing an
+      // environment populates Initial only, so a freshly imported environment
+      // resolves to nothing and the raw {{var}} goes out — while the hover
+      // tooltip still shows Initial, which makes it look configured. Variables
+      // typed `secret` are worst: Postman never syncs their Current Values.
+      //
+      // pm.collectionVariables.set() writes the CURRENT value, so this sidesteps
+      // the split entirely. An environment that does have values still wins:
+      // the default applies only when nothing resolves.
+      const localDefaults = {
+          gateway_url: 'http://localhost:3000',
+          users_url: 'http://localhost:3001',
+          documents_url: 'http://localhost:3002',
+          knowledge_url: 'http://localhost:3003',
+          region_url: 'http://localhost:3004',
+          region_worker_url: 'http://localhost:3005',
+          llm_rerank_worker_url: 'http://localhost:3007',
+          prompt_service_url: 'http://localhost:3210',
+          supabase_url: 'http://localhost:8000',
+          supabase_anon_key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.KR1jqUlyHtwAxCJf6B0QVoRpobrdPEv8ALnNJUlGxPE',
+          test_email: 'admin@opuspopuli.local',
+          test_password: 'Admin1234!',
+          county_fips: '06097'
+      };
+      // Resolved across every scope, the default fills only what is empty. It
+      // goes into the request's local scope, which outranks the environment:
+      // an environment that defines a variable but leaves it empty (a secret
+      // kept without a value in git) would otherwise shadow it. Local
+      // variables last for this request only, so nothing is written anywhere.
+      Object.keys(localDefaults).forEach(function (k) {
+          if (!pm.variables.get(k)) {
+              pm.variables.set(k, localDefaults[k]);
+          }
+      });
+      // CSRF double-submit cookie + Apollo preflight
+      // Run 'Seed CSRF Token' request first to populate csrf_token env var
+      const csrfToken = pm.environment.get('csrf_token') || pm.collectionVariables.get('csrf_token');
+      if (pm.request.method === 'POST') {
+          pm.request.headers.upsert({ key: 'apollo-require-preflight', value: 'true' });
+          if (csrfToken) {
+              pm.request.headers.upsert({ key: 'x-csrf-token', value: csrfToken });
+              pm.request.headers.upsert({ key: 'Cookie', value: 'csrf-token=' + csrfToken });
+          }
+      }
+    language: text/javascript
+auth:
+  - id: a3591e55-537c-44d5-bf65-5db3f80f51e8
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{access_token}}"

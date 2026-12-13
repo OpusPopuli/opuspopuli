@@ -1,0 +1,38 @@
+$kind: http-request
+description: Sync state-level representatives. depth defaults to STATE. Saves sync_job_id.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      mutation SyncRegionData($dataTypes: [DataType!], $depth: SyncDepth, $regionId: String, $maxReps: Int, $maxBills: Int) {
+        syncRegionData(dataTypes: $dataTypes, depth: $depth, regionId: $regionId, maxReps: $maxReps, maxBills: $maxBills) {
+          jobId
+          status
+          triggerSource
+          regionId
+          dataTypes
+          enqueuedAt
+        }
+      }
+    variables: |-
+      {
+        "dataTypes": ["REPRESENTATIVES"],
+        "regionId": "california",
+        "depth": "STATE",
+        "maxReps": 5
+      }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      const job = res.data && res.data.syncRegionData;
+      if (job && job.jobId) {
+          pm.environment.set('sync_job_id', job.jobId);
+          console.log('sync_job_id saved:', job.jobId, '— status:', job.status);
+      }
+    language: text/javascript
+order: 2000

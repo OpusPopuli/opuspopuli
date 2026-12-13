@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query {
+        petitionMapLocations {
+          markers {
+            id
+            latitude
+            longitude
+            documentType
+            createdAt
+          }
+          totalCount
+          truncated
+        }
+      }
+auth:
+  type: noauth
+order: 3000

@@ -1,0 +1,10 @@
+cloudResources:
+  collections:
+    ../postman/collections/OpusPopuli Backend: 13864573-7f39b9c8-cce4-4d30-bcb9-73e76c5a0c38
+  environments:
+    ../postman/environments/OpusPopuli - PROD (Node).environment.yaml: 13864573-0e6d527c-be51-43a4-ac95-e7c745f8a64b
+    ../postman/environments/OpusPopuli - UAT (Local).environment.yaml: 13864573-3a4b8edb-bf8b-4b72-bc0f-6bc23cd74c46
+  globals:
+    ../postman/globals/workspace.globals.yaml: 76daea7f-5c12-43f1-86bd-0b51d7064d43
+workspace:
+  id: afc463dd-01fe-423d-8f91-c55e2e41f09a

@@ -1,0 +1,29 @@
+$kind: http-request
+url: "{{supabase_url}}/auth/v1/token?grant_type=password"
+method: POST
+headers:
+  Content-Type: application/json
+  apikey: "{{supabase_anon_key}}"
+queryParams:
+  grant_type: password
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{test_email}}",
+      "password": "{{test_password}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const response = pm.response.json();
+      if (response.access_token) {
+          pm.environment.set('access_token', response.access_token); pm.collectionVariables.set('access_token', response.access_token);
+          console.log('Access token saved to environment');
+      } else {
+          console.log('Login failed:', JSON.stringify(response));
+      }
+    language: text/javascript
+order: 1000

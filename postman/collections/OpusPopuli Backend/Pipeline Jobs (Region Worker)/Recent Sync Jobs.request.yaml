@@ -1,0 +1,29 @@
+$kind: http-request
+description: List the most recent pipeline jobs. Useful for a dashboard view of sync history.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query RecentRegionSyncJobs($limit: Int) {
+        recentRegionSyncJobs(limit: $limit) {
+          jobId
+          status
+          triggerSource
+          regionId
+          dataTypes
+          enqueuedAt
+          startedAt
+          finishedAt
+          elapsedMs
+          errorMessage
+        }
+      }
+    variables: |-
+      {
+        "limit": 10
+      }
+order: 16000

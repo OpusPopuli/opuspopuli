@@ -1,0 +1,36 @@
+name: OpusPopuli - UAT (Local)
+values:
+  - key: gateway_url
+    value: http://localhost:3000
+  - key: users_url
+    value: http://localhost:3001
+  - key: documents_url
+    value: http://localhost:3002
+  - key: knowledge_url
+    value: http://localhost:3003
+  - key: region_url
+    value: http://localhost:3004
+  - key: region_worker_url
+    value: http://localhost:3005
+  - key: llm_rerank_worker_url
+    value: http://localhost:3007
+  - key: prompt_service_url
+    value: http://localhost:3210
+  - key: supabase_url
+    value: http://localhost:8000
+  - key: supabase_anon_key
+    type: secret
+  - key: test_email
+    value: admin@opuspopuli.local
+  - key: test_password
+    type: secret
+  - key: csrf_token
+    value: ""
+  - key: access_token
+    type: secret
+  - key: sync_job_id
+    value: ""
+  - key: llm_rerank_job_id
+    value: ""
+  - key: county_fips
+    value: "06097"

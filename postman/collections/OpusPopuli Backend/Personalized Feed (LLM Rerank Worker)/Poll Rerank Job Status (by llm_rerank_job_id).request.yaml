@@ -1,0 +1,38 @@
+$kind: http-request
+description: Poll the job saved by the last Trigger My LLM Rerank request. Refresh until status is SUCCEEDED or FAILED. Scoped to the authenticated user — returns null if you try to poll someone else's job id.
+url: "{{gateway_url}}/api"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: graphql
+  content:
+    query: |-
+      query MyLlmRerankJob($jobId: ID!) {
+        myLlmRerankJob(jobId: $jobId) {
+          jobId
+          status
+          triggerSource
+          candidateLimit
+          attempts
+          enqueuedAt
+          startedAt
+          finishedAt
+          elapsedMs
+          errorMessage
+          result {
+            candidatesConsidered
+            cacheWritesWithExplanation
+            cacheWritesWithoutExplanation
+            llmFailures
+            validatorRejections
+            budgetExhausted
+            totalTokens
+          }
+        }
+      }
+    variables: |-
+      {
+        "jobId": "{{llm_rerank_job_id}}"
+      }
+order: 3000
