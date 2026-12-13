@@ -55,15 +55,14 @@ scripts:
           test_password: 'Admin1234!',
           county_fips: '06097'
       };
-      // An environment that DEFINES a variable but leaves it empty (a secret
-      // kept without a value in git) shadows the collection's, so the default
-      // goes into that environment's current value, which stays on this machine.
+      // Resolved across every scope, the default fills only what is empty. It
+      // goes into the request's local scope, which outranks the environment:
+      // an environment that defines a variable but leaves it empty (a secret
+      // kept without a value in git) would otherwise shadow it. Local
+      // variables last for this request only, so nothing is written anywhere.
       Object.keys(localDefaults).forEach(function (k) {
-          if (pm.environment.get(k) || pm.collectionVariables.get(k)) return;
-          if (pm.environment.has(k)) {
-              pm.environment.set(k, localDefaults[k]);
-          } else {
-              pm.collectionVariables.set(k, localDefaults[k]);
+          if (!pm.variables.get(k)) {
+              pm.variables.set(k, localDefaults[k]);
           }
       });
       // CSRF double-submit cookie + Apollo preflight
