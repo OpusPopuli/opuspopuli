@@ -194,14 +194,21 @@ test.describe("Region without an account (#1456)", () => {
     // WebKit's Tab skips links unless the OS says otherwise; Alt+Tab is
     // its keyboard-only path through them.
     const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
-    const tabTo = async (target: ReturnType<Page["locator"]>) => {
+    // Back up the page with Shift+Tab, as a keyboard user reaches the header
+    // from further down: Firefox's Tab leaves the page for the browser's own
+    // toolbar at the end rather than wrapping round to the top.
+    const tabTo = async (
+      target: ReturnType<Page["locator"]>,
+      direction: "forward" | "back" = "forward",
+    ) => {
+      const key = direction === "back" ? `Shift+${tab}` : tab;
       for (let i = 0; i < 60; i += 1) {
         if (await target.evaluate((el) => el === document.activeElement)) {
           return;
         }
-        await page.keyboard.press(tab);
+        await page.keyboard.press(key);
       }
-      throw new Error("never reached by Tab");
+      throw new Error(`never reached by ${key}`);
     };
 
     await page.goto("/region/where");
@@ -259,14 +266,18 @@ test.describe("Region without an account (#1456)", () => {
     // And Clear, from the header chip, by keyboard: on a phone it's in the
     // menu, which opens from its button.
     const menu = page.getByRole("button", { name: "Open menu" });
-    if (await menu.isVisible()) {
-      await tabTo(menu);
+    // Asked once, before the menu opens: opening it may rename the button.
+    const onPhone = await menu.isVisible();
+    if (onPhone) {
+      await tabTo(menu, "back");
       await page.keyboard.press("Enter");
     }
     const chip = page
       .getByRole("button", { name: "Your county: Sonoma County" })
       .locator("visible=true");
-    await tabTo(chip);
+    // On a phone the chip follows the menu button just opened; on a desktop
+    // it is above in the header.
+    await tabTo(chip, onPhone ? "forward" : "back");
     await page.keyboard.press("Enter");
     await expect(chip).toHaveAttribute("aria-expanded", "true");
     await tabTo(page.getByRole("button", { name: "Clear location" }));
