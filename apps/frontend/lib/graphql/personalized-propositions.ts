@@ -1,5 +1,9 @@
 import { gql } from "@apollo/client";
 import type { BriefingAxisScores, RankingFlags } from "./personalized-feed";
+import {
+  RELEVANCE_PROVENANCE_FIELDS,
+  type RelevanceExplanationProvenance,
+} from "./relevance-provenance";
 
 // ============================================
 // Personalized propositions feed (#771).
@@ -46,6 +50,8 @@ export interface PersonalizedPropositionResult {
    * explanation.
    */
   relevanceExplanation?: string | null;
+  /** How `relevanceExplanation` was made, for its receipt (#1586). */
+  relevanceExplanationProvenance?: RelevanceExplanationProvenance | null;
 }
 
 export interface PersonalizedPropositionFeedData {
@@ -66,6 +72,7 @@ export const GET_MY_PERSONALIZED_PROPOSITION_FEED = gql`
       propositionId
       relevanceScore
       relevanceExplanation
+      relevanceExplanationProvenance { ${RELEVANCE_PROVENANCE_FIELDS} }
       axisScores {
         directMaterial
         valuesAlignment

@@ -8,6 +8,8 @@ import {
   type ContributingSignal,
 } from "@/lib/graphql/personalized-feed";
 import { signalLabel } from "@/lib/personalized-feed-signal-labels";
+import { AiReceipt } from "@/components/ai/AiReceipt";
+import type { ExplanationReceipt } from "@/lib/graphql/relevance-provenance";
 
 interface WhyThisPanelProps {
   readonly axisScores: AxisScores;
@@ -24,6 +26,11 @@ interface WhyThisPanelProps {
    * more informative. Falls through to the heuristic when null/empty.
    */
   readonly llmExplanation?: string | null;
+  /**
+   * The receipt for `llmExplanation` (#1586). Shown under the explanation
+   * only: the heuristic fallback is not model-written and gets none.
+   */
+  readonly receipt?: ExplanationReceipt | null;
   /**
    * Structured signal list from the scorer (#750). The resolver field
    * is non-null `[ContributingSignal!]!` so callers always pass an
@@ -62,6 +69,7 @@ export function WhyThisPanel({
   axisScores,
   scopeId,
   llmExplanation,
+  receipt,
   signals,
   sourceDocumentUrl,
 }: WhyThisPanelProps) {
@@ -103,7 +111,15 @@ export function WhyThisPanel({
           className="mt-2 rounded-lg bg-surface-alt border border-line p-3 space-y-2"
         >
           {hasLlm ? (
-            <p className="text-sm text-content">{llmExplanation}</p>
+            <div>
+              <p className="text-sm text-content">{llmExplanation}</p>
+              {receipt && (
+                <AiReceipt
+                  provenance={receipt.provenance}
+                  madeFrom={receipt.madeFrom}
+                />
+              )}
+            </div>
           ) : (
             <>
               {heuristicKey ? (

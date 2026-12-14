@@ -76,4 +76,41 @@ describe("CommitteeBriefingCard (#836)", () => {
     });
     expect(toggleC2).toHaveAttribute("aria-controls", "why-committee-c-2");
   });
+
+  it("shows the explanation's receipt, made from our record and the reader's profile (#1586)", () => {
+    render(
+      <CommitteeBriefingCard
+        item={{
+          ...baseItem,
+          relevanceExplanationProvenance: {
+            promptHash: "c".repeat(64),
+            promptVersion: "v1",
+            llmModel: "qwen3.5:9b",
+            llmDigest: "d".repeat(64),
+            generatedAt: "2026-12-01T02:00:00Z",
+          },
+        }}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /why is this on my briefing/i }),
+    );
+    expect(screen.getByText("How this was made")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Our record of this committee, and the interests and details in your profile",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /read the exact prompt/i }),
+    ).toHaveAttribute("href", `/transparency/prompts/${"c".repeat(64)}`);
+  });
+
+  it("shows no receipt when none was returned", () => {
+    render(<CommitteeBriefingCard item={baseItem} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /why is this on my briefing/i }),
+    );
+    expect(screen.queryByText("How this was made")).not.toBeInTheDocument();
+  });
 });

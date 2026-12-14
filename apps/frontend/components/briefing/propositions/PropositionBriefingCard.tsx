@@ -6,6 +6,7 @@ import { useDates } from "@/lib/use-dates";
 import { RelevanceChip } from "../bills/RelevanceChip";
 import { WhyThisPanel } from "../bills/WhyThisPanel";
 import type { RankedProposition } from "./usePropositionsBriefing";
+import { explanationReceipt } from "@/lib/graphql/relevance-provenance";
 
 interface PropositionBriefingCardProps {
   readonly item: RankedProposition;
@@ -105,6 +106,10 @@ export function PropositionBriefingCard({
           axisScores={result.axisScores}
           scopeId={proposition.id}
           llmExplanation={result.relevanceExplanation}
+          receipt={explanationReceipt(
+            result.relevanceExplanationProvenance,
+            t("whyThis.madeFrom.proposition"),
+          )}
           /* Propositions don't surface a structured signal list yet —
              the proposition scorer is a separate module from the bill
              ranker. Passing [] keeps the contract honest while

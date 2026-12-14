@@ -84,6 +84,12 @@
     "scoreLabel": "Relevancia",
     "signalsHeading": "Señales que contribuyeron",
     "sourceLink": "Leer la fuente →",
+    "madeFrom": {
+      "bill": "Nuestro resumen de este proyecto de ley y los intereses y datos de tu perfil — no el texto del proyecto",
+      "proposition": "Nuestro análisis de esta medida y los intereses y datos de tu perfil — no el texto de la medida",
+      "representative": "Nuestro registro de este miembro y los intereses y datos de tu perfil",
+      "committee": "Nuestro registro de este comité y los intereses y datos de tu perfil"
+    },
     "signals": {
       "sensitiveFlag": "Una señal sensible que compartiste",
       "flag": {

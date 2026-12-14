@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { RankedRep } from "./useRepsBriefing";
 import { RelevanceChip } from "../bills/RelevanceChip";
 import { RepWhyThisPanel } from "./RepWhyThisPanel";
+import { explanationReceipt } from "@/lib/graphql/relevance-provenance";
 
 interface RepBriefingCardProps {
   readonly item: RankedRep;
@@ -145,6 +146,10 @@ export function RepBriefingCard({ item }: RepBriefingCardProps) {
           axisScores={result.axisScores}
           scopeId={rep.id}
           llmExplanation={result.relevanceExplanation}
+          receipt={explanationReceipt(
+            result.relevanceExplanationProvenance,
+            t("whyThis.madeFrom.representative"),
+          )}
         />
       </div>
     </article>

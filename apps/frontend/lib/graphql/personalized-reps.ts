@@ -1,5 +1,9 @@
 import { gql } from "@apollo/client";
 import type { BriefingAxisScores, RankingFlags } from "./personalized-feed";
+import {
+  RELEVANCE_PROVENANCE_FIELDS,
+  type RelevanceExplanationProvenance,
+} from "./relevance-provenance";
 
 // ============================================
 // Personalized rep-activity briefing (#769).
@@ -65,6 +69,8 @@ export interface PersonalizedRepActivityResult {
    * `RepWhyThisPanel` falls back to the heuristic axis explanation.
    */
   relevanceExplanation?: string | null;
+  /** How `relevanceExplanation` was made, for its receipt (#1586). */
+  relevanceExplanationProvenance?: RelevanceExplanationProvenance | null;
 }
 
 export interface PersonalizedRepActivityData {
@@ -83,6 +89,7 @@ export const GET_MY_PERSONALIZED_REP_ACTIVITY = gql`
       representativeId
       relevanceScore
       relevanceExplanation
+      relevanceExplanationProvenance { ${RELEVANCE_PROVENANCE_FIELDS} }
       recentActivityBillIds
       axisScores {
         chamberMatch

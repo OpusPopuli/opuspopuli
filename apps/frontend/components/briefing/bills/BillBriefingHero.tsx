@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { RankedBill } from "./useBillBriefing";
 import { RelevanceChip } from "./RelevanceChip";
 import { WhyThisPanel } from "./WhyThisPanel";
+import { explanationReceipt } from "@/lib/graphql/relevance-provenance";
 
 interface BillBriefingHeroProps {
   readonly item: RankedBill;
@@ -55,6 +56,10 @@ export function BillBriefingHero({ item }: BillBriefingHeroProps) {
           axisScores={result.axisScores}
           scopeId={bill.id}
           llmExplanation={result.relevanceExplanation}
+          receipt={explanationReceipt(
+            result.relevanceExplanationProvenance,
+            t("whyThis.madeFrom.bill"),
+          )}
           signals={result.contributingSignals}
           sourceDocumentUrl={result.sourceDocumentUrl}
         />

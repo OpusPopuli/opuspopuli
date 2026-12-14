@@ -1,4 +1,8 @@
 import { gql } from "@apollo/client";
+import {
+  RELEVANCE_PROVENANCE_FIELDS,
+  type RelevanceExplanationProvenance,
+} from "./relevance-provenance";
 
 // ============================================
 // Personalized bill feed (#743 / #744).
@@ -231,6 +235,8 @@ export interface PersonalizedBillResult {
    * that case.
    */
   relevanceExplanation?: string | null;
+  /** How `relevanceExplanation` was made, for its receipt (#1586). */
+  relevanceExplanationProvenance?: RelevanceExplanationProvenance | null;
   /**
    * Top contributing signals (#750). Always present — the resolver
    * field is non-null `[ContributingSignal!]!`; emit an empty array
@@ -260,6 +266,7 @@ export const GET_MY_PERSONALIZED_BILL_FEED = gql`
       billId
       relevanceScore
       relevanceExplanation
+      relevanceExplanationProvenance { ${RELEVANCE_PROVENANCE_FIELDS} }
       sourceDocumentUrl
       axisScores {
         directMaterial

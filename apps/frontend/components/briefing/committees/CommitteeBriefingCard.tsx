@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import type { CommitteeBriefingItem } from "@/lib/graphql/personalized-committees";
 import { CommitteeWhyThisPanel } from "./CommitteeWhyThisPanel";
+import { explanationReceipt } from "@/lib/graphql/relevance-provenance";
 
 interface CommitteeBriefingCardProps {
   readonly item: CommitteeBriefingItem;
@@ -47,6 +48,10 @@ export function CommitteeBriefingCard({ item }: CommitteeBriefingCardProps) {
         <CommitteeWhyThisPanel
           scopeId={item.id}
           llmExplanation={item.relevanceExplanation}
+          receipt={explanationReceipt(
+            item.relevanceExplanationProvenance,
+            t("whyThis.madeFrom.committee"),
+          )}
         />
       </div>
     </article>
