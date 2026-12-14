@@ -65,8 +65,11 @@ export interface BriefingGreetingData {
  * lets the greeting render the same counts the sections will.
  *
  * `urgentBillCount` is derived from each bill's `axisScores.actionability`
- * — the scorer returns 1.0 for bills with action within 30 days, 0.5
- * for 30–60 days, and 0 beyond that. We treat 0.5 as the threshold
+ * — the scorer returns 1.0 for a bill whose LAST action was within the
+ * past 30 days (or is scheduled ahead), 0.5 for 30–60 days ago, and 0
+ * beyond that (`ScoringService.scoreActionability`: recency of
+ * `lastActionDate`, a stand-in for an open window until #753). It is not
+ * upcoming action, and the receipt says so. We treat 0.5 as the threshold
  * (Phase 2 will swap to the precise `contributingSignals` actionability
  * entry once #750 lands). Counts answers the issue's AC: "callout for
  * the most urgent item — `{N} bills, including 1 with a vote in the
