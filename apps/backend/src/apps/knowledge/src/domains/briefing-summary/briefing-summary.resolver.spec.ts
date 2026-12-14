@@ -130,7 +130,9 @@ describe('BriefingSummaryArgs', () => {
   });
 
   it('accepts the optional arguments as absent', async () => {
-    const { firstName: _f, topBillTopAxis: _t, ...required } = ARGS;
+    const required: Partial<BriefingSummaryArgs> = { ...ARGS };
+    delete required.firstName;
+    delete required.topBillTopAxis;
     const args = plainToInstance(BriefingSummaryArgs, required);
     expect(await validate(args, { whitelist: true })).toEqual([]);
   });

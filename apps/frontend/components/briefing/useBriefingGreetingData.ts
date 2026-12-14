@@ -133,13 +133,13 @@ export function useBriefingGreetingData(): BriefingGreetingData {
   });
   const summary = briefingSummaryQuery.data?.myBriefingSummaryResult ?? null;
   const llmSummary = summary?.text ?? null;
+  // Says what the prompt was given; it names the first name only when one
+  // was sent (the same `firstName` passed in the variables above).
+  const madeFromKey = firstName
+    ? "greeting.madeFrom.named"
+    : "greeting.madeFrom.noName";
   const llmSummaryReceipt = summary
-    ? explanationReceipt(
-        summary.provenance,
-        // Says what the prompt was given; it names the first name only when
-        // one was sent (the same `firstName` passed in the variables above).
-        t(firstName ? "greeting.madeFrom.named" : "greeting.madeFrom.noName"),
-      )
+    ? explanationReceipt(summary.provenance, t(madeFromKey))
     : null;
 
   return {
