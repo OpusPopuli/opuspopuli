@@ -140,6 +140,11 @@ type PersonalizedPropositionResult {
   relevanceExplanationProvenance: RelevanceExplanationProvenance
 }
 
+type BriefingSummaryResult {
+  text: String!
+  provenance: RelevanceExplanationProvenance!
+}
+
 type RepActivityAxisScores {
   chamberMatch: Float!
   committeeMatch: Float!
@@ -170,7 +175,12 @@ type Query {
   """
   LLM-polished 2-3 sentence opening paragraph for the user's /me/briefing page (#849 Phase 2). Null on cache miss + LLM failure, LLM `{ skip: true }`, validator rejection, or any infrastructure error — the frontend falls back to the deterministic Phase 1 template uniformly on null.
   """
-  myBriefingSummary(language: String!, billCount: Float!, repCount: Float!, committeeCount: Float!, propositionCount: Float!, urgentBillCount: Float!, firstName: String, topBillTopAxis: String): String
+  myBriefingSummary(language: String!, billCount: Float!, repCount: Float!, committeeCount: Float!, propositionCount: Float!, urgentBillCount: Float!, firstName: String, topBillTopAxis: String): String @deprecated(reason: "Use myBriefingSummaryResult, which carries the paragraph with its receipt (#1452).")
+
+  """
+  The opening paragraph of the user's /me/briefing page with its "How this was made" receipt (#1452). Null exactly when myBriefingSummary is: the frontend then shows its deterministic template, which no model wrote and which carries no receipt.
+  """
+  myBriefingSummaryResult(language: String!, billCount: Float!, repCount: Float!, committeeCount: Float!, propositionCount: Float!, urgentBillCount: Float!, firstName: String, topBillTopAxis: String): BriefingSummaryResult
 }
 
 input SearchInput {

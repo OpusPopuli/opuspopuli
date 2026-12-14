@@ -634,6 +634,10 @@ model BriefingSummaryCache {
   /// LLM_MODEL swap makes every cached explanation unattributable.
   llmProvider  String? @map("llm_provider") @db.VarChar(50)
   llmModel     String? @map("llm_model") @db.VarChar(80)
+  /// Prompt version (e.g. "v3") and exact model build for the receipt
+  /// (#1452). Null on rows written before it.
+  promptVersion String? @map("prompt_version") @db.VarChar(20)
+  llmDigest     String? @map("llm_digest") @db.VarChar(80)
   /// Active A/B-experiment variant for this user/language pair, if
   /// any. Reserved for future use; sibling caches use the same field.
   variantId    String? @map("variant_id") @db.VarChar(50)

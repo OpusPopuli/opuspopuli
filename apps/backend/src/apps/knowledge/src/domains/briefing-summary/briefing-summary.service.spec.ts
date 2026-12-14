@@ -29,6 +29,8 @@ const ctx: BriefingSummaryContext = {
 const VALID_PARAGRAPH =
   'Welcome back, Rodney. The briefing below holds 5 bills, 7 representatives, 5 committees, and 1 proposition matched to your signals — 3 of the bills have a hearing, vote, or comment window opening within the next 30 days, with the top one affecting money and services directly.';
 
+const DIGEST = 'e'.repeat(64);
+
 function makePromptResponse(
   overrides: Partial<PromptServiceResponse> = {},
 ): PromptServiceResponse {
@@ -70,27 +72,43 @@ describe('BriefingSummaryService', () => {
     promptClient.getBriefingSummaryPrompt.mockResolvedValue(
       makePromptResponse(),
     );
+    llm.getName.mockReturnValue('ollama');
+    llm.getModelName.mockReturnValue('nemotron-3.5-lightning:30b-a3b');
+    llm.getModelDigest.mockResolvedValue(DIGEST);
   });
 
   describe('cache hit', () => {
     it('returns cached text and never calls the LLM when cache is fresh + hash matches', async () => {
+      const computedAt = new Date();
       db.briefingSummaryCache.findUnique.mockResolvedValue({
         id: 'cache-1',
         userId: 'u-1',
         language: 'en',
         summaryText: 'cached paragraph from a prior visit',
         templateHash: 'hash-v1',
+        promptVersion: 'v1',
         llmProvider: 'ollama',
         llmModel: 'qwen3.5:9b',
+        llmDigest: DIGEST,
         variantId: null,
         tokensOut: 1234,
-        computedAt: new Date(),
+        computedAt,
         expiresAt: new Date(Date.now() + 60_000),
       });
 
       const result = await service.getOrGenerate('u-1', ctx);
 
-      expect(result).toBe('cached paragraph from a prior visit');
+      // #1452: the receipt is read from the row that holds the text.
+      expect(result).toEqual({
+        text: 'cached paragraph from a prior visit',
+        provenance: {
+          promptHash: 'hash-v1',
+          promptVersion: 'v1',
+          llmModel: 'qwen3.5:9b',
+          llmDigest: DIGEST,
+          generatedAt: computedAt,
+        },
+      });
       expect(llm.generate).not.toHaveBeenCalled();
       expect(db.briefingSummaryCache.upsert).not.toHaveBeenCalled();
     });
@@ -104,6 +122,8 @@ describe('BriefingSummaryService', () => {
         templateHash: 'hash-v1',
         llmProvider: 'ollama',
         llmModel: 'qwen3.5:9b',
+        promptVersion: null,
+        llmDigest: null,
         variantId: null,
         tokensOut: 0,
         computedAt: new Date(),
@@ -116,7 +136,7 @@ describe('BriefingSummaryService', () => {
 
       const result = await service.getOrGenerate('u-1', ctx);
 
-      expect(result).toBe(VALID_PARAGRAPH);
+      expect(result?.text).toBe(VALID_PARAGRAPH);
       expect(llm.generate).toHaveBeenCalledTimes(1);
       expect(db.briefingSummaryCache.upsert).toHaveBeenCalledTimes(1);
     });
@@ -135,6 +155,8 @@ describe('BriefingSummaryService', () => {
         templateHash: 'hash-v1',
         llmProvider: 'ollama',
         llmModel: 'qwen3.5:9b',
+        promptVersion: null,
+        llmDigest: null,
         variantId: null,
         tokensOut: 0,
         computedAt: new Date(),
@@ -147,7 +169,7 @@ describe('BriefingSummaryService', () => {
 
       const result = await service.getOrGenerate('u-1', ctx);
 
-      expect(result).toBe(VALID_PARAGRAPH);
+      expect(result?.text).toBe(VALID_PARAGRAPH);
       expect(llm.generate).toHaveBeenCalledTimes(1);
     });
   });
@@ -165,12 +187,78 @@ describe('BriefingSummaryService', () => {
 
       const result = await service.getOrGenerate('u-1', ctx);
 
-      expect(result).toBe(VALID_PARAGRAPH);
+      expect(result?.text).toBe(VALID_PARAGRAPH);
       expect(db.briefingSummaryCache.upsert).toHaveBeenCalledTimes(1);
       const upsertCall = db.briefingSummaryCache.upsert.mock.calls[0][0];
       expect(upsertCall.create.summaryText).toBe(VALID_PARAGRAPH);
       expect(upsertCall.create.templateHash).toBe('hash-v1');
       expect(upsertCall.create.tokensOut).toBe(137);
+    });
+
+    it('records the prompt version and model build, and returns the same receipt it wrote (#1452)', async () => {
+      llm.generate.mockResolvedValue({
+        text: JSON.stringify({ paragraph: VALID_PARAGRAPH }),
+        tokensUsed: 137,
+      });
+
+      const result = await service.getOrGenerate('u-1', ctx);
+
+      const { create, update } =
+        db.briefingSummaryCache.upsert.mock.calls[0][0];
+      for (const written of [create, update]) {
+        expect(written).toMatchObject({
+          templateHash: 'hash-v1',
+          promptVersion: 'v1',
+          llmProvider: 'ollama',
+          llmModel: 'nemotron-3.5-lightning:30b-a3b',
+          llmDigest: DIGEST,
+        });
+      }
+      expect(result?.provenance).toEqual({
+        promptHash: 'hash-v1',
+        promptVersion: 'v1',
+        llmModel: 'nemotron-3.5-lightning:30b-a3b',
+        llmDigest: DIGEST,
+        generatedAt: create.computedAt,
+      });
+    });
+
+    it('records an unresolvable model build as unknown, and still serves the paragraph', async () => {
+      llm.getModelDigest.mockRejectedValue(new Error('ollama /api/show 500'));
+      llm.generate.mockResolvedValue({
+        text: JSON.stringify({ paragraph: VALID_PARAGRAPH }),
+        tokensUsed: 100,
+      });
+
+      const result = await service.getOrGenerate('u-1', ctx);
+
+      expect(result?.text).toBe(VALID_PARAGRAPH);
+      expect(result?.provenance.llmDigest).toBeUndefined();
+      expect(
+        db.briefingSummaryCache.upsert.mock.calls[0][0].create.llmDigest,
+      ).toBeNull();
+    });
+
+    it('names no model when the prompt came back without a hash', async () => {
+      promptClient.getBriefingSummaryPrompt.mockResolvedValue(
+        makePromptResponse({ promptHash: undefined }),
+      );
+      llm.generate.mockResolvedValue({
+        text: JSON.stringify({ paragraph: VALID_PARAGRAPH }),
+        tokensUsed: 100,
+      });
+
+      const result = await service.getOrGenerate('u-1', ctx);
+
+      // Every row of the receipt reads "Not recorded", which is true.
+      expect(result?.provenance).toEqual({
+        promptHash: undefined,
+        promptVersion: undefined,
+        llmModel: undefined,
+        llmDigest: undefined,
+        generatedAt: expect.any(Date),
+      });
+      expect(llm.getModelDigest).not.toHaveBeenCalled();
     });
 
     it('strips ```json fences from LLM output before parsing', async () => {
@@ -184,7 +272,7 @@ describe('BriefingSummaryService', () => {
 
       const result = await service.getOrGenerate('u-1', ctx);
 
-      expect(result).toBe(VALID_PARAGRAPH);
+      expect(result?.text).toBe(VALID_PARAGRAPH);
       expect(db.briefingSummaryCache.upsert).toHaveBeenCalledTimes(1);
     });
 
@@ -260,7 +348,7 @@ describe('BriefingSummaryService', () => {
 
       const result = await service.getOrGenerate('u-1', ctx);
 
-      expect(result).toBe(VALID_PARAGRAPH);
+      expect(result?.text).toBe(VALID_PARAGRAPH);
     });
   });
 
@@ -289,8 +377,10 @@ describe('BriefingSummaryService', () => {
       });
       const [r1, r2] = await Promise.all([first, second]);
 
-      expect(r1).toBe(VALID_PARAGRAPH);
-      expect(r2).toBe(VALID_PARAGRAPH);
+      expect(r1?.text).toBe(VALID_PARAGRAPH);
+      // The coalesced caller gets the receipt too, not just the text.
+      expect(r2).toEqual(r1);
+      expect(r2?.provenance.promptVersion).toBe('v1');
       expect(llm.generate).toHaveBeenCalledTimes(1);
       // Only one cache write because only one generate ran.
       expect(db.briefingSummaryCache.upsert).toHaveBeenCalledTimes(1);

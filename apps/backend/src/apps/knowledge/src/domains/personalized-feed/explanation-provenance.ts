@@ -1,3 +1,4 @@
+import type { ILLMProvider } from '@opuspopuli/llm-provider';
 import type { RelevanceExplanationProvenanceModel } from './models/relevance-explanation-provenance.model';
 
 /**
@@ -45,12 +46,39 @@ export function explanationFields(
   if (!row || !text) return {};
   return {
     relevanceExplanation: text,
-    relevanceExplanationProvenance: {
-      promptHash: row.templateHash ?? undefined,
-      promptVersion: row.promptVersion ?? undefined,
-      llmModel: row.llmModel ?? undefined,
-      llmDigest: row.llmDigest ?? undefined,
-      generatedAt: row.computedAt,
-    },
+    relevanceExplanationProvenance: provenanceOf(row),
   };
+}
+
+/** The provenance columns every explanation cache shares (#1586, #1452). */
+export type ProvenanceColumns = Omit<ExplanationRow, 'relevanceExplanation'>;
+
+/**
+ * The receipt for a cached, model-written text, read from its row. An
+ * unrecorded column is left absent for the receipt to say "Not recorded";
+ * nothing is filled in.
+ */
+export function provenanceOf(
+  row: ProvenanceColumns,
+): RelevanceExplanationProvenanceModel {
+  return {
+    promptHash: row.templateHash ?? undefined,
+    promptVersion: row.promptVersion ?? undefined,
+    llmModel: row.llmModel ?? undefined,
+    llmDigest: row.llmDigest ?? undefined,
+    generatedAt: row.computedAt,
+  };
+}
+
+/**
+ * The exact build of the model that is serving, or null when it cannot be
+ * resolved. Recorded as unknown, never guessed, and never a reason to fail
+ * the generation it describes.
+ */
+export async function modelDigestOf(llm: ILLMProvider): Promise<string | null> {
+  try {
+    return (await llm.getModelDigest()) ?? null;
+  } catch {
+    return null;
+  }
 }

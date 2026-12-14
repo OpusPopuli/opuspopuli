@@ -8,7 +8,10 @@ import { AuthGuard } from 'src/common/guards/auth.guard';
 import {
   BriefingSummaryService,
   type BriefingSummaryContext,
+  type BriefingSummaryResult,
 } from './briefing-summary.service';
+import { BriefingSummaryArgs } from './dto/briefing-summary.args.dto';
+import { BriefingSummaryResultModel } from './models/briefing-summary-result.model';
 
 /**
  * Per-field count ceilings — mirror the prompt-service
@@ -28,10 +31,12 @@ const COUNT_CAPS = {
 
 /**
  * GraphQL resolver for the personalized briefing-summary paragraph
- * (#849 Phase 2). One query: `myBriefingSummary(...)`. Returns the
- * cached or freshly-generated LLM paragraph, or null on any failure —
- * the frontend's `BriefingGreeting` silently falls back to the Phase 1
- * deterministic template on null.
+ * (#849 Phase 2). `myBriefingSummaryResult(...)` returns the cached or
+ * freshly-generated LLM paragraph with its receipt (#1452), or null on any
+ * failure — the frontend's `BriefingGreeting` silently falls back to the
+ * Phase 1 deterministic template on null. `myBriefingSummary(...)` returns
+ * the paragraph alone, deprecated, for frontends released before #1452;
+ * remove it once none is deployed.
  *
  * Authoritative input is the authenticated user; the frontend passes
  * the counts + urgent count + top-axis label so the prompt has the
@@ -47,39 +52,58 @@ export class BriefingSummaryResolver {
   @Query(() => String, {
     name: 'myBriefingSummary',
     nullable: true,
+    deprecationReason:
+      'Use myBriefingSummaryResult, which carries the paragraph with its receipt (#1452).',
     description:
       "LLM-polished 2-3 sentence opening paragraph for the user's /me/briefing page (#849 Phase 2). Null on cache miss + LLM failure, LLM `{ skip: true }`, validator rejection, or any infrastructure error — the frontend falls back to the deterministic Phase 1 template uniformly on null.",
   })
   async myBriefingSummary(
-    @Args('language') language: string,
-    @Args('billCount') billCount: number,
-    @Args('repCount') repCount: number,
-    @Args('committeeCount') committeeCount: number,
-    @Args('propositionCount') propositionCount: number,
-    @Args('urgentBillCount') urgentBillCount: number,
-    @Args('firstName', { type: () => String, nullable: true })
-    firstName: string | null,
-    @Args('topBillTopAxis', { type: () => String, nullable: true })
-    topBillTopAxis: string | null,
+    @Args() args: BriefingSummaryArgs,
     @Context() context: GqlContext,
   ): Promise<string | null> {
+    return (await this.summaryFor(args, context))?.text ?? null;
+  }
+
+  @Query(() => BriefingSummaryResultModel, {
+    name: 'myBriefingSummaryResult',
+    nullable: true,
+    description:
+      'The opening paragraph of the user\'s /me/briefing page with its "How this was made" receipt (#1452). Null exactly when myBriefingSummary is: the frontend then shows its deterministic template, which no model wrote and which carries no receipt.',
+  })
+  myBriefingSummaryResult(
+    @Args() args: BriefingSummaryArgs,
+    @Context() context: GqlContext,
+  ): Promise<BriefingSummaryResult | null> {
+    return this.summaryFor(args, context);
+  }
+
+  private summaryFor(
+    args: BriefingSummaryArgs,
+    context: GqlContext,
+  ): Promise<BriefingSummaryResult | null> {
     const user = getUserFromContext(context);
 
     const ctx: BriefingSummaryContext = {
       // Defer to .startsWith('es') so 'es-MX' / 'es-ES' both pick the
       // Spanish register — strict equality would silently downgrade
       // locale-suffixed languages to English.
-      language: language.startsWith('es') ? 'es' : 'en',
-      firstName: firstName?.trim() || null,
-      billCount: this.clampCount(billCount, COUNT_CAPS.bill),
-      repCount: this.clampCount(repCount, COUNT_CAPS.rep),
-      committeeCount: this.clampCount(committeeCount, COUNT_CAPS.committee),
+      language: args.language.startsWith('es') ? 'es' : 'en',
+      firstName: args.firstName?.trim() || null,
+      billCount: this.clampCount(args.billCount, COUNT_CAPS.bill),
+      repCount: this.clampCount(args.repCount, COUNT_CAPS.rep),
+      committeeCount: this.clampCount(
+        args.committeeCount,
+        COUNT_CAPS.committee,
+      ),
       propositionCount: this.clampCount(
-        propositionCount,
+        args.propositionCount,
         COUNT_CAPS.proposition,
       ),
-      urgentBillCount: this.clampCount(urgentBillCount, COUNT_CAPS.urgentBill),
-      topBillTopAxis: this.coerceTopAxis(topBillTopAxis),
+      urgentBillCount: this.clampCount(
+        args.urgentBillCount,
+        COUNT_CAPS.urgentBill,
+      ),
+      topBillTopAxis: this.coerceTopAxis(args.topBillTopAxis ?? null),
     };
 
     return this.summaryService.getOrGenerate(user.id, ctx);
