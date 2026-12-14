@@ -35,6 +35,7 @@ export function BriefingPage() {
         counts={greeting.counts}
         urgentBillCount={greeting.urgentBillCount}
         llmSummary={greeting.llmSummary}
+        llmSummaryReceipt={greeting.llmSummaryReceipt}
       />
       <PersonalizationProgress />
       <div className="space-y-5">

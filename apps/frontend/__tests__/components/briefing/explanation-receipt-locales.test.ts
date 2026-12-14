@@ -21,3 +21,21 @@ describe("whyThis.madeFrom strings", () => {
     }
   });
 });
+
+/**
+ * The greeting's receipt (#1452) passes `t("greeting.madeFrom")` the same way.
+ */
+describe("greeting.madeFrom string", () => {
+  it.each([
+    ["en", en],
+    ["es", es],
+  ])("%s says what the opening paragraph was made from", (_lang, bundle) => {
+    const { madeFrom } = (
+      bundle as { greeting: { madeFrom: Record<string, string> } }
+    ).greeting;
+    // One line for a greeting written with the reader's first name, one
+    // without: the receipt never claims a name it was not given.
+    expect(madeFrom.named?.trim()).toBeTruthy();
+    expect(madeFrom.noName?.trim()).toBeTruthy();
+  });
+});

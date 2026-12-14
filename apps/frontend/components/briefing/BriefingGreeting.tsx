@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
+import { AiReceipt } from "@/components/ai/AiReceipt";
+import type { ExplanationReceipt } from "@/lib/graphql/relevance-provenance";
 
 export interface BriefingCounts {
   readonly bills: number;
@@ -34,6 +36,11 @@ export interface BriefingGreetingProps {
    * template so the greeting block NEVER breaks.
    */
   readonly llmSummary?: string | null;
+  /**
+   * "How this was made" for `llmSummary` (#1452). Shown under the LLM
+   * paragraph only: the template fallback was written by people.
+   */
+  readonly llmSummaryReceipt?: ExplanationReceipt | null;
   /**
    * Override for testing — when omitted the component reads the local
    * clock for the time-of-day greeting selection. Tests inject a fixed
@@ -77,6 +84,7 @@ export function BriefingGreeting({
   counts,
   urgentBillCount = 0,
   llmSummary,
+  llmSummaryReceipt,
   nowHour,
 }: BriefingGreetingProps) {
   const { t, i18n } = useTranslation("briefing");
@@ -121,12 +129,20 @@ export function BriefingGreeting({
             // into a single warm narrative. Validator on the backend
             // already enforced commitment-4 vocab; the frontend trusts
             // the field is safe-to-render or null.
-            <p
-              className="mt-2 text-sm sm:text-base text-content"
-              data-testid="briefing-greeting-llm-summary"
-            >
-              {llmSummary}
-            </p>
+            <>
+              <p
+                className="mt-2 text-sm sm:text-base text-content"
+                data-testid="briefing-greeting-llm-summary"
+              >
+                {llmSummary}
+              </p>
+              {llmSummaryReceipt && (
+                <AiReceipt
+                  provenance={llmSummaryReceipt.provenance}
+                  madeFrom={llmSummaryReceipt.madeFrom}
+                />
+              )}
+            </>
           ) : (
             // Phase 1 fallback: static mission line + deterministic
             // count summary + urgent callout. Renders on null LLM

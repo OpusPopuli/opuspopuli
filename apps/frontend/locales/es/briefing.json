@@ -23,7 +23,11 @@
     "mission": "El autogobierno se ejerce en audiencias, ventanas de comentarios y votos que puedes influir — cuando sabes que están sucediendo. Esta es tu oportunidad.",
     "summary": "A continuación: {{billCount}} proyectos de ley, {{repCount}} representantes, {{committeeCount}} comités y {{propositionCount}} proposiciones según las señales que compartiste.",
     "urgentCallout_one": "{{count}} de los proyectos tiene acción que puedes influir en los próximos 30 días.",
-    "urgentCallout_other": "{{count}} de los proyectos tienen acción que puedes influir en los próximos 30 días."
+    "urgentCallout_other": "{{count}} de los proyectos tienen acción que puedes influir en los próximos 30 días.",
+    "madeFrom": {
+      "named": "Cuántos elementos tiene este resumen, cuántos de sus proyectos de ley avanzaron en los últimos 60 días, por qué el proyecto de ley principal quedó en primer lugar, y tu nombre de pila — nada más de tu perfil",
+      "noName": "Cuántos elementos tiene este resumen, cuántos de sus proyectos de ley avanzaron en los últimos 60 días, y por qué el proyecto de ley principal quedó en primer lugar — ningún dato de tu perfil"
+    }
   },
   "section": {
     "seeAll": "Ver todo →",

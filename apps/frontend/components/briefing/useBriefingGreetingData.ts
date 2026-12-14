@@ -15,6 +15,10 @@ import { useCommitteesBriefing } from "./committees/useCommitteesBriefing";
 import { usePropositionsBriefing } from "./propositions/usePropositionsBriefing";
 import type { BriefingCounts } from "./BriefingGreeting";
 import { topAxisFor } from "@/lib/graphql/personalized-feed";
+import {
+  explanationReceipt,
+  type ExplanationReceipt,
+} from "@/lib/graphql/relevance-provenance";
 
 /**
  * Number of items each section requests by default. Pulled from the
@@ -43,6 +47,12 @@ export interface BriefingGreetingData {
    * swap feels like enrichment rather than replacement.
    */
   llmSummary: string | null;
+  /**
+   * The receipt for `llmSummary` (#1452): which prompt and model wrote it,
+   * and when. Null exactly when `llmSummary` is: the template fallback was
+   * written by people, not a model, and carries no receipt.
+   */
+  llmSummaryReceipt: ExplanationReceipt | null;
   /** True while any of the underlying section queries are still in flight. */
   loading: boolean;
 }
@@ -102,7 +112,7 @@ export function useBriefingGreetingData(): BriefingGreetingData {
   // renders the Phase 1 template, then the LLM line swaps in when
   // this query resolves. Apollo's `cache-and-network` policy keeps
   // the prior generated paragraph visible on revisits.
-  const { i18n } = useTranslation("briefing");
+  const { t, i18n } = useTranslation("briefing");
   const language = i18n.language.startsWith("es") ? "es" : "en";
   const briefingSummaryQuery = useQuery<
     BriefingSummaryData,
@@ -121,13 +131,23 @@ export function useBriefingGreetingData(): BriefingGreetingData {
     skip: loading,
     fetchPolicy: "cache-and-network",
   });
-  const llmSummary = briefingSummaryQuery.data?.myBriefingSummary ?? null;
+  const summary = briefingSummaryQuery.data?.myBriefingSummaryResult ?? null;
+  const llmSummary = summary?.text ?? null;
+  const llmSummaryReceipt = summary
+    ? explanationReceipt(
+        summary.provenance,
+        // Says what the prompt was given; it names the first name only when
+        // one was sent (the same `firstName` passed in the variables above).
+        t(firstName ? "greeting.madeFrom.named" : "greeting.madeFrom.noName"),
+      )
+    : null;
 
   return {
     firstName: firstName && firstName.length > 0 ? firstName : null,
     counts,
     urgentBillCount,
     llmSummary,
+    llmSummaryReceipt,
     loading,
   };
 }

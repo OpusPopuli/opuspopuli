@@ -306,8 +306,15 @@ export interface BriefingSummaryVars {
   topBillTopAxis?: string | null;
 }
 
+/**
+ * The briefing's opening paragraph with its receipt (#1452), or null when no
+ * paragraph was written and the greeting shows its template instead.
+ */
 export interface BriefingSummaryData {
-  myBriefingSummary: string | null;
+  myBriefingSummaryResult: {
+    text: string;
+    provenance: RelevanceExplanationProvenance;
+  } | null;
 }
 
 export const GET_MY_BRIEFING_SUMMARY = gql`
@@ -321,7 +328,7 @@ export const GET_MY_BRIEFING_SUMMARY = gql`
     $firstName: String
     $topBillTopAxis: String
   ) {
-    myBriefingSummary(
+    myBriefingSummaryResult(
       language: $language
       billCount: $billCount
       repCount: $repCount
@@ -330,7 +337,12 @@ export const GET_MY_BRIEFING_SUMMARY = gql`
       urgentBillCount: $urgentBillCount
       firstName: $firstName
       topBillTopAxis: $topBillTopAxis
-    )
+    ) {
+      text
+      provenance {
+        ${RELEVANCE_PROVENANCE_FIELDS}
+      }
+    }
   }
 `;
 
