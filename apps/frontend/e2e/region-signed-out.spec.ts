@@ -19,6 +19,7 @@ const ACCOUNT_ONLY = [
   "mySignalProfile",
   "myRankingFlags",
   "myBriefingSummary",
+  "myBriefingSummaryResult",
   "personalizedImpact",
   "contactRepresentative",
   "representativeMailtoLink",

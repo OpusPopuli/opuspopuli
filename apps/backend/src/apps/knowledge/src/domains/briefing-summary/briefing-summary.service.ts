@@ -6,6 +6,12 @@ import {
   type BriefingSummaryParams,
 } from '@opuspopuli/prompt-client';
 import { BriefingSummaryValidatorService } from './briefing-summary-validator.service';
+import {
+  modelDigestOf,
+  provenanceOf,
+  type ProvenanceColumns,
+} from '../personalized-feed/explanation-provenance';
+import type { RelevanceExplanationProvenanceModel } from '../personalized-feed/models/relevance-explanation-provenance.model';
 
 /**
  * Cache TTL — 24 hours. Briefing data updates daily as the underlying
@@ -36,13 +42,28 @@ export interface BriefingSummaryContext {
 }
 
 /**
+ * The paragraph and its receipt (#1452). They come together or not at all:
+ * a null result means no paragraph was written, so there is nothing for a
+ * receipt to describe.
+ */
+export interface BriefingSummaryResult {
+  readonly text: string;
+  readonly provenance: RelevanceExplanationProvenanceModel;
+}
+
+/** What a generation records about what made it (#1149, #1452). */
+type GenerationProvenance = Omit<ProvenanceColumns, 'computedAt'> & {
+  llmProvider: string | null;
+};
+
+/**
  * Cache hit / miss / generated-and-cached. Surfaces in telemetry so we
  * can monitor LLM cost + validator drop rate without trusting log greps.
  */
 export type BriefingSummaryOutcome =
   | { kind: 'cache_hit'; text: string }
   | { kind: 'coalesced'; text: string | null }
-  | { kind: 'generated'; text: string; tokensOut: number }
+  | { kind: 'generated'; result: BriefingSummaryResult; tokensOut: number }
   | { kind: 'skipped_by_llm'; reason: string }
   | { kind: 'validator_rejected'; reason: string }
   | { kind: 'llm_failed' }
@@ -80,7 +101,10 @@ export class BriefingSummaryService {
    * pod; if we ever scale horizontally, swap to a Redis lock keyed on
    * the same string.
    */
-  private readonly inFlight = new Map<string, Promise<string | null>>();
+  private readonly inFlight = new Map<
+    string,
+    Promise<BriefingSummaryResult | null>
+  >();
 
   constructor(
     private readonly db: DbService,
@@ -102,14 +126,14 @@ export class BriefingSummaryService {
   async getOrGenerate(
     userId: string,
     context: BriefingSummaryContext,
-  ): Promise<string | null> {
+  ): Promise<BriefingSummaryResult | null> {
     const expectedHash = await this.fetchExpectedTemplateHash();
 
     const cached = await this.readCache(userId, context.language, expectedHash);
     if (cached) {
       this.logTelemetry(userId, context.language, {
         kind: 'cache_hit',
-        text: cached,
+        text: cached.text,
       });
       return cached;
     }
@@ -119,18 +143,18 @@ export class BriefingSummaryService {
     if (inFlight) {
       // A peer request is already generating for this user/language —
       // await its result rather than firing a second LLM call.
-      const text = await inFlight;
+      const result = await inFlight;
       this.logTelemetry(userId, context.language, {
         kind: 'coalesced',
-        text,
+        text: result?.text ?? null,
       });
-      return text;
+      return result;
     }
 
     const promise = this.generate(userId, context, expectedHash).then(
       (outcome) => {
         this.logTelemetry(userId, context.language, outcome);
-        return outcome.kind === 'generated' ? outcome.text : null;
+        return outcome.kind === 'generated' ? outcome.result : null;
       },
     );
     this.inFlight.set(key, promise);
@@ -185,7 +209,7 @@ export class BriefingSummaryService {
     userId: string,
     language: 'en' | 'es',
     expectedHash: string | undefined,
-  ): Promise<string | null> {
+  ): Promise<BriefingSummaryResult | null> {
     try {
       const row = await this.db.briefingSummaryCache.findUnique({
         where: { userId_language: { userId, language } },
@@ -200,7 +224,7 @@ export class BriefingSummaryService {
         // Prompt template was rephrased upstream — invalidate.
         return null;
       }
-      return row.summaryText;
+      return { text: row.summaryText, provenance: provenanceOf(row) };
     } catch (err) {
       this.logger.warn(
         {
@@ -228,6 +252,7 @@ export class BriefingSummaryService {
 
     let promptText: string;
     let templateHash: string | null;
+    let promptVersion: string | null;
     try {
       const prompt = await this.promptClient.getBriefingSummaryPrompt(params);
       promptText = prompt.promptText;
@@ -235,6 +260,7 @@ export class BriefingSummaryService {
       // any race where the template changed between the probe and
       // this call. Falls back to the probe hash, then null.
       templateHash = prompt.promptHash ?? expectedHash ?? null;
+      promptVersion = prompt.promptVersion ?? null;
     } catch (err) {
       this.logger.warn(
         {
@@ -281,15 +307,28 @@ export class BriefingSummaryService {
       };
     }
 
+    const provenance = await this.provenanceFor(templateHash, promptVersion);
+    const computedAt = new Date();
     await this.writeCache(
       userId,
       context.language,
       parsed.paragraph,
-      templateHash,
+      provenance,
       tokensOut,
+      computedAt,
     );
 
-    return { kind: 'generated', text: parsed.paragraph, tokensOut };
+    return {
+      kind: 'generated',
+      // The receipt is built from the values written to the row (or that
+      // would have been, if the write failed), so a fresh paragraph and the
+      // same one read from the cache later carry the same receipt.
+      result: {
+        text: parsed.paragraph,
+        provenance: provenanceOf({ ...provenance, computedAt }),
+      },
+      tokensOut,
+    };
   }
 
   /**
@@ -353,35 +392,49 @@ export class BriefingSummaryService {
   }
 
   /**
+   * Provenance for a cached briefing (#1149, #1452).
+   *
+   * Tied to `templateHash`, as in the rerank's `provenanceFor`: with no
+   * prompt hash, nothing names the model either. A paragraph written that
+   * way still shows a receipt, with every row "Not recorded", which is
+   * true of it.
+   */
+  private async provenanceFor(
+    templateHash: string | null,
+    promptVersion: string | null,
+  ): Promise<GenerationProvenance> {
+    if (templateHash === null) {
+      return {
+        templateHash,
+        llmProvider: null,
+        llmModel: null,
+        promptVersion: null,
+        llmDigest: null,
+      };
+    }
+    return {
+      templateHash,
+      llmProvider: this.llm.getName(),
+      llmModel: this.llm.getModelName(),
+      promptVersion,
+      llmDigest: await modelDigestOf(this.llm),
+    };
+  }
+
+  /**
    * Upsert the cache row. Wrapped in try/catch so a cache write failure
    * still surfaces the just-generated paragraph to the user — the next
    * load will simply regenerate, which is wasteful but not broken.
    */
-
-  /**
-   * Provenance for a cached briefing (#1149).
-   *
-   * Tied to `templateHash`, which is null exactly when no generation
-   * happened. Stamping a model onto a row nothing produced would be false
-   * attribution — the opposite of what these columns exist for.
-   */
-  private provenanceFor(templateHash: string | null): {
-    llmProvider: string | null;
-    llmModel: string | null;
-  } {
-    return templateHash === null
-      ? { llmProvider: null, llmModel: null }
-      : { llmProvider: this.llm.getName(), llmModel: this.llm.getModelName() };
-  }
-
   private async writeCache(
     userId: string,
     language: 'en' | 'es',
     summaryText: string,
-    templateHash: string | null,
+    provenance: GenerationProvenance,
     tokensOut: number,
+    computedAt: Date,
   ): Promise<void> {
-    const expiresAt = new Date(Date.now() + DEFAULT_TTL_MS);
+    const expiresAt = new Date(computedAt.getTime() + DEFAULT_TTL_MS);
     try {
       await this.db.briefingSummaryCache.upsert({
         where: { userId_language: { userId, language } },
@@ -389,17 +442,16 @@ export class BriefingSummaryService {
           userId,
           language,
           summaryText,
-          templateHash,
-          ...this.provenanceFor(templateHash),
+          ...provenance,
           tokensOut,
+          computedAt,
           expiresAt,
         },
         update: {
           summaryText,
-          templateHash,
-          ...this.provenanceFor(templateHash),
+          ...provenance,
           tokensOut,
-          computedAt: new Date(),
+          computedAt,
           expiresAt,
         },
       });

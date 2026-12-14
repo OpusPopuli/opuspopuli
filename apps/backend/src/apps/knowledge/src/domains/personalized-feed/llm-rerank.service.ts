@@ -13,6 +13,7 @@ import { PersonalizedFeedService } from './personalized-feed.service';
 import { ExplanationValidatorService } from './explanation-validator.service';
 import { CostBudgetService } from './cost-budget.service';
 import { coerceAiSummary, toTrueFlagNames } from './personalized-feed.utils';
+import { modelDigestOf } from './explanation-provenance';
 
 /**
  * One legislative-committee candidate for the committee rerank. The
@@ -596,12 +597,8 @@ export class LlmRerankService {
    * when it cannot be resolved: the receipt then says "Not recorded", which
    * is true, rather than naming a build nobody checked.
    */
-  private async modelDigest(): Promise<string | null> {
-    try {
-      return (await this.llm.getModelDigest()) ?? null;
-    } catch {
-      return null;
-    }
+  private modelDigest(): Promise<string | null> {
+    return modelDigestOf(this.llm);
   }
 
   private emptyResult() {

@@ -181,6 +181,57 @@ describe("BriefingGreeting", () => {
     });
   });
 
+  describe("receipt (#1452)", () => {
+    const LLM =
+      "Welcome back, Rodney. Below are 5 bills and 3 reps matched to your signals.";
+    const RECEIPT = {
+      provenance: {
+        kind: "AI" as const,
+        promptHash: "b".repeat(64),
+        promptVersion: "v1",
+        llmModel: "nemotron-3.5-lightning:30b-a3b",
+        llmDigest: null,
+        generatedAt: "2026-12-14T08:00:00Z",
+      },
+      madeFrom: "The counts on this briefing, and your first name",
+    };
+
+    it("shows how the opening paragraph was made, under it", () => {
+      render(
+        <BriefingGreeting
+          firstName="Rodney"
+          counts={counts}
+          llmSummary={LLM}
+          llmSummaryReceipt={RECEIPT}
+          nowHour={9}
+        />,
+      );
+      expect(screen.getByText("How this was made")).toBeInTheDocument();
+      expect(
+        screen.getByText("The counts on this briefing, and your first name"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/nemotron-3\.5-lightning:30b-a3b/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: /read the exact prompt/i }),
+      ).toHaveAttribute("href", `/transparency/prompts/${"b".repeat(64)}`);
+    });
+
+    it("gives the template fallback no receipt: people wrote it", () => {
+      render(
+        <BriefingGreeting
+          firstName="Rodney"
+          counts={counts}
+          llmSummary={null}
+          llmSummaryReceipt={RECEIPT}
+          nowHour={9}
+        />,
+      );
+      expect(screen.queryByText("How this was made")).not.toBeInTheDocument();
+    });
+  });
+
   describe("summary line", () => {
     it("renders counts of every section", () => {
       render(

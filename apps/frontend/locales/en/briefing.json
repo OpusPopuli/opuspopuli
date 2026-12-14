@@ -23,7 +23,11 @@
     "mission": "Self-governance shows up as hearings, comment windows, and votes you can influence — when you know they're happening. Here's your opportunity.",
     "summary": "Below: {{billCount}} bills, {{repCount}} representatives, {{committeeCount}} committees, and {{propositionCount}} propositions matched to the signals you've shared.",
     "urgentCallout_one": "{{count}} of the bills has action you can influence in the next 30 days.",
-    "urgentCallout_other": "{{count}} of the bills have action you can influence in the next 30 days."
+    "urgentCallout_other": "{{count}} of the bills have action you can influence in the next 30 days.",
+    "madeFrom": {
+      "named": "How many items this briefing holds, how many of its bills moved in the last 60 days, why the top bill ranked first, and your first name — nothing else from your profile",
+      "noName": "How many items this briefing holds, how many of its bills moved in the last 60 days, and why the top bill ranked first — no details from your profile"
+    }
   },
   "section": {
     "seeAll": "See all →",

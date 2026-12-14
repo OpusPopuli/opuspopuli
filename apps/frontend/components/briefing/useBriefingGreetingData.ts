@@ -15,6 +15,10 @@ import { useCommitteesBriefing } from "./committees/useCommitteesBriefing";
 import { usePropositionsBriefing } from "./propositions/usePropositionsBriefing";
 import type { BriefingCounts } from "./BriefingGreeting";
 import { topAxisFor } from "@/lib/graphql/personalized-feed";
+import {
+  explanationReceipt,
+  type ExplanationReceipt,
+} from "@/lib/graphql/relevance-provenance";
 
 /**
  * Number of items each section requests by default. Pulled from the
@@ -43,6 +47,12 @@ export interface BriefingGreetingData {
    * swap feels like enrichment rather than replacement.
    */
   llmSummary: string | null;
+  /**
+   * The receipt for `llmSummary` (#1452): which prompt and model wrote it,
+   * and when. Null exactly when `llmSummary` is: the template fallback was
+   * written by people, not a model, and carries no receipt.
+   */
+  llmSummaryReceipt: ExplanationReceipt | null;
   /** True while any of the underlying section queries are still in flight. */
   loading: boolean;
 }
@@ -55,8 +65,11 @@ export interface BriefingGreetingData {
  * lets the greeting render the same counts the sections will.
  *
  * `urgentBillCount` is derived from each bill's `axisScores.actionability`
- * — the scorer returns 1.0 for bills with action within 30 days, 0.5
- * for 30–60 days, and 0 beyond that. We treat 0.5 as the threshold
+ * — the scorer returns 1.0 for a bill whose LAST action was within the
+ * past 30 days (or is scheduled ahead), 0.5 for 30–60 days ago, and 0
+ * beyond that (`ScoringService.scoreActionability`: recency of
+ * `lastActionDate`, a stand-in for an open window until #753). It is not
+ * upcoming action, and the receipt says so. We treat 0.5 as the threshold
  * (Phase 2 will swap to the precise `contributingSignals` actionability
  * entry once #750 lands). Counts answers the issue's AC: "callout for
  * the most urgent item — `{N} bills, including 1 with a vote in the
@@ -102,7 +115,7 @@ export function useBriefingGreetingData(): BriefingGreetingData {
   // renders the Phase 1 template, then the LLM line swaps in when
   // this query resolves. Apollo's `cache-and-network` policy keeps
   // the prior generated paragraph visible on revisits.
-  const { i18n } = useTranslation("briefing");
+  const { t, i18n } = useTranslation("briefing");
   const language = i18n.language.startsWith("es") ? "es" : "en";
   const briefingSummaryQuery = useQuery<
     BriefingSummaryData,
@@ -121,13 +134,23 @@ export function useBriefingGreetingData(): BriefingGreetingData {
     skip: loading,
     fetchPolicy: "cache-and-network",
   });
-  const llmSummary = briefingSummaryQuery.data?.myBriefingSummary ?? null;
+  const summary = briefingSummaryQuery.data?.myBriefingSummaryResult ?? null;
+  const llmSummary = summary?.text ?? null;
+  // Says what the prompt was given; it names the first name only when one
+  // was sent (the same `firstName` passed in the variables above).
+  const madeFromKey = firstName
+    ? "greeting.madeFrom.named"
+    : "greeting.madeFrom.noName";
+  const llmSummaryReceipt = summary
+    ? explanationReceipt(summary.provenance, t(madeFromKey))
+    : null;
 
   return {
     firstName: firstName && firstName.length > 0 ? firstName : null,
     counts,
     urgentBillCount,
     llmSummary,
+    llmSummaryReceipt,
     loading,
   };
 }

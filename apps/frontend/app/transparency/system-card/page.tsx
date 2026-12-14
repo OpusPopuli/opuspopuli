@@ -117,8 +117,12 @@ export default function SystemCardPage() {
                 out.
               </li>
               <li>
-                Personalised briefing explanations — why an item is shown to you
-                — do not carry a receipt yet.
+                The AI-written passages on your personal briefing — its opening
+                paragraph, and each &quot;Why this&quot; explanation of why an
+                item is shown to you — carry the same receipt. It names the
+                prompt, the model and when, and says in general terms what the
+                passage was written from; it never repeats the details from your
+                profile.
               </li>
               <li>
                 Models are selected for their ability to follow structured
