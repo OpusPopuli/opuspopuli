@@ -331,7 +331,7 @@ export class LlmRerankService {
         relevanceScore: candidate.relevanceScore,
         relevanceExplanation: acceptedExplanation,
         templateHash: llmResult.templateHash,
-        ...this.provenanceFor(llmResult.templateHash),
+        ...this.provenanceFor(llmResult),
         tokensIn: llmResult.tokensIn,
         tokensOut: llmResult.tokensOut,
         expiresAt: expiryFor(acceptedExplanation, expiresAt),
@@ -349,7 +349,7 @@ export class LlmRerankService {
             relevanceScore: candidate.relevanceScore,
             relevanceExplanation: acceptedExplanation,
             templateHash: llmResult.templateHash,
-            ...this.provenanceFor(llmResult.templateHash),
+            ...this.provenanceFor(llmResult),
             tokensIn: llmResult.tokensIn,
             tokensOut: llmResult.tokensOut,
             computedAt: new Date(),
@@ -379,6 +379,8 @@ export class LlmRerankService {
   ): Promise<{
     explanation: string | null;
     templateHash: string | null;
+    promptVersion: string | null;
+    llmDigest: string | null;
     tokensIn: number | null;
     tokensOut: number | null;
     tokensUsed: number;
@@ -390,7 +392,7 @@ export class LlmRerankService {
 
     try {
       const params = this.buildParams(bill, input);
-      const { promptText, promptHash } =
+      const { promptText, promptHash, promptVersion } =
         await this.promptClient.getBillRelevanceExplanationPrompt(params);
       const llmResponse = await this.llm.generate(promptText);
 
@@ -411,6 +413,8 @@ export class LlmRerankService {
       return {
         explanation: parsed.explanation,
         templateHash: promptHash,
+        promptVersion,
+        llmDigest: await this.modelDigest(),
         tokensIn,
         tokensOut,
         tokensUsed,
@@ -551,7 +555,7 @@ export class LlmRerankService {
   }
 
   /**
-   * Provenance for a cache row (#1149).
+   * Provenance for a cache row (#1149, #1586).
    *
    * Tied to `templateHash` on purpose: that value is null exactly when no
    * generation happened (budget exhausted, LLM failure, model skip), and
@@ -559,19 +563,53 @@ export class LlmRerankService {
    * — the opposite of what these columns exist for. Null here means
    * "unattributable", which for pre-#1149 rows is simply true.
    */
-  private provenanceFor(templateHash: string | null): {
+  private provenanceFor(result: {
+    templateHash: string | null;
+    promptVersion: string | null;
+    llmDigest: string | null;
+  }): {
     llmProvider: string | null;
     llmModel: string | null;
+    promptVersion: string | null;
+    llmDigest: string | null;
   } {
-    return templateHash === null
-      ? { llmProvider: null, llmModel: null }
-      : { llmProvider: this.llm.getName(), llmModel: this.llm.getModelName() };
+    return result.templateHash === null
+      ? {
+          llmProvider: null,
+          llmModel: null,
+          promptVersion: null,
+          llmDigest: null,
+        }
+      : {
+          llmProvider: this.llm.getName(),
+          llmModel: this.llm.getModelName(),
+          promptVersion: result.promptVersion,
+          llmDigest: result.llmDigest,
+        };
+  }
+
+  /**
+   * The exact model build, for the receipt (#1586). The provider caches it
+   * for the process, so this costs one lookup per worker, not per row; a tag
+   * re-pulled under a running worker keeps the old digest until a restart,
+   * as every other generator's provenance does (ollama.provider). Null
+   * when it cannot be resolved: the receipt then says "Not recorded", which
+   * is true, rather than naming a build nobody checked.
+   */
+  private async modelDigest(): Promise<string | null> {
+    try {
+      return (await this.llm.getModelDigest()) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   private emptyResult() {
     return {
       explanation: null,
       templateHash: null,
+      promptVersion: null,
+      llmDigest: null,
       tokensIn: null,
       tokensOut: null,
       tokensUsed: 0,
@@ -923,7 +961,7 @@ export class LlmRerankService {
         propositionId,
         relevanceExplanation: accepted,
         templateHash: result.templateHash,
-        ...this.provenanceFor(result.templateHash),
+        ...this.provenanceFor(result),
         tokensIn: result.tokensIn,
         tokensOut: result.tokensOut,
         expiresAt: expiryFor(accepted, expiresAt),
@@ -935,7 +973,7 @@ export class LlmRerankService {
         ? {
             relevanceExplanation: accepted,
             templateHash: result.templateHash,
-            ...this.provenanceFor(result.templateHash),
+            ...this.provenanceFor(result),
             tokensIn: result.tokensIn,
             tokensOut: result.tokensOut,
             computedAt: new Date(),
@@ -1043,7 +1081,7 @@ export class LlmRerankService {
         representativeId,
         relevanceExplanation: accepted,
         templateHash: result.templateHash,
-        ...this.provenanceFor(result.templateHash),
+        ...this.provenanceFor(result),
         tokensIn: result.tokensIn,
         tokensOut: result.tokensOut,
         expiresAt: expiryFor(accepted, expiresAt),
@@ -1055,7 +1093,7 @@ export class LlmRerankService {
         ? {
             relevanceExplanation: accepted,
             templateHash: result.templateHash,
-            ...this.provenanceFor(result.templateHash),
+            ...this.provenanceFor(result),
             tokensIn: result.tokensIn,
             tokensOut: result.tokensOut,
             computedAt: new Date(),
@@ -1159,7 +1197,7 @@ export class LlmRerankService {
         legislativeCommitteeId: candidate.legislativeCommitteeId,
         relevanceExplanation: accepted,
         templateHash: result.templateHash,
-        ...this.provenanceFor(result.templateHash),
+        ...this.provenanceFor(result),
         tokensIn: result.tokensIn,
         tokensOut: result.tokensOut,
         expiresAt: expiryFor(accepted, expiresAt),
@@ -1171,7 +1209,7 @@ export class LlmRerankService {
         ? {
             relevanceExplanation: accepted,
             templateHash: result.templateHash,
-            ...this.provenanceFor(result.templateHash),
+            ...this.provenanceFor(result),
             tokensIn: result.tokensIn,
             tokensOut: result.tokensOut,
             computedAt: new Date(),
@@ -1195,17 +1233,23 @@ export class LlmRerankService {
     entityType: string,
     entityId: string,
     userId: string,
-    getPrompt: () => Promise<{ promptText: string; promptHash: string }>,
+    getPrompt: () => Promise<{
+      promptText: string;
+      promptHash: string;
+      promptVersion: string;
+    }>,
   ): Promise<{
     explanation: string | null;
     templateHash: string | null;
+    promptVersion: string | null;
+    llmDigest: string | null;
     tokensIn: number | null;
     tokensOut: number | null;
     tokensUsed: number;
     failed: boolean;
   }> {
     try {
-      const { promptText, promptHash } = await getPrompt();
+      const { promptText, promptHash, promptVersion } = await getPrompt();
       const llmResponse = await this.llm.generate(promptText);
       const parsed = this.parseLlmOutput(llmResponse.text);
       // Shared by proposition / representative / committee — the bulk of the
@@ -1218,6 +1262,8 @@ export class LlmRerankService {
       return {
         explanation: parsed.explanation,
         templateHash: promptHash,
+        promptVersion,
+        llmDigest: await this.modelDigest(),
         tokensIn,
         tokensOut,
         tokensUsed,
