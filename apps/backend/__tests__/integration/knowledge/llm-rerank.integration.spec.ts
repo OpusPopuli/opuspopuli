@@ -167,6 +167,15 @@ describe('LlmRerankService + PersonalizedFeedService cache overlay (real DB)', (
     expect(result[0].relevanceExplanation).toContain(
       'Caps rent for renter parents',
     );
+    // #1586: the receipt round-trips through the new columns — the prompt's
+    // hash and version, the model and its exact build, and when.
+    expect(result[0].relevanceExplanationProvenance).toEqual({
+      promptHash: 'h'.repeat(64),
+      promptVersion: 'v1',
+      llmModel: 'stub-1',
+      llmDigest: 'stub-digest',
+      generatedAt: expect.any(Date),
+    });
   });
 
   it('persists the row but leaves explanation null when LLM returns { skip: true }', async () => {

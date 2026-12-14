@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AiReceipt } from "@/components/ai/AiReceipt";
+import type { ExplanationReceipt } from "@/lib/graphql/relevance-provenance";
 
 interface CommitteeWhyThisPanelProps {
   /**
@@ -16,6 +18,10 @@ interface CommitteeWhyThisPanelProps {
    * out items without one before rendering the card.
    */
   readonly llmExplanation: string;
+  /**
+   * The receipt for `llmExplanation` (#1586), shown under it.
+   */
+  readonly receipt?: ExplanationReceipt | null;
 }
 
 /**
@@ -29,6 +35,7 @@ interface CommitteeWhyThisPanelProps {
 export function CommitteeWhyThisPanel({
   scopeId,
   llmExplanation,
+  receipt,
 }: CommitteeWhyThisPanelProps) {
   const { t } = useTranslation("briefing");
   const [open, setOpen] = useState(false);
@@ -55,6 +62,12 @@ export function CommitteeWhyThisPanel({
           className="mt-2 rounded-lg bg-surface-alt border border-line p-3"
         >
           <p className="text-sm text-content">{llmExplanation}</p>
+          {receipt && (
+            <AiReceipt
+              provenance={receipt.provenance}
+              madeFrom={receipt.madeFrom}
+            />
+          )}
         </div>
       )}
     </div>

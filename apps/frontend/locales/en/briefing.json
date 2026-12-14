@@ -84,6 +84,12 @@
     "scoreLabel": "Relevance",
     "signalsHeading": "Signals that contributed",
     "sourceLink": "Read the source →",
+    "madeFrom": {
+      "bill": "Our summary of this bill, and the interests and details in your profile — not the bill's text",
+      "proposition": "Our analysis of this measure, and the interests and details in your profile — not the measure's text",
+      "representative": "Our record of this member, and the interests and details in your profile",
+      "committee": "Our record of this committee, and the interests and details in your profile"
+    },
     "signals": {
       "sensitiveFlag": "A sensitive signal you shared",
       "flag": {

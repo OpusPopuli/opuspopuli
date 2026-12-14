@@ -101,6 +101,7 @@ function makeMocks() {
     generate: jest.fn(),
     getName: jest.fn().mockReturnValue('mock'),
     getModelName: jest.fn().mockReturnValue('mock'),
+    getModelDigest: jest.fn().mockResolvedValue('d'.repeat(64)),
     generateStream: jest.fn(),
     chat: jest.fn(),
   };
@@ -173,8 +174,39 @@ describe('LlmRerankService', () => {
     // ran it, or a LLM_MODEL swap makes the cached text unattributable.
     expect(call.create.llmProvider).toBe('mock');
     expect(call.create.llmModel).toBe('mock');
+    // #1586: the receipt names the prompt's version and the exact build.
+    expect(call.create.promptVersion).toBe('v1');
+    expect(call.create.llmDigest).toBe('d'.repeat(64));
+    expect(call.update.promptVersion).toBe('v1');
+    expect(call.update.llmDigest).toBe('d'.repeat(64));
     expect(call.create.tokensOut).toBe(42);
     expect(call.update.relevanceExplanation).toBe('Caps rent costs in 94110.');
+  });
+
+  it('records no build when the model digest cannot be resolved (#1586)', async () => {
+    const deps = makeMocks();
+    (deps.db.bill.findMany as jest.Mock).mockResolvedValue([BILL_ROW]);
+    deps.promptClient.getBillRelevanceExplanationPrompt.mockResolvedValue({
+      promptText: 'PROMPT',
+      promptHash: 'h'.repeat(64),
+      promptVersion: 'v1',
+    });
+    deps.llm.generate.mockResolvedValue({
+      text: JSON.stringify({ explanation: 'Caps rent costs in 94110.' }),
+      tokensUsed: 42,
+      finishReason: 'stop',
+    });
+    deps.llm.getModelDigest.mockRejectedValue(new Error('tags unreachable'));
+
+    const service = await makeService(deps);
+    await service.rerankForUser('u-1', BASE_INPUT);
+
+    const call = (deps.db.billRelevanceCache.upsert as jest.Mock).mock
+      .calls[0][0];
+    // The explanation still lands; only the build goes unrecorded.
+    expect(call.create.relevanceExplanation).toBe('Caps rent costs in 94110.');
+    expect(call.create.promptVersion).toBe('v1');
+    expect(call.create.llmDigest).toBeNull();
   });
 
   it('writes a null-explanation cache row when the LLM returns { skip: true }', async () => {
@@ -260,6 +292,8 @@ describe('LlmRerankService', () => {
     // would be false attribution — the opposite of what these columns are for.
     expect(call.create.llmProvider).toBeNull();
     expect(call.create.llmModel).toBeNull();
+    expect(call.create.promptVersion).toBeNull();
+    expect(call.create.llmDigest).toBeNull();
   });
 
   it('passes the TRUE-only RankingFlags list into the prompt-client params', async () => {
@@ -352,6 +386,8 @@ describe('LlmRerankService', () => {
     // would be false attribution — the opposite of what these columns are for.
     expect(call.create.llmProvider).toBeNull();
     expect(call.create.llmModel).toBeNull();
+    expect(call.create.promptVersion).toBeNull();
+    expect(call.create.llmDigest).toBeNull();
   });
 
   it('skips bills with no aiSummary on the bill row', async () => {
@@ -464,6 +500,9 @@ describe('LlmRerankService', () => {
       expect(upsertCall.create.relevanceExplanation).toBe(
         'Would expand rent control — relevant to renters.',
       );
+      // #1586: the shared entity path records version and build too.
+      expect(upsertCall.create.promptVersion).toBe('v1');
+      expect(upsertCall.create.llmDigest).toBe('d'.repeat(64));
     });
 
     it('skips candidates with no analysisSummary (incomplete ingest)', async () => {

@@ -1,4 +1,8 @@
 import { gql } from "@apollo/client";
+import {
+  RELEVANCE_PROVENANCE_FIELDS,
+  type RelevanceExplanationProvenance,
+} from "./relevance-provenance";
 
 // ============================================
 // Personalized committees briefing (opuspopuli#836 follow-up to #770).
@@ -28,6 +32,8 @@ export interface CommitteeBriefingItem {
   description?: string | null;
   memberCount: number;
   relevanceExplanation?: string | null;
+  /** How `relevanceExplanation` was made, for its receipt (#1586). */
+  relevanceExplanationProvenance?: RelevanceExplanationProvenance | null;
 }
 
 export interface PersonalizedCommitteesBriefingData {
@@ -56,6 +62,7 @@ export const GET_BRIEFING_COMMITTEES = gql`
         description
         memberCount
         relevanceExplanation
+        relevanceExplanationProvenance { ${RELEVANCE_PROVENANCE_FIELDS} }
       }
       total
       hasMore

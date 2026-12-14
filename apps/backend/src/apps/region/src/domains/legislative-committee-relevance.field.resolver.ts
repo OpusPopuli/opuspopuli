@@ -9,6 +9,25 @@ import {
   LegislativeCommitteeDetailModel,
   LegislativeCommitteeModel,
 } from './models/legislative-committee.model';
+import {
+  AiProvenanceKind,
+  AiProvenanceModel,
+} from './models/ai-provenance.model';
+
+/**
+ * The `committee_relevance_cache` columns the field resolvers read. Twin of
+ * the knowledge subgraph's `EXPLANATION_SELECT` (personalized-feed/
+ * explanation-provenance.ts), which reads the other three caches; a column
+ * added to one must be added to the other.
+ */
+interface CommitteeExplanationRow {
+  relevanceExplanation: string | null;
+  templateHash: string | null;
+  promptVersion: string | null;
+  llmModel: string | null;
+  llmDigest: string | null;
+  computedAt: Date;
+}
 
 /**
  * Shared lookup for both field resolvers below. Reads
@@ -22,20 +41,64 @@ import {
 export class CommitteeRelevanceCacheLookup {
   constructor(private readonly db: DbService) {}
 
-  async lookup(
+  /**
+   * One read per (request, committee): the explanation and its receipt are
+   * two fields of the same row, and a briefing asks for both on every
+   * committee it lists (#1586). Keyed by the request's context object, so
+   * it is dropped with the request.
+   */
+  private readonly perRequest = new WeakMap<
+    object,
+    Map<string, Promise<CommitteeExplanationRow | null>>
+  >();
+
+  private row(
     userId: string,
     legislativeCommitteeId: string,
-  ): Promise<string | null> {
-    const cacheRow = await this.db.committeeRelevanceCache.findUnique({
+  ): Promise<CommitteeExplanationRow | null> {
+    return this.db.committeeRelevanceCache.findUnique({
       where: {
         userId_legislativeCommitteeId: {
           userId,
           legislativeCommitteeId,
         },
       },
-      select: { relevanceExplanation: true },
+      select: {
+        relevanceExplanation: true,
+        templateHash: true,
+        promptVersion: true,
+        llmModel: true,
+        llmDigest: true,
+        computedAt: true,
+      },
     });
+  }
+
+  async lookup(
+    userId: string,
+    legislativeCommitteeId: string,
+  ): Promise<string | null> {
+    const cacheRow = await this.row(userId, legislativeCommitteeId);
     return cacheRow?.relevanceExplanation ?? null;
+  }
+
+  private rowForRequest(
+    context: GqlContext,
+    legislativeCommitteeId: string,
+  ): Promise<CommitteeExplanationRow | null> {
+    const userId = tryReadFederatedUserId(context);
+    if (!userId) return Promise.resolve(null);
+    let rows = this.perRequest.get(context);
+    if (!rows) {
+      rows = new Map();
+      this.perRequest.set(context, rows);
+    }
+    let pending = rows.get(legislativeCommitteeId);
+    if (!pending) {
+      pending = this.row(userId, legislativeCommitteeId);
+      rows.set(legislativeCommitteeId, pending);
+    }
+    return pending;
   }
 
   /**
@@ -52,9 +115,30 @@ export class CommitteeRelevanceCacheLookup {
     context: GqlContext,
     legislativeCommitteeId: string,
   ): Promise<string | null> {
-    const userId = tryReadFederatedUserId(context);
-    if (!userId) return null;
-    return this.lookup(userId, legislativeCommitteeId);
+    const cacheRow = await this.rowForRequest(context, legislativeCommitteeId);
+    return cacheRow?.relevanceExplanation ?? null;
+  }
+
+  /**
+   * The explanation's receipt (#1586), or null where there is no
+   * explanation to describe. Never names a source document: the
+   * explanation is made from our record of the committee and the reader's
+   * profile, which the page says in words.
+   */
+  async provenanceForRequest(
+    context: GqlContext,
+    legislativeCommitteeId: string,
+  ): Promise<AiProvenanceModel | null> {
+    const cacheRow = await this.rowForRequest(context, legislativeCommitteeId);
+    if (!cacheRow?.relevanceExplanation) return null;
+    return {
+      kind: AiProvenanceKind.AI,
+      promptHash: cacheRow.templateHash ?? undefined,
+      promptVersion: cacheRow.promptVersion ?? undefined,
+      llmModel: cacheRow.llmModel ?? undefined,
+      llmDigest: cacheRow.llmDigest ?? undefined,
+      generatedAt: cacheRow.computedAt,
+    };
   }
 }
 
@@ -87,6 +171,16 @@ export class LegislativeCommitteeRelevanceFieldResolver {
   ): Promise<string | null> {
     return this.cache.lookupForRequest(context, committee.id);
   }
+
+  @ResolveField('relevanceExplanationProvenance', () => AiProvenanceModel, {
+    nullable: true,
+  })
+  async resolveRelevanceExplanationProvenance(
+    @Parent() committee: LegislativeCommitteeModel,
+    @Context() context: GqlContext,
+  ): Promise<AiProvenanceModel | null> {
+    return this.cache.provenanceForRequest(context, committee.id);
+  }
 }
 
 /**
@@ -103,5 +197,15 @@ export class LegislativeCommitteeDetailRelevanceFieldResolver {
     @Context() context: GqlContext,
   ): Promise<string | null> {
     return this.cache.lookupForRequest(context, committee.id);
+  }
+
+  @ResolveField('relevanceExplanationProvenance', () => AiProvenanceModel, {
+    nullable: true,
+  })
+  async resolveRelevanceExplanationProvenance(
+    @Parent() committee: LegislativeCommitteeDetailModel,
+    @Context() context: GqlContext,
+  ): Promise<AiProvenanceModel | null> {
+    return this.cache.provenanceForRequest(context, committee.id);
   }
 }

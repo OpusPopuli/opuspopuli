@@ -8658,6 +8658,17 @@
             "args": [],
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "relevanceExplanationProvenance",
+            "type": {
+              "kind": "OBJECT",
+              "name": "AiProvenanceModel",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "updatedAt",
             "type": {
               "kind": "NON_NULL",
@@ -8923,6 +8934,17 @@
             "type": {
               "kind": "SCALAR",
               "name": "String",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "relevanceExplanationProvenance",
+            "type": {
+              "kind": "OBJECT",
+              "name": "AiProvenanceModel",
               "ofType": null
             }
           },
@@ -14677,6 +14699,17 @@
             "args": [],
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "relevanceExplanationProvenance",
+            "type": {
+              "kind": "OBJECT",
+              "name": "RelevanceExplanationProvenance",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "relevanceScore",
             "type": {
               "kind": "NON_NULL",
@@ -14901,6 +14934,17 @@
             "args": [],
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "relevanceExplanationProvenance",
+            "type": {
+              "kind": "OBJECT",
+              "name": "RelevanceExplanationProvenance",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "relevanceScore",
             "type": {
               "kind": "NON_NULL",
@@ -14968,6 +15012,17 @@
             "type": {
               "kind": "SCALAR",
               "name": "String",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "relevanceExplanationProvenance",
+            "type": {
+              "kind": "OBJECT",
+              "name": "RelevanceExplanationProvenance",
               "ofType": null
             }
           },
@@ -21398,6 +21453,71 @@
         "interfaces": null,
         "kind": "INPUT_OBJECT",
         "name": "RegisterWithMagicLinkDto",
+        "possibleTypes": null
+      },
+      {
+        "enumValues": null,
+        "fields": [
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "generatedAt",
+            "type": {
+              "kind": "SCALAR",
+              "name": "DateTime",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "llmDigest",
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "llmModel",
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "promptHash",
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
+            "name": "promptVersion",
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            }
+          }
+        ],
+        "inputFields": null,
+        "interfaces": [],
+        "kind": "OBJECT",
+        "name": "RelevanceExplanationProvenance",
         "possibleTypes": null
       },
       {

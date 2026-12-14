@@ -1,5 +1,6 @@
 import { Field, ID, ObjectType } from '@nestjs/graphql';
 import { ContributingSignalModel } from './contributing-signal.model';
+import { RelevanceExplanationProvenanceModel } from './relevance-explanation-provenance.model';
 
 /**
  * Per-axis relevance breakdown. Each axis is 0.0-1.0. v1.0 populates
@@ -72,6 +73,10 @@ export class PersonalizedBillResultModel {
    */
   @Field({ nullable: true })
   relevanceExplanation?: string;
+
+  /** How `relevanceExplanation` was made, for its receipt (#1586). */
+  @Field(() => RelevanceExplanationProvenanceModel, { nullable: true })
+  relevanceExplanationProvenance?: RelevanceExplanationProvenanceModel;
 
   /**
    * Top contributing signals (#750). Bullet-list companion to the

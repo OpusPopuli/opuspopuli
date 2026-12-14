@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslation } from "react-i18next";
 import type { RankedBill } from "./useBillBriefing";
 import { RelevanceChip } from "./RelevanceChip";
 import { WhyThisPanel } from "./WhyThisPanel";
+import { explanationReceipt } from "@/lib/graphql/relevance-provenance";
 
 interface BillBriefingCardProps {
   readonly item: RankedBill;
@@ -15,6 +17,7 @@ interface BillBriefingCardProps {
  * row meant for stacks of 4–9 underneath the hero.
  */
 export function BillBriefingCard({ item }: BillBriefingCardProps) {
+  const { t } = useTranslation("briefing");
   const { bill, result } = item;
   if (!bill) return null;
 
@@ -46,6 +49,10 @@ export function BillBriefingCard({ item }: BillBriefingCardProps) {
           axisScores={result.axisScores}
           scopeId={bill.id}
           llmExplanation={result.relevanceExplanation}
+          receipt={explanationReceipt(
+            result.relevanceExplanationProvenance,
+            t("whyThis.madeFrom.bill"),
+          )}
           signals={result.contributingSignals}
           sourceDocumentUrl={result.sourceDocumentUrl}
         />

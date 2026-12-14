@@ -14,8 +14,163 @@ type PaginatedSearchResults {
   hasMore: Boolean!
 }
 
+type QueryResult {
+  answer: String!
+  sourcedFrom: [String!]!
+}
+
+type ContributingSignal {
+  type: SignalType!
+  key: String!
+  axis: AxisName!
+  isSensitive: Boolean!
+}
+
+"""
+Discriminator for the source of a ContributingSignal. The frontend uses (type, key) to derive a plain-language i18n label.
+"""
+enum SignalType {
+  FLAG
+  INTEREST_TAG
+  ACTIONABILITY
+}
+
+"""
+Which scoring axis a ContributingSignal contributed to. Mirrors the keys on AxisScores for the three axes that emit signals today (axes 4-7 are placeholder zeroes in v1.0).
+"""
+enum AxisName {
+  DIRECT_MATERIAL
+  VALUES_ALIGNMENT
+  ACTIONABILITY
+}
+
+type RelevanceExplanationProvenance {
+  promptHash: String
+  promptVersion: String
+  llmModel: String
+  llmDigest: String
+  generatedAt: DateTime
+}
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
+type AxisScores {
+  directMaterial: Float!
+  valuesAlignment: Float!
+  actionability: Float!
+  indirectMaterial: Float!
+  coalitionSignal: Float!
+  counterfactual: Float!
+  noveltyRepetition: Float!
+}
+
+type PersonalizedBillResult {
+  billId: ID!
+  relevanceScore: Float!
+  axisScores: AxisScores!
+  relevanceExplanation: String
+  relevanceExplanationProvenance: RelevanceExplanationProvenance
+  contributingSignals: [ContributingSignal!]!
+  sourceDocumentUrl: String
+}
+
+type LlmRerankJobResult {
+  candidatesConsidered: Int!
+  cacheWritesWithExplanation: Int!
+  cacheWritesWithoutExplanation: Int!
+  llmFailures: Int!
+  validatorRejections: Int!
+  budgetExhausted: Boolean!
+  totalTokens: Int!
+}
+
+type LlmRerankJob {
+  jobId: ID!
+  status: LlmRerankJobStatus!
+  triggerSource: LlmRerankTriggerSource!
+  candidateLimit: Float
+  attempts: Int!
+  enqueuedAt: DateTime!
+  startedAt: DateTime
+  finishedAt: DateTime
+  errorMessage: String
+  result: LlmRerankJobResult
+  elapsedMs: Float
+}
+
+"""Current state of an async LLM rerank job (opuspopuli#745)"""
+enum LlmRerankJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+"""What triggered the LLM rerank job"""
+enum LlmRerankTriggerSource {
+  MANUAL
+  CRON
+  STARTUP
+}
+
+type LlmRerankEnqueueReceipt {
+  jobId: ID!
+  status: String!
+  entityType: String!
+}
+
+type PropositionAxisScores {
+  directMaterial: Float!
+  valuesAlignment: Float!
+  actionability: Float!
+  indirectMaterial: Float!
+  coalitionSignal: Float!
+  counterfactual: Float!
+  noveltyRepetition: Float!
+}
+
+type PersonalizedPropositionResult {
+  propositionId: ID!
+  relevanceScore: Float!
+  axisScores: PropositionAxisScores!
+  relevanceExplanation: String
+  relevanceExplanationProvenance: RelevanceExplanationProvenance
+}
+
+type RepActivityAxisScores {
+  chamberMatch: Float!
+  committeeMatch: Float!
+  actionAlignment: Float!
+  constituencyOverlap: Float!
+  coalitionSignal: Float!
+  counterfactual: Float!
+  noveltyRepetition: Float!
+}
+
+type PersonalizedRepActivityResult {
+  representativeId: ID!
+  relevanceScore: Float!
+  axisScores: RepActivityAxisScores!
+  recentActivityBillIds: [ID!]!
+  relevanceExplanation: String
+  relevanceExplanationProvenance: RelevanceExplanationProvenance
+}
+
 type Query {
   searchText(input: SearchInput!): PaginatedSearchResults!
+  myPersonalizedBillFeed(input: PersonalizationInputDto!, limit: Int): [PersonalizedBillResult!]!
+  myLlmRerankJob(jobId: ID!): LlmRerankJob
+  myRecentLlmRerankJobs(limit: Int): [LlmRerankJob!]!
+  myPersonalizedPropositionFeed(input: PropositionPersonalizationInputDto!, limit: Int): [PersonalizedPropositionResult!]!
+  myPersonalizedRepActivity(input: RepPersonalizationInputDto!): [PersonalizedRepActivityResult!]!
+
+  """
+  LLM-polished 2-3 sentence opening paragraph for the user's /me/briefing page (#849 Phase 2). Null on cache miss + LLM failure, LLM `{ skip: true }`, validator rejection, or any infrastructure error — the frontend falls back to the deterministic Phase 1 template uniformly on null.
+  """
+  myBriefingSummary(language: String!, billCount: Float!, repCount: Float!, committeeCount: Float!, propositionCount: Float!, urgentBillCount: Float!, firstName: String, topBillTopAxis: String): String
 }
 
 input SearchInput {
@@ -24,9 +179,49 @@ input SearchInput {
   take: Int! = 10
 }
 
+input PersonalizationInputDto {
+  interestTags: [String!]!
+  flags: RankingFlagsInputDto!
+}
+
+input RankingFlagsInputDto {
+  isRenter: Boolean!
+  isHomeowner: Boolean!
+  isParent: Boolean!
+  isCaregiver: Boolean!
+  isStudent: Boolean!
+  isEducator: Boolean!
+  isWorker: Boolean!
+  isBusinessOwner: Boolean!
+  isUnionMember: Boolean!
+  isGigWorker: Boolean!
+  isTransitRider: Boolean!
+  isDriver: Boolean!
+  hasSpecialLicense: Boolean!
+  hasImmigrationConcern: Boolean!
+  hasHealthCondition: Boolean!
+  hasPublicHealthInsurance: Boolean!
+  isVeteran: Boolean!
+  hasJusticeInvolvement: Boolean!
+  isLowIncome: Boolean!
+  receivesPublicBenefits: Boolean!
+}
+
+input PropositionPersonalizationInputDto {
+  interestTags: [String!]!
+  flags: RankingFlagsInputDto!
+}
+
+input RepPersonalizationInputDto {
+  representativeIds: [ID!]!
+  interestTags: [String!]!
+  flags: RankingFlagsInputDto!
+}
+
 type Mutation {
-  answerQuery(input: QueryInput!): String!
+  answerQuery(input: QueryInput!): QueryResult!
   indexDocument(input: IndexDocumentInput!): Boolean!
+  triggerMyLlmRerank(input: PersonalizationInputDto!, candidateLimit: Int): [LlmRerankEnqueueReceipt!]!
 }
 
 input QueryInput {

@@ -14,6 +14,10 @@ import {
   type RepActionRole,
   type RepRankingContext,
 } from './rep-relevance.service';
+import {
+  EXPLANATION_SELECT,
+  explanationFields,
+} from '../personalized-feed/explanation-provenance';
 
 /**
  * Default minimum bill relevance score for a bill to count as
@@ -229,19 +233,13 @@ export class PersonalizedRepActivityService {
         userId,
         representativeId: { in: scored.map((s) => s.representativeId) },
       },
-      select: {
-        representativeId: true,
-        relevanceExplanation: true,
-      },
+      select: { representativeId: true, ...EXPLANATION_SELECT },
     });
-    const explanationByRepId = new Map(
-      cacheRows.map((r) => [r.representativeId, r.relevanceExplanation]),
-    );
+    const rowByRepId = new Map(cacheRows.map((r) => [r.representativeId, r]));
 
     return scored.map((s) => ({
       ...s,
-      relevanceExplanation:
-        explanationByRepId.get(s.representativeId) ?? undefined,
+      ...explanationFields(rowByRepId.get(s.representativeId)),
     }));
   }
 

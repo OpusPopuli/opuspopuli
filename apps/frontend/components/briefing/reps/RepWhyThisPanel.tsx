@@ -6,6 +6,8 @@ import {
   topAxisForRep,
   type RepActivityAxisScores,
 } from "@/lib/graphql/personalized-reps";
+import { AiReceipt } from "@/components/ai/AiReceipt";
+import type { ExplanationReceipt } from "@/lib/graphql/relevance-provenance";
 
 interface RepWhyThisPanelProps {
   readonly axisScores: RepActivityAxisScores;
@@ -22,6 +24,11 @@ interface RepWhyThisPanelProps {
    * is the only path today.
    */
   readonly llmExplanation?: string | null;
+  /**
+   * The receipt for `llmExplanation` (#1586). Shown under the explanation
+   * only: the heuristic fallback is not model-written and gets none.
+   */
+  readonly receipt?: ExplanationReceipt | null;
 }
 
 /**
@@ -61,6 +68,7 @@ export function RepWhyThisPanel({
   axisScores,
   scopeId,
   llmExplanation,
+  receipt,
 }: RepWhyThisPanelProps) {
   const { t } = useTranslation("briefing");
   const [open, setOpen] = useState(false);
@@ -95,7 +103,15 @@ export function RepWhyThisPanel({
           className="mt-2 rounded-lg bg-surface-alt border border-line p-3 space-y-2"
         >
           {hasLlm ? (
-            <p className="text-sm text-content">{llmExplanation}</p>
+            <div>
+              <p className="text-sm text-content">{llmExplanation}</p>
+              {receipt && (
+                <AiReceipt
+                  provenance={receipt.provenance}
+                  madeFrom={receipt.madeFrom}
+                />
+              )}
+            </div>
           ) : (
             <>
               {heuristicKey ? (

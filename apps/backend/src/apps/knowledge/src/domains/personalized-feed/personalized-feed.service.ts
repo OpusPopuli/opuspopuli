@@ -4,6 +4,10 @@ import type { PersonalizationInputDto } from './dto/personalization-input.dto';
 import type { PersonalizedBillResultModel } from './models/personalized-bill-result.model';
 import { ScoringService, type RankableBill } from './scoring.service';
 import { toRankableBill } from './to-rankable-bill';
+import {
+  EXPLANATION_SELECT,
+  explanationFields,
+} from './explanation-provenance';
 
 /**
  * Default and hard cap for `myPersonalizedBillFeed(limit)`. Research +
@@ -129,14 +133,12 @@ export class PersonalizedFeedService {
           billId: { in: billIds },
           expiresAt: { gt: new Date() },
         },
-        select: { billId: true, relevanceExplanation: true },
+        select: { billId: true, ...EXPLANATION_SELECT },
       });
-      const byBill = new Map(
-        rows.map((r) => [r.billId, r.relevanceExplanation]),
-      );
+      const byBill = new Map(rows.map((r) => [r.billId, r]));
       return results.map((r) => ({
         ...r,
-        relevanceExplanation: byBill.get(r.billId) ?? undefined,
+        ...explanationFields(byBill.get(r.billId)),
       }));
     } catch (err) {
       this.logger.warn(

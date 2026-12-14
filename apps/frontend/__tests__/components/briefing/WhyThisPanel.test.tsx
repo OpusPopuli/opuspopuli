@@ -322,4 +322,55 @@ describe("WhyThisPanel", () => {
       ).not.toBeInTheDocument();
     });
   });
+
+  describe("receipt (#1586)", () => {
+    const RECEIPT = {
+      provenance: {
+        kind: "AI" as const,
+        promptHash: "a".repeat(64),
+        promptVersion: "v2",
+        llmModel: "qwen3.5:9b",
+        llmDigest: null,
+        generatedAt: "2026-12-01T02:00:00Z",
+      },
+      madeFrom: "Our summary of this bill, and your profile",
+    };
+
+    it("shows how the explanation was made, under the explanation", async () => {
+      const user = userEvent.setup();
+      render(
+        <WhyThisPanel
+          axisScores={{ ...baseAxes, directMaterial: 0.9 }}
+          scopeId="bill-receipt"
+          llmExplanation="Caps rent for renters in 94110."
+          receipt={RECEIPT}
+          signals={NO_SIGNALS}
+        />,
+      );
+      await user.click(screen.getByRole("button"));
+      expect(screen.getByText("How this was made")).toBeInTheDocument();
+      expect(
+        screen.getByText("Our summary of this bill, and your profile"),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/qwen3\.5:9b/)).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: /read the exact prompt/i }),
+      ).toHaveAttribute("href", `/transparency/prompts/${"a".repeat(64)}`);
+    });
+
+    it("gives the heuristic fallback no receipt: no model wrote it", async () => {
+      const user = userEvent.setup();
+      render(
+        <WhyThisPanel
+          axisScores={{ ...baseAxes, directMaterial: 0.9 }}
+          scopeId="bill-fallback"
+          llmExplanation={null}
+          receipt={RECEIPT}
+          signals={NO_SIGNALS}
+        />,
+      );
+      await user.click(screen.getByRole("button"));
+      expect(screen.queryByText("How this was made")).not.toBeInTheDocument();
+    });
+  });
 });

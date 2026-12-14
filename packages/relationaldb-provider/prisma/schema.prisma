@@ -444,17 +444,21 @@ model BillRelevanceCache {
   // ---------- LLM telemetry ----------
   /// SHA-256 of the prompt template at generation time. Lets us
   /// re-rank when the prompt is updated upstream (#745 follow-up).
-  templateHash String? @map("template_hash")
+  templateHash  String? @map("template_hash")
   /// Producing model, e.g. "ollama/qwen3.5:9b" (#1149). Without it a
   /// LLM_MODEL swap makes every cached explanation unattributable.
-  llmProvider  String? @map("llm_provider") @db.VarChar(50)
-  llmModel     String? @map("llm_model") @db.VarChar(80)
+  llmProvider   String? @map("llm_provider") @db.VarChar(50)
+  llmModel      String? @map("llm_model") @db.VarChar(80)
+  /// Prompt version (e.g. "v3") and exact model build for the receipt
+  /// (#1586). Null on rows written before it, and when nothing was generated.
+  promptVersion String? @map("prompt_version") @db.VarChar(20)
+  llmDigest     String? @map("llm_digest") @db.VarChar(80)
   /// A/B experiment variant assigned to this user for this batch run.
   /// "control" or "variant_a" / "variant_b" — see prompt-service
   /// experiments admin.
-  variantId    String? @map("variant_id") @db.VarChar(50)
-  tokensIn     Int?    @map("tokens_in")
-  tokensOut    Int?    @map("tokens_out")
+  variantId     String? @map("variant_id") @db.VarChar(50)
+  tokensIn      Int?    @map("tokens_in")
+  tokensOut     Int?    @map("tokens_out")
 
   computedAt DateTime @default(now()) @map("computed_at") @db.Timestamptz
   expiresAt  DateTime @map("expires_at") @db.Timestamptz
@@ -483,14 +487,18 @@ model PropositionRelevanceCache {
   relevanceExplanation String? @map("relevance_explanation") @db.Text
 
   // ---------- LLM telemetry (parity with BillRelevanceCache) ----------
-  templateHash String? @map("template_hash")
+  templateHash  String? @map("template_hash")
   /// Producing model, e.g. "ollama/qwen3.5:9b" (#1149). Without it a
   /// LLM_MODEL swap makes every cached explanation unattributable.
-  llmProvider  String? @map("llm_provider") @db.VarChar(50)
-  llmModel     String? @map("llm_model") @db.VarChar(80)
-  variantId    String? @map("variant_id") @db.VarChar(50)
-  tokensIn     Int?    @map("tokens_in")
-  tokensOut    Int?    @map("tokens_out")
+  llmProvider   String? @map("llm_provider") @db.VarChar(50)
+  llmModel      String? @map("llm_model") @db.VarChar(80)
+  /// Prompt version (e.g. "v3") and exact model build for the receipt
+  /// (#1586). Null on rows written before it, and when nothing was generated.
+  promptVersion String? @map("prompt_version") @db.VarChar(20)
+  llmDigest     String? @map("llm_digest") @db.VarChar(80)
+  variantId     String? @map("variant_id") @db.VarChar(50)
+  tokensIn      Int?    @map("tokens_in")
+  tokensOut     Int?    @map("tokens_out")
 
   computedAt DateTime @default(now()) @map("computed_at") @db.Timestamptz
   expiresAt  DateTime @map("expires_at") @db.Timestamptz
@@ -525,7 +533,11 @@ model RepresentativeRelevanceCache {
 
   llmProvider String? @map("llm_provider") @db.VarChar(50)
 
-  llmModel String? @map("llm_model") @db.VarChar(80)
+  llmModel      String? @map("llm_model") @db.VarChar(80)
+  /// Prompt version (e.g. "v3") and exact model build for the receipt
+  /// (#1586). Null on rows written before it, and when nothing was generated.
+  promptVersion String? @map("prompt_version") @db.VarChar(20)
+  llmDigest     String? @map("llm_digest") @db.VarChar(80)
 
   variantId String? @map("variant_id") @db.VarChar(50)
   tokensIn  Int?    @map("tokens_in")
@@ -569,7 +581,11 @@ model CommitteeRelevanceCache {
 
   llmProvider String? @map("llm_provider") @db.VarChar(50)
 
-  llmModel String? @map("llm_model") @db.VarChar(80)
+  llmModel      String? @map("llm_model") @db.VarChar(80)
+  /// Prompt version (e.g. "v3") and exact model build for the receipt
+  /// (#1586). Null on rows written before it, and when nothing was generated.
+  promptVersion String? @map("prompt_version") @db.VarChar(20)
+  llmDigest     String? @map("llm_digest") @db.VarChar(80)
 
   variantId String? @map("variant_id") @db.VarChar(50)
   tokensIn  Int?    @map("tokens_in")
