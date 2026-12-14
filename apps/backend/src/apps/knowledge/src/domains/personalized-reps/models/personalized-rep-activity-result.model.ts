@@ -1,5 +1,6 @@
 import { Field, ID, ObjectType } from '@nestjs/graphql';
 import { RepActivityAxisScoresModel } from './rep-activity-axis-scores.model';
+import { RelevanceExplanationProvenanceModel } from '../../personalized-feed/models/relevance-explanation-provenance.model';
 
 /**
  * One entry in the user's personalized rep-activity briefing (#769).
@@ -50,4 +51,8 @@ export class PersonalizedRepActivityResultModel {
    */
   @Field({ nullable: true })
   relevanceExplanation?: string;
+
+  /** How `relevanceExplanation` was made, for its receipt (#1586). */
+  @Field(() => RelevanceExplanationProvenanceModel, { nullable: true })
+  relevanceExplanationProvenance?: RelevanceExplanationProvenanceModel;
 }

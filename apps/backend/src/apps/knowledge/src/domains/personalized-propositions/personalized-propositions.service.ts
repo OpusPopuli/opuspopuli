@@ -6,6 +6,10 @@ import {
   PropositionScoringService,
   type RankableProposition,
 } from './proposition-scoring.service';
+import {
+  EXPLANATION_SELECT,
+  explanationFields,
+} from '../personalized-feed/explanation-provenance';
 
 /**
  * Column projection for the propositions ranker. Hoisted so the SQL
@@ -230,19 +234,13 @@ export class PersonalizedPropositionsService {
         userId,
         propositionId: { in: scored.map((s) => s.propositionId) },
       },
-      select: {
-        propositionId: true,
-        relevanceExplanation: true,
-      },
+      select: { propositionId: true, ...EXPLANATION_SELECT },
     });
-    const explanationByPropId = new Map(
-      cacheRows.map((r) => [r.propositionId, r.relevanceExplanation]),
-    );
+    const rowByPropId = new Map(cacheRows.map((r) => [r.propositionId, r]));
 
     return scored.map((s) => ({
       ...s,
-      relevanceExplanation:
-        explanationByPropId.get(s.propositionId) ?? undefined,
+      ...explanationFields(rowByPropId.get(s.propositionId)),
     }));
   }
 
