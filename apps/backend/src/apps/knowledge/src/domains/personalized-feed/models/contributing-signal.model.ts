@@ -16,9 +16,9 @@ import { Field, ObjectType, registerEnumType } from '@nestjs/graphql';
  *   `key` is the tag slug itself (e.g. "housing", "climate") — the
  *   frontend falls back to the raw slug when no i18n label exists
  *   so per-region tag taxonomies don't break the UI.
- * - `ACTIONABILITY` — a temporal/process signal that the bill has a
- *   near-term vote, hearing, or comment window (e.g.
- *   `within_30_days`).
+ * - `ACTIONABILITY` — a temporal/process signal: how recently the bill
+ *   last had legislative action, or that one is scheduled (e.g.
+ *   `within_30_days`). Not an open window; that waits on #753.
  */
 export enum SignalType {
   FLAG = 'flag',

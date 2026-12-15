@@ -98,6 +98,23 @@ const FABRICATED_BILL_CITATION =
   /\b(AB|SB|HR|HRES|S\.J\.\s*Res|Proposition|Prop\.?|Measure)\s*\d+\w*\b/i;
 
 /**
+ * Claims of an open or upcoming window to act. The prompt gets only a
+ * count of bills with legislative action in the last 60 days or an action
+ * scheduled (`scoreActionability`: recency of the last action, a stand-in
+ * until #753), so no vote, hearing, comment window or deadline is known to
+ * be open. briefing-summary v2 forbids the claim; v1 asked for it, and the
+ * model obliged (#1452). EN and ES.
+ */
+const UNVERIFIED_WINDOW_CLAIMS: RegExp[] = [
+  /\bcomment (windows?|periods?)\b/i,
+  /\b(next|coming) (~\s*)?\d+ days\b/i,
+  /\bupcoming (votes?|hearings?|deadlines?)\b/i,
+  /\bventanas? de comentarios?\b/i,
+  /\bper[ií]odos? de comentarios?\b/i,
+  /\bpr[oó]xim[oa]s \d+ d[ií]as\b/i,
+];
+
+/**
  * Independent backstop on LLM-generated briefing summaries. Runs after
  * the prompt template has already instructed the model with HARD
  * CONSTRAINTS — this layer assumes the prompt is correctly authored and
@@ -154,6 +171,14 @@ export class BriefingSummaryValidatorService {
     if (FABRICATED_BILL_CITATION.test(trimmed)) {
       this.logger.debug(
         'Dropped briefing summary: fabricated bill citation (prompt does not provide bill numbers)',
+      );
+      return { valid: false, rejectionReason: 'fabricated-claim' };
+    }
+
+    const windowClaim = UNVERIFIED_WINDOW_CLAIMS.find((p) => p.test(trimmed));
+    if (windowClaim) {
+      this.logger.debug(
+        `Dropped briefing summary: unverified window claim (${windowClaim.source})`,
       );
       return { valid: false, rejectionReason: 'fabricated-claim' };
     }

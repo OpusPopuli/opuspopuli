@@ -69,11 +69,9 @@ export interface BriefingGreetingData {
  * past 30 days (or is scheduled ahead), 0.5 for 30–60 days ago, and 0
  * beyond that (`ScoringService.scoreActionability`: recency of
  * `lastActionDate`, a stand-in for an open window until #753). It is not
- * upcoming action, and the receipt says so. We treat 0.5 as the threshold
- * (Phase 2 will swap to the precise `contributingSignals` actionability
- * entry once #750 lands). Counts answers the issue's AC: "callout for
- * the most urgent item — `{N} bills, including 1 with a vote in the
- * next 30 days`".
+ * upcoming action, and the greeting, the receipt and the prompt all say so
+ * (#1452). We treat 0.5 as the threshold (Phase 2 will swap to the precise
+ * `contributingSignals` actionability entry once #750 lands).
  */
 const URGENT_ACTIONABILITY_THRESHOLD = 0.5;
 export function useBriefingGreetingData(): BriefingGreetingData {
