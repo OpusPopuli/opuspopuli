@@ -18,6 +18,7 @@ import type {
   IGpuLaneDispatcher,
   GpuLaneEndpoint,
 } from "@opuspopuli/common";
+import { passThrough } from "./pass-through.js";
 import type { GpuLane } from "./lane-metrics.js";
 import { OllamaLLMProvider, assertPromptFits } from "./ollama.provider.js";
 import { sharedHostMemoryGate } from "./host-memory-gate.js";
@@ -43,12 +44,7 @@ export function withLaneQueue(
     // second job shape nothing exercises.
     chat: (messages: ChatMessage[], options?: GenerateOptions) =>
       provider.chat(messages, options),
-    generateStream: (prompt: string, options?: GenerateOptions) =>
-      provider.generateStream(prompt, options),
-    getName: () => provider.getName(),
-    getModelName: () => provider.getModelName(),
-    getModelDigest: () => provider.getModelDigest(),
-    isAvailable: () => provider.isAvailable(),
+    ...passThrough(provider),
   };
 }
 

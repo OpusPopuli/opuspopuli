@@ -115,6 +115,17 @@ Ask a question and verify the new model is being used. Check the logs for:
 
 - **Only the tag is pinned, not the digest.** `ollama pull` on an existing
   tag can silently change the model weights behind an unchanged config.
+  Every AI output records the digest of the weights that produced it, so a
+  changed build is visible on its receipt, and the region's generated
+  outputs (summaries, bios, analyses, civics) regenerate under it.
+- **The recorded digest is the weights file's sha256** (#1591): the blob the
+  `FROM` line of `ollama show --modelfile <tag>` names. Check a receipt with
+  `shasum -a 256 ~/.ollama/models/blobs/sha256-<digest>`. It is *not* the
+  `ID`/`digest` that `ollama list` and `/api/tags` print — that hashes
+  Ollama's manifest, which the registry can change without touching the
+  weights. Rows recorded before #1591 carried the manifest digest; the
+  region-worker and knowledge service relabel those once at startup when the
+  installed manifest still matches.
 - **Cached AI outputs don't all record the producing model.** Relevance
   explanations and briefing summaries generated under the old model are
   served until their TTL expires, and some cache rows can't attribute their

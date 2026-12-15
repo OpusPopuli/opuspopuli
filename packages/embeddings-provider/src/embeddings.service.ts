@@ -80,6 +80,14 @@ export class EmbeddingsService {
   }
 
   /**
+   * LEGACY: the digest vectors recorded before #1591, for the one-time
+   * relabel only (see IEmbeddingProvider.getManifestDigest).
+   */
+  async getManifestDigest(): Promise<string | undefined> {
+    return this.provider.getManifestDigest?.();
+  }
+
+  /**
    * Get provider information
    */
   getProviderInfo() {

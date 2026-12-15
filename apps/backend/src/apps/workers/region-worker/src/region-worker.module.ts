@@ -3,6 +3,8 @@ import { ConfigModule } from '@nestjs/config';
 import { LoggingModule } from '@opuspopuli/logging-provider';
 import { SecretsModule } from '@opuspopuli/secrets-provider';
 import { regionConfig } from '@opuspopuli/config-provider';
+import { LLMModule } from '@opuspopuli/llm-provider';
+import { EmbeddingsModule } from '@opuspopuli/embeddings-provider';
 
 import { RegionDomainModule } from 'src/apps/region/src/domains/region.module';
 import { DbModule } from 'src/db/db.module';
@@ -32,6 +34,7 @@ import {
   RepresentativeBioProcessor,
 } from './representative-output.processors';
 import { QueueDepthMetricsService } from './queue-depth-metrics.service';
+import { RegionModelDigestRelabelService } from './model-digest-relabel.service';
 import { GpuLaneModule } from 'src/common/gpu-lane/gpu-lane.module';
 
 @Module({
@@ -46,6 +49,10 @@ import { GpuLaneModule } from 'src/common/gpu-lane/gpu-lane.module';
     DbModule.forRoot(),
     SecretsModule,
     RegionDomainModule,
+    // The same module instances RegionDomainModule imports — here so the
+    // digest relabel (#1591) can inject the lanes and embeddings directly.
+    LLMModule,
+    EmbeddingsModule,
     MetricsModule.forRoot({ serviceName: 'region-worker' }),
     // Batch inference waits its turn for the GPU on the endpoint's lane queue
     // (S7). Worker modules only: an API process must not bind it.
@@ -88,6 +95,8 @@ import { GpuLaneModule } from 'src/common/gpu-lane/gpu-lane.module';
     CommitteeDescriptionProcessor,
     ActivitySummaryProcessor,
     QueueDepthMetricsService,
+    // Must finish before any processor starts — see the service.
+    RegionModelDigestRelabelService,
   ],
 })
 export class RegionWorkerModule {}

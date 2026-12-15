@@ -24,6 +24,7 @@ describe("withLaneMetrics (M2)", () => {
       getName: () => "Ollama",
       getModelName: () => "nemotron-3.5-lightning:30b-a3b",
       getModelDigest: () => Promise.resolve("sha256:abc"),
+      getManifestDigest: () => Promise.resolve("manifest"),
       generate: () => Promise.resolve({ text: "ok", ...result }),
       chat: () => Promise.resolve({ text: "ok", ...result }),
       generateStream: async function* () {
@@ -235,6 +236,7 @@ describe("withLaneMetrics (M2)", () => {
     expect(wrapped.getName()).toBe("Ollama");
     expect(wrapped.getModelName()).toBe("nemotron-3.5-lightning:30b-a3b");
     await expect(wrapped.getModelDigest()).resolves.toBe("sha256:abc");
+    await expect(wrapped.getManifestDigest?.()).resolves.toBe("manifest");
     await expect(wrapped.isAvailable()).resolves.toBe(true);
 
     const chunks: string[] = [];

@@ -871,6 +871,91 @@ describe("OllamaLLMProvider", () => {
     });
   });
 
+  describe("model digests (#1591)", () => {
+    const WEIGHTS = "5c19f628" + "a".repeat(56);
+    const shown = (modelfile: unknown) => ({
+      ok: true,
+      json: () => Promise.resolve({ modelfile }),
+    });
+    const modelfile =
+      "# FROM llama3.2:latest\n\n" +
+      `FROM /root/.ollama/models/blobs/sha256-${WEIGHTS}\n` +
+      'TEMPLATE """{{ .Prompt }}"""\n';
+
+    it("records the weights blob from /api/show, asked once", async () => {
+      mockFetch.mockResolvedValueOnce(shown(modelfile));
+
+      await expect(provider.getModelDigest()).resolves.toBe(WEIGHTS);
+      await expect(provider.getModelDigest()).resolves.toBe(WEIGHTS);
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toBe("http://localhost:11434/api/show");
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(init.body)).toEqual({ model: "llama3.2" });
+    });
+
+    it("never asks /api/tags for it — that is the manifest", async () => {
+      mockFetch.mockResolvedValueOnce(shown(modelfile));
+      await provider.getModelDigest();
+      expect(mockFetch.mock.calls[0][0]).not.toContain("/api/tags");
+    });
+
+    it("is undefined when the modelfile names no blob", async () => {
+      mockFetch.mockResolvedValueOnce(shown("FROM llama3.2:latest"));
+      await expect(provider.getModelDigest()).resolves.toBeUndefined();
+    });
+
+    it("is undefined when /api/show fails, rather than throwing — and asks again next time", async () => {
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
+      await expect(provider.getModelDigest()).resolves.toBeUndefined();
+
+      mockFetch.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+      await expect(provider.getModelDigest()).resolves.toBeUndefined();
+
+      // A blip is not an answer: Ollama starting after the worker must not
+      // leave the digest unknown for the life of the process.
+      mockFetch.mockResolvedValueOnce(shown(modelfile));
+      await expect(provider.getModelDigest()).resolves.toBe(WEIGHTS);
+    });
+
+    it("caches a definite 'names no blob' answer", async () => {
+      mockFetch.mockResolvedValueOnce(shown("FROM llama3.2:latest"));
+      await provider.getModelDigest();
+      await expect(provider.getModelDigest()).resolves.toBeUndefined();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("exposes the legacy manifest digest separately, from /api/tags", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            models: [
+              { name: "qwen3.5:9b", digest: "sha256:other" },
+              { name: "llama3.2:latest", digest: "sha256:E7A64FF1" },
+            ],
+          }),
+      });
+
+      await expect(provider.getManifestDigest()).resolves.toBe("e7a64ff1");
+      expect(mockFetch.mock.calls[0][0]).toBe(
+        "http://localhost:11434/api/tags",
+      );
+    });
+
+    it("has no manifest digest when the tag is unlisted or Ollama fails", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ models: [] }),
+      });
+      await expect(provider.getManifestDigest()).resolves.toBeUndefined();
+
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+      await expect(provider.getManifestDigest()).resolves.toBeUndefined();
+    });
+  });
+
   describe("generateStream", () => {
     it("should yield tokens from stream", async () => {
       const mockReader = {

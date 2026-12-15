@@ -76,8 +76,18 @@ export interface IEmbeddingProvider {
    * pull under the same tag re-embeds (propositions Phase B). Optional: an
    * in-process model is identified by its name alone. Never throws; undefined
    * when unknown.
+   *
+   * The sha256 of the weights file as bare hex, not of Ollama's manifest
+   * (#1591) — see `ILLMProvider.getModelDigest`.
    */
   getModelDigest?(): Promise<string | undefined>;
+
+  /**
+   * LEGACY — only for the one-time relabel of vectors recorded before #1591,
+   * whose digest was Ollama's manifest digest. See
+   * `ILLMProvider.getManifestDigest`. Never record this as a digest.
+   */
+  getManifestDigest?(): Promise<string | undefined>;
 }
 
 /**

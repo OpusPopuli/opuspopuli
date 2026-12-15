@@ -6,6 +6,10 @@ import {
   createCircuitBreaker,
   DEFAULT_CIRCUIT_CONFIGS,
   CircuitBreakerHealth,
+  manifestDigestFromTags,
+  ollamaTagKey,
+  weightsDigestFromModelfile,
+  type OllamaTagsResponse,
 } from "@opuspopuli/common";
 
 /**
@@ -53,12 +57,6 @@ const MODEL_DIMENSIONS: Readonly<Record<string, number>> = {
  */
 function normalizeModelName(model: string): string {
   return model.trim().toLowerCase().split(":")[0];
-}
-
-/** `foo` and `foo:latest` are the same model to Ollama; compare them that way. */
-function withDefaultTag(model: string): string {
-  const name = model.trim().toLowerCase();
-  return name.includes(":") ? name : `${name}:latest`;
 }
 
 function dimensionsForModel(model: string): number {
@@ -235,31 +233,27 @@ export class OllamaEmbeddingProvider implements IEmbeddingProvider {
   private modelDigest: string | null | undefined;
 
   /**
-   * The digest Ollama reports for this model's tag. A pull under the same
-   * tag changes it, so a vector records which weights made it. Undefined when
-   * Ollama cannot be asked or does not list the model — never throws.
+   * The sha256 of the weights blob behind this model's tag, as bare hex — so
+   * a vector records which weights made it, and a pull of new weights under
+   * the same tag re-embeds. Read from the `/api/show` modelfile's `FROM` line,
+   * NOT the `/api/tags` digest, which hashes Ollama's manifest and can change
+   * with the weights unchanged (#1591). Undefined when Ollama cannot be asked
+   * or the modelfile names no blob — never the manifest digest, never throws.
    *
-   * Only an ANSWER is cached (a digest, or a definite "not listed"): a failed
-   * lookup is retried next call, so one Ollama blip at first use does not
-   * switch the digest axis off — and write null digests — for the life of
+   * Only an ANSWER is cached (a digest, or a definite "names no blob"): a
+   * failed lookup is retried next call, so one Ollama blip at first use does
+   * not switch the digest axis off — and write null digests — for the life of
    * the process.
    */
   async getModelDigest(): Promise<string | undefined> {
     if (this.modelDigest !== undefined) return this.modelDigest ?? undefined;
     try {
-      const response = await this.fetchFn(`${this.baseUrl}/api/tags`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = (await response.json()) as {
-        models?: { name?: string; digest?: string }[];
-      };
-      const want = withDefaultTag(this.model);
-      const match = (data.models ?? []).find(
-        (m) => typeof m.name === "string" && withDefaultTag(m.name) === want,
-      );
-      // Normalise: Ollama has used both `sha256:` and `sha256-` prefixes.
-      this.modelDigest = match?.digest
-        ? match.digest.replace(/^sha256[:-]/, "")
-        : null;
+      const data = await this.ollamaJson<{ modelfile?: unknown }>("/api/show", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: this.model }),
+      });
+      this.modelDigest = weightsDigestFromModelfile(data.modelfile) ?? null;
     } catch (error) {
       this.logger.warn(
         `Could not resolve the digest of ${this.model}: ${(error as Error).message}`,
@@ -267,6 +261,30 @@ export class OllamaEmbeddingProvider implements IEmbeddingProvider {
       return undefined;
     }
     return this.modelDigest ?? undefined;
+  }
+
+  /**
+   * LEGACY: the `/api/tags` manifest digest that vectors recorded before
+   * #1591. Read only by the one-time relabel — see
+   * `IEmbeddingProvider.getManifestDigest`. Never throws.
+   */
+  async getManifestDigest(): Promise<string | undefined> {
+    try {
+      const data = await this.ollamaJson<OllamaTagsResponse>("/api/tags");
+      return manifestDigestFromTags(data, this.model);
+    } catch (error) {
+      this.logger.warn(
+        `Could not resolve the manifest digest of ${this.model}: ${(error as Error).message}`,
+      );
+      return undefined;
+    }
+  }
+
+  /** An Ollama metadata endpoint's JSON; throws on a non-2xx. */
+  private async ollamaJson<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await this.fetchFn(`${this.baseUrl}${path}`, init);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return (await response.json()) as T;
   }
 
   getDimensions(): number {
@@ -445,8 +463,8 @@ export class OllamaEmbeddingProvider implements IEmbeddingProvider {
     // Ollama treats a bare name as `:latest`, so `nomic-embed-text-v2-moe` and
     // `nomic-embed-text-v2-moe:latest` are the same model. Comparing raw
     // strings would reject a correctly-pulled model over a tag spelling.
-    const want = withDefaultTag(this.model);
-    if (installed.some((name) => withDefaultTag(name) === want)) {
+    const want = ollamaTagKey(this.model);
+    if (installed.some((name) => ollamaTagKey(name) === want)) {
       this.logger.log(`Ollama model "${this.model}" is available`);
       return;
     }

@@ -12,6 +12,7 @@ import { ConfigModule } from '@nestjs/config';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggingModule } from '@opuspopuli/logging-provider';
+import { LLMModule } from '@opuspopuli/llm-provider';
 import depthLimit from 'graphql-depth-limit';
 import { createQueryComplexityPlugin } from 'src/common/graphql/query-complexity.plugin';
 
@@ -20,6 +21,7 @@ import { PersonalizedFeedModule } from './domains/personalized-feed/personalized
 import { PersonalizedPropositionsModule } from './domains/personalized-propositions/personalized-propositions.module';
 import { BriefingSummaryModule } from './domains/briefing-summary/briefing-summary.module';
 import { PersonalizedRepsModule } from './domains/personalized-reps/personalized-reps.module';
+import { KnowledgeModelDigestRelabelService } from './domains/model-digest-relabel.service';
 
 import configuration from 'src/config';
 import relationaldbConfig from 'src/config/relationaldb.config';
@@ -76,13 +78,15 @@ import { MetricsModule } from 'src/common/metrics';
     PersonalizedPropositionsModule,
     PersonalizedRepsModule,
     BriefingSummaryModule,
+    // For the digest relabel (#1591) — the same instance the domain modules use.
+    LLMModule,
     HealthModule.forRoot({
       serviceName: 'knowledge-service',
       hasDatabase: true,
     }),
     MetricsModule.forRoot({ serviceName: 'knowledge-service' }),
   ],
-  providers: SHARED_PROVIDERS,
+  providers: [...SHARED_PROVIDERS, KnowledgeModelDigestRelabelService],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

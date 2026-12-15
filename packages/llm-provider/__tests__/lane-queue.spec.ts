@@ -24,6 +24,7 @@ describe("withLaneQueue (S7)", () => {
     getName: () => "Ollama",
     getModelName: () => "nemotron",
     getModelDigest: () => Promise.resolve("sha256:abc"),
+    getManifestDigest: () => Promise.resolve("manifest"),
     generate: jest.fn().mockResolvedValue({ text: "direct" }),
     chat: jest.fn().mockResolvedValue({ text: "chat" }),
     generateStream: async function* () {
@@ -127,6 +128,27 @@ describe("withLaneQueue (S7)", () => {
 
     expect(provider.chat).toHaveBeenCalled();
     expect(dispatcher.generate).not.toHaveBeenCalled();
+  });
+
+  it("passes both digests through, never via the queue", async () => {
+    const dispatcher = { register: jest.fn(), generate: jest.fn() };
+    const queued = withLaneQueue(provider, dispatcher, "analysis", endpoint);
+
+    await expect(queued.getModelDigest()).resolves.toBe("sha256:abc");
+    await expect(queued.getManifestDigest?.()).resolves.toBe("manifest");
+    expect(dispatcher.generate).not.toHaveBeenCalled();
+  });
+
+  it("has no manifest digest when the provider has none", async () => {
+    const bare = { ...provider, getManifestDigest: undefined };
+    const queued = withLaneQueue(
+      bare as unknown as ILLMProvider,
+      { register: jest.fn(), generate: jest.fn() },
+      "analysis",
+      endpoint,
+    );
+
+    await expect(queued.getManifestDigest?.()).resolves.toBeUndefined();
   });
 });
 
