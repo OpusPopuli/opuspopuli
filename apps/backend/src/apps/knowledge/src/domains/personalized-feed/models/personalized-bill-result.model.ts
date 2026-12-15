@@ -17,7 +17,10 @@ export class AxisScoresModel {
   @Field()
   valuesAlignment!: number;
 
-  /** Axis 3: is there a vote / comment window the user can affect now? */
+  /**
+   * Axis 3: recency of the bill's last action (1.0 within 30 days or
+   * scheduled, 0.5 within 60). A stand-in for an open window until #753.
+   */
   @Field()
   actionability!: number;
 

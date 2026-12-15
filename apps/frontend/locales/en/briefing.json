@@ -22,11 +22,11 @@
     },
     "mission": "Self-governance shows up as hearings, comment windows, and votes you can influence — when you know they're happening. Here's your opportunity.",
     "summary": "Below: {{billCount}} bills, {{repCount}} representatives, {{committeeCount}} committees, and {{propositionCount}} propositions matched to the signals you've shared.",
-    "urgentCallout_one": "{{count}} of the bills has action you can influence in the next 30 days.",
-    "urgentCallout_other": "{{count}} of the bills have action you can influence in the next 30 days.",
+    "urgentCallout_one": "{{count}} of the bills has had legislative action in the last 60 days, or has an action scheduled.",
+    "urgentCallout_other": "{{count}} of the bills have had legislative action in the last 60 days, or have an action scheduled.",
     "madeFrom": {
-      "named": "How many items this briefing holds, how many of its bills moved in the last 60 days, why the top bill ranked first, and your first name — nothing else from your profile",
-      "noName": "How many items this briefing holds, how many of its bills moved in the last 60 days, and why the top bill ranked first — no details from your profile"
+      "named": "How many items this briefing holds, how many of its bills had action in the last 60 days or have one scheduled, why the top bill ranked first, and your first name — nothing else from your profile",
+      "noName": "How many items this briefing holds, how many of its bills had action in the last 60 days or have one scheduled, and why the top bill ranked first — no details from your profile"
     }
   },
   "section": {
@@ -83,7 +83,7 @@
     "toggleClose": "Hide reason",
     "axisDirectMaterial": "Touches your money, rights, health, or services.",
     "axisValuesAlignment": "Aligns with topics you said you care about.",
-    "axisActionability": "Has a vote or comment window you can influence soon.",
+    "axisActionability": "Had legislative action in the last 60 days, or has an action scheduled.",
     "placeholderFor745": "We'll write you a plain-language sentence here once the LLM explanation pipeline ships.",
     "scoreLabel": "Relevance",
     "signalsHeading": "Signals that contributed",

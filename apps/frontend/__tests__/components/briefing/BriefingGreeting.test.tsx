@@ -125,7 +125,7 @@ describe("BriefingGreeting", () => {
   describe("LLM summary fallback (#849 Phase 2)", () => {
     it("renders the LLM paragraph in place of the template when llmSummary is supplied", () => {
       const llm =
-        "Welcome back, Rodney. Below are 5 bills and 7 reps matched to your signals — 3 of the bills have a comment window opening within the next 30 days.";
+        "Welcome back, Rodney. Below are 5 bills and 7 reps matched to your signals — 3 of the bills had legislative action in the last 60 days.";
       render(
         <BriefingGreeting
           firstName="Rodney"
@@ -274,7 +274,11 @@ describe("BriefingGreeting", () => {
         />,
       );
       // Singular: "1 ... has action"
-      expect(screen.getByText(/1.*has action/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /1 of the bills has had legislative action in the last 60 days/i,
+        ),
+      ).toBeInTheDocument();
     });
 
     it("renders the plural form when multiple bills are urgent", () => {
@@ -286,7 +290,11 @@ describe("BriefingGreeting", () => {
           nowHour={10}
         />,
       );
-      expect(screen.getByText(/3.*have action/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /3 of the bills have had legislative action in the last 60 days/i,
+        ),
+      ).toBeInTheDocument();
     });
 
     it("hides the callout entirely when urgentBillCount is 0", () => {
@@ -299,7 +307,7 @@ describe("BriefingGreeting", () => {
         />,
       );
       expect(
-        screen.queryByText(/action you can influence/i),
+        screen.queryByText(/legislative action in the last 60 days/i),
       ).not.toBeInTheDocument();
     });
   });
