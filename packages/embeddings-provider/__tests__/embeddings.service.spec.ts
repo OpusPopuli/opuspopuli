@@ -121,6 +121,21 @@ describe("EmbeddingsService", () => {
     });
   });
 
+  describe("digests", () => {
+    it("delegates both digests to the provider that has them", async () => {
+      mockProvider.getModelDigest = jest.fn().mockResolvedValue("weights");
+      mockProvider.getManifestDigest = jest.fn().mockResolvedValue("manifest");
+
+      await expect(service.getModelDigest()).resolves.toBe("weights");
+      await expect(service.getManifestDigest()).resolves.toBe("manifest");
+    });
+
+    it("is undefined for a provider with neither (in-process models)", async () => {
+      await expect(service.getModelDigest()).resolves.toBeUndefined();
+      await expect(service.getManifestDigest()).resolves.toBeUndefined();
+    });
+  });
+
   describe("getProviderInfo", () => {
     it("should return provider information", () => {
       const info = service.getProviderInfo();

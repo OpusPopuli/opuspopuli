@@ -211,7 +211,8 @@ as it stood at a point in time.
 ### Provenance spine — 🟡 partial
 
 End state: **every AI output row** records source refs, `promptHash`,
-`promptVersion`, model (name + digest), and generation timestamp — the
+`promptVersion`, model (name + weights digest — the sha256 of the GGUF,
+not of Ollama's manifest, #1591), and generation timestamp — the
 column set the civics-extraction path already ships — plus a source-text
 hash binding claims to the text version they cite. History is
 supersession-based (the Minutes pattern): updates create versions, nothing

@@ -191,8 +191,28 @@ export interface ILLMProvider {
    * Returns `undefined` when the provider cannot determine it. Callers must
    * record that as "unknown" rather than omitting the field — a missing
    * digest and an unrecorded one are different claims.
+   *
+   * The sha256 of the weights FILE, as bare hex (#1591) — so `shasum -a 256`
+   * of the GGUF reproduces it. For Ollama that is the blob the `/api/show`
+   * modelfile's `FROM` line names, NOT the `/api/tags` digest: that one
+   * hashes Ollama's manifest, which the registry can change while the weights
+   * stay the same. See `weightsDigestFromModelfile` in `@opuspopuli/common`.
    */
   getModelDigest(): Promise<string | undefined>;
+
+  /**
+   * LEGACY — only for the one-time relabel of rows recorded before #1591.
+   *
+   * The digest those rows recorded as their model digest: for Ollama, the
+   * sha256 of the tag's manifest (`/api/tags`). A row carrying the live
+   * manifest digest was made by the weights `getModelDigest()` returns now,
+   * because that manifest's model layer IS those weights — so it can be
+   * relabelled without regenerating it. Never record this as a digest.
+   *
+   * Optional: a provider that never recorded anything else omits it.
+   * Never throws; undefined when unknown.
+   */
+  getManifestDigest?(): Promise<string | undefined>;
 
   /**
    * Generate text completion from a prompt

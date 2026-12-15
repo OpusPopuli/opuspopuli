@@ -10,6 +10,7 @@ import {
   type GenerateResult,
   type MetricsObserver,
 } from "@opuspopuli/common";
+import { passThrough } from "./pass-through.js";
 
 /** Which lane a provider belongs to, used as the `lane` label. */
 export type GpuLane = "analysis" | "ingestion";
@@ -121,15 +122,10 @@ export function withLaneMetrics(
         record(result);
         return result;
       }),
-    // Delegated unmeasured. A stream yields tokens and never returns a
-    // GenerateResult, so Ollama's phase durations — which arrive in the
-    // final non-streaming payload — are not available on this path. Counting
-    // it as a zero-duration request would understate every average.
-    generateStream: (prompt: string, options?: GenerateOptions) =>
-      provider.generateStream(prompt, options),
-    getName: () => provider.getName(),
-    getModelName: () => provider.getModelName(),
-    getModelDigest: () => provider.getModelDigest(),
-    isAvailable: () => provider.isAvailable(),
+    // Delegated unmeasured, with the rest. A stream yields tokens and never
+    // returns a GenerateResult, so Ollama's phase durations — which arrive in
+    // the final non-streaming payload — are not available on this path.
+    // Counting it as a zero-duration request would understate every average.
+    ...passThrough(provider),
   };
 }

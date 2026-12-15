@@ -27,7 +27,9 @@ export interface SkipKeyInputs {
   promptHash: string;
   /**
    * Resolved digest of the model weights (#1281), not the tag — `ollama pull`
-   * can change the weights behind an unchanged tag.
+   * can change the weights behind an unchanged tag. The sha256 of the weights
+   * file itself, not of Ollama's manifest (#1591): a manifest can change with
+   * the weights unchanged, and must not make every output stale.
    */
   modelDigest: string;
   /**

@@ -31,6 +31,13 @@ export { supportRatio, MIN_SUPPORT } from "./claim-support.js";
 export { escapeRegExp } from "./escape-regexp.js";
 export { boundedReason, withStage, UNBOUNDED_REASON } from "./with-stage.js";
 export { buildSkipKey, laneJobId, stableHash } from "./skip-key.js";
+export {
+  manifestDigestFromTags,
+  normaliseDigest,
+  ollamaTagKey,
+  weightsDigestFromModelfile,
+} from "./ollama-digest.js";
+export type { OllamaTagsResponse } from "./ollama-digest.js";
 export { createBulkDownloadScope } from "./bulk-download-scope.js";
 export type {
   BulkDownloadScope,

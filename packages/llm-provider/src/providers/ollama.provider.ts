@@ -9,8 +9,11 @@ import {
   GenerateResult,
   ILLMProvider,
   LLMError,
+  manifestDigestFromTags,
   PromptTooLargeError,
+  weightsDigestFromModelfile,
   type LlmPhaseDurations,
+  type OllamaTagsResponse,
 } from "@opuspopuli/common";
 import {
   HostMemoryUnavailableError,
@@ -442,13 +445,23 @@ export class OllamaLLMProvider implements ILLMProvider {
   }
 
   /**
-   * Content digest of the weights behind `config.model`.
+   * Content digest of the weights behind `config.model` — the sha256 of the
+   * GGUF blob, as bare hex (#1591).
    *
-   * Read from `/api/tags`, NOT `/api/show` — the digest lives on the manifest
-   * listing and `show` does not return it. Resolved at most once per process:
-   * the weights behind a tag can only change via `ollama pull`, which does not
-   * happen mid-run, and paying an HTTP round-trip per generation to learn a
-   * value that cannot move would be a poor trade.
+   * Read from the `/api/show` modelfile, whose `FROM` line names the weights
+   * blob (Ollama names every blob by its own sha256). NOT the `/api/tags`
+   * digest: that hashes Ollama's manifest, which changed under an unchanged
+   * GGUF between our pull and the registry's copy, and which no reader can
+   * check against the weights file. When the blob cannot be found the answer
+   * is unknown — never the manifest digest instead.
+   *
+   * An ANSWER is resolved at most once per process: the weights behind a tag
+   * can only change via `ollama pull`, which does not happen mid-run, and
+   * paying an HTTP round-trip per generation to learn a value that cannot
+   * move would be a poor trade. A failed lookup is NOT an answer and is
+   * retried next call — the region-worker asks at boot (#1591), when Ollama
+   * may still be starting, and one blip there must not record "unknown" for
+   * the life of the process.
    *
    * Returns `undefined` rather than throwing. A provenance stamp is not worth
    * failing a generation over — the caller records "unknown", which is an
@@ -460,29 +473,70 @@ export class OllamaLLMProvider implements ILLMProvider {
     if (this.modelDigest !== null) return this.modelDigest;
 
     try {
-      const response = await this.fetchWithTimeout(
-        `${this.config.url}/api/tags`,
-        { method: "GET" },
-        this.requestTimeoutMs,
+      const body = await this.ollamaJson<{ modelfile?: unknown }>(
+        "/api/show",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: this.config.model }),
+        },
         "getModelDigest",
       );
-      const body = (await response.json()) as {
-        models?: Array<{ name?: string; digest?: string }>;
-      };
-      const match = body.models?.find((m) => m.name === this.config.model);
-      // Normalise: ollama has used both `sha256:` and `sha256-` prefixes.
-      this.modelDigest = match?.digest
-        ? match.digest.replace(/^sha256[:-]/, "")
-        : undefined;
+      this.modelDigest = weightsDigestFromModelfile(body.modelfile);
+      if (!this.modelDigest) {
+        this.logger.warn(
+          `No weights blob in the modelfile of ${this.config.model}; ` +
+            `provenance will record its digest as unknown`,
+        );
+      }
     } catch (error) {
       this.logger.warn(
         `Could not resolve model digest for ${this.config.model}; ` +
           `provenance will record it as unknown: ${(error as Error).message}`,
       );
-      this.modelDigest = undefined;
+      return undefined;
     }
 
     return this.modelDigest;
+  }
+
+  /**
+   * LEGACY: the `/api/tags` manifest digest, which rows recorded as their
+   * model digest before #1591. Read only by the one-time relabel that moves
+   * those rows to the weights digest — see `ILLMProvider.getManifestDigest`.
+   * Not cached: it is asked once, at startup.
+   */
+  async getManifestDigest(): Promise<string | undefined> {
+    try {
+      const body = await this.ollamaJson<OllamaTagsResponse>(
+        "/api/tags",
+        { method: "GET" },
+        "getManifestDigest",
+      );
+      return manifestDigestFromTags(body, this.config.model);
+    } catch (error) {
+      this.logger.warn(
+        `Could not resolve the manifest digest for ${this.config.model}: ` +
+          `${(error as Error).message}`,
+      );
+      return undefined;
+    }
+  }
+
+  /** GET/POST an Ollama metadata endpoint and parse its JSON; throws on a non-2xx. */
+  private async ollamaJson<T>(
+    path: string,
+    init: RequestInit,
+    operation: string,
+  ): Promise<T> {
+    const response = await this.fetchWithTimeout(
+      `${this.config.url}${path}`,
+      init,
+      this.requestTimeoutMs,
+      operation,
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return (await response.json()) as T;
   }
 
   /**

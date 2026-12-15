@@ -285,13 +285,59 @@ describe("OllamaEmbeddingProvider", () => {
     });
   });
 
-  describe("getModelDigest", () => {
+  describe("getModelDigest (#1591: the weights, not the manifest)", () => {
+    const WEIGHTS = "5c19f628" + "a".repeat(56);
+    const shown = (modelfile: unknown) => ({
+      ok: true,
+      json: () => Promise.resolve({ modelfile }),
+    });
+    const modelfile =
+      "# FROM nomic-embed-text-v2-moe:latest\n\n" +
+      `FROM /root/.ollama/models/blobs/sha256-${WEIGHTS}\n` +
+      "TEMPLATE {{ .Prompt }}\n";
+
+    it("returns the weights blob from /api/show, and asks once", async () => {
+      mockFetch.mockResolvedValueOnce(shown(modelfile));
+
+      await expect(provider.getModelDigest()).resolves.toBe(WEIGHTS);
+      await expect(provider.getModelDigest()).resolves.toBe(WEIGHTS);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toBe("http://localhost:11434/api/show");
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(init.body)).toEqual({
+        model: "nomic-embed-text-v2-moe:latest",
+      });
+    });
+
+    it("is undefined, not a throw, when Ollama cannot be asked — and asks again next time", async () => {
+      mockFetch.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+      await expect(provider.getModelDigest()).resolves.toBeUndefined();
+
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+      await expect(provider.getModelDigest()).resolves.toBeUndefined();
+
+      // A blip is not an answer: the next call resolves the real digest.
+      mockFetch.mockResolvedValueOnce(shown(modelfile));
+      await expect(provider.getModelDigest()).resolves.toBe(WEIGHTS);
+    });
+
+    it("is undefined, and stays so, when the modelfile names no blob", async () => {
+      mockFetch.mockResolvedValueOnce(shown("FROM nomic-embed-text-v2-moe"));
+
+      await expect(provider.getModelDigest()).resolves.toBeUndefined();
+      await expect(provider.getModelDigest()).resolves.toBeUndefined();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("getManifestDigest (legacy, for the relabel)", () => {
     const tagged = (models: { name: string; digest?: string }[]) => ({
       ok: true,
       json: () => Promise.resolve({ models }),
     });
 
-    it("returns the configured model's digest, prefix stripped, and asks once", async () => {
+    it("returns the tag's /api/tags digest, prefix stripped", async () => {
       mockFetch.mockResolvedValueOnce(
         tagged([
           { name: "qwen3.5:9b", digest: "sha256:other" },
@@ -299,31 +345,20 @@ describe("OllamaEmbeddingProvider", () => {
         ]),
       );
 
-      await expect(provider.getModelDigest()).resolves.toBe("abc123");
-      await expect(provider.getModelDigest()).resolves.toBe("abc123");
-      expect(mockFetch).toHaveBeenCalledTimes(1);
-    });
-
-    it("is undefined, not a throw, when Ollama cannot be asked — and asks again next time", async () => {
-      mockFetch.mockRejectedValueOnce(new Error("ECONNREFUSED"));
-
-      await expect(provider.getModelDigest()).resolves.toBeUndefined();
-
-      // A blip is not an answer: the next call resolves the real digest.
-      mockFetch.mockResolvedValueOnce(
-        tagged([
-          { name: "nomic-embed-text-v2-moe:latest", digest: "sha256:abc" },
-        ]),
+      await expect(provider.getManifestDigest()).resolves.toBe("abc123");
+      expect(mockFetch.mock.calls[0][0]).toBe(
+        "http://localhost:11434/api/tags",
       );
-      await expect(provider.getModelDigest()).resolves.toBe("abc");
     });
 
-    it("is undefined when the model is not listed", async () => {
+    it("is undefined when the model is not listed or Ollama fails", async () => {
       mockFetch.mockResolvedValueOnce(
         tagged([{ name: "qwen3.5:9b", digest: "x" }]),
       );
+      await expect(provider.getManifestDigest()).resolves.toBeUndefined();
 
-      await expect(provider.getModelDigest()).resolves.toBeUndefined();
+      mockFetch.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+      await expect(provider.getManifestDigest()).resolves.toBeUndefined();
     });
   });
 
