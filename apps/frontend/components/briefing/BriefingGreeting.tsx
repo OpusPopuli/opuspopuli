@@ -20,9 +20,10 @@ export interface BriefingGreetingProps {
   readonly firstName?: string | null;
   readonly counts: BriefingCounts;
   /**
-   * Number of bills with an actionability signal urgent enough to
-   * surface as a callout (vote/comment window within 30 days). Derived
-   * by the parent from the bill feed's `contributingSignals`. Zero
+   * Number of bills with legislative action in the last 60 days, or an
+   * action scheduled (actionability >= 0.5; recency of the last action, not
+   * an open vote or comment window). Derived by the parent from the bill
+   * feed's `axisScores`. Zero
    * suppresses the urgency line; the greeting falls through to the
    * neutral summary.
    */

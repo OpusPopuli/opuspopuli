@@ -25,7 +25,7 @@ import {
 import { BriefingSummaryValidatorService } from '../../../src/apps/knowledge/src/domains/briefing-summary/briefing-summary-validator.service';
 
 const PARAGRAPH =
-  'Welcome back, Ana. The briefing below holds 5 bills, 7 representatives, 5 committees, and 1 proposition matched to your signals — 3 of the bills have a hearing, vote, or comment window opening within the next 30 days, with the top one affecting money and services directly.';
+  'Welcome back, Ana. The briefing below holds 5 bills, 7 representatives, 5 committees, and 1 proposition matched to your signals — 3 of the bills had legislative action in the last 60 days, with the top one affecting money and services directly.';
 
 const CONTEXT: BriefingSummaryContext = {
   language: 'en',
