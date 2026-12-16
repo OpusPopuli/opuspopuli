@@ -913,7 +913,10 @@ describe('representatives sync — generator lanes (S4)', () => {
     await run({ linker, description });
 
     expect(order).toEqual(['link', 'select']);
-    expect(description.selectStale).toHaveBeenCalledWith(7);
+    expect(description.selectStale).toHaveBeenCalledWith(7, {
+      regionId: 'california',
+      chambers: [],
+    });
     expect(description.generateOne.mock.calls).toEqual([['com-1']]);
   });
 });
@@ -1170,5 +1173,82 @@ describe('representatives sync — region of a record that names none', () => {
     const call = upsertRow.mock.calls[0][0];
     expect(call.create.regionId).toBe('state-one');
     expect(call.update.regionId).toBe('state-one');
+  });
+});
+
+/**
+ * #1596: a county's representatives sync did the state's committee work —
+ * linking, describing and summarising every legislative committee — so
+ * Napa's first sync, with no supervisors found, sat behind 24 committee
+ * descriptions waiting on the model. Each sync now does its own region's.
+ */
+describe("representatives sync — a region's own committees (#1596)", () => {
+  const run = async (regionId: string, chambers: string[]) => {
+    const findMany = jest.fn(async (args: { distinct?: string[] }) =>
+      args.distinct ? chambers.map((chamber) => ({ chamber })) : [],
+    );
+    const linker = { linkAll: jest.fn().mockResolvedValue(undefined) };
+    const description = {
+      selectStale: jest.fn().mockResolvedValue({ pending: [], current: 0 }),
+      generateOne: jest.fn(),
+    };
+    const activity = {
+      selectStale: jest.fn().mockResolvedValue({ pending: [], current: 0 }),
+      generateOne: jest.fn(),
+    };
+    const service = new RepresentativesSyncService(
+      {
+        representative: { findMany, count: jest.fn().mockResolvedValue(1) },
+      } as never,
+      undefined,
+      undefined,
+      linker as never,
+      description as never,
+      activity as never,
+    );
+    await service.sync(
+      {
+        fetchRepresentatives: jest.fn().mockResolvedValue([]),
+        getName: jest.fn().mockReturnValue(regionId),
+      } as never,
+      undefined,
+      regionId,
+      { regionName: 'Napa County', regionId } as never,
+      jest
+        .fn()
+        .mockResolvedValue({ processed: 0, created: 0, updated: 0 }) as never,
+      () => undefined,
+    );
+    return { findMany, linker, description, activity };
+  };
+
+  beforeEach(() => {
+    jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it("passes every committee pass the chambers this region's reps sit in", async () => {
+    const { linker, description, activity } = await run('california-napa', [
+      'Board of Supervisors',
+    ]);
+    const scope = {
+      regionId: 'california-napa',
+      chambers: ['Board of Supervisors'],
+    };
+
+    expect(linker.linkAll).toHaveBeenCalledWith(scope);
+    expect(description.selectStale).toHaveBeenCalledWith(undefined, scope);
+    expect(activity.selectStale).toHaveBeenCalledWith(undefined, scope);
+  });
+
+  it("reads the chambers from the region's current reps", async () => {
+    const { findMany } = await run('california', ['Assembly', 'Senate']);
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: { regionId: 'california', deletedAt: null },
+      select: { chamber: true },
+      distinct: ['chamber'],
+    });
   });
 });

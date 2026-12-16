@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { METRICS_OBSERVER, type MetricsObserver } from '@opuspopuli/common';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import { escapeRegExp, type Representative } from '@opuspopuli/common';
+import { CommitteeScope } from './committee-scope';
 import { BioGeneratorService } from './bio-generator.service';
 import { CommitteeSummaryGeneratorService } from './committee-summary-generator.service';
 import { LegislativeCommitteeLinkerService } from './legislative-committee-linker.service';
@@ -635,13 +636,15 @@ export class RepresentativesSyncService {
     maxReps: number | undefined,
     lane: OutputLaneDeps,
   ): Promise<number> {
+    // This region's committees, not the state's for every county (#1596).
+    const scope = await this.committeeScope(regionId);
     // Before the descriptions are selected: it creates the committees they
     // describe.
-    await this.linkCommittees();
+    await this.linkCommittees(scope);
     const [summaries, descriptions, activity] = await Promise.all([
       this.selectCommitteeSummaries(regionId, maxReps),
-      this.selectCommitteeDescriptions(maxReps),
-      this.selectActivitySummaries(),
+      this.selectCommitteeDescriptions(maxReps, scope),
+      this.selectActivitySummaries(scope),
     ]);
     const tracker = this.repTracker(
       'summaries',
@@ -672,10 +675,23 @@ export class RepresentativesSyncService {
     return summaries.pending.length + activity.pending.length;
   }
 
-  private async linkCommittees(): Promise<void> {
+  /**
+   * The chambers this region's reps sit in, read after the roster is
+   * written so a first sync sees its own reps. One distinct-chamber query.
+   */
+  private async committeeScope(regionId: string): Promise<CommitteeScope> {
+    const rows = await this.db.representative.findMany({
+      where: { regionId, deletedAt: null },
+      select: { chamber: true },
+      distinct: ['chamber'],
+    });
+    return { regionId, chambers: rows.map((r) => r.chamber) };
+  }
+
+  private async linkCommittees(scope: CommitteeScope): Promise<void> {
     if (!this.legislativeCommitteeLinker) return;
     try {
-      await this.legislativeCommitteeLinker.linkAll();
+      await this.legislativeCommitteeLinker.linkAll(scope);
     } catch (error) {
       this.logger.warn(
         `Legislative committee linker failed: ${(error as Error).message}`,
@@ -696,18 +712,23 @@ export class RepresentativesSyncService {
 
   private selectCommitteeDescriptions(
     maxReps: number | undefined,
+    scope: CommitteeScope,
   ): Promise<Selection<OutputTarget>> {
     const generator = this.legislativeCommitteeDescriptions;
     if (!generator) return Promise.resolve(EMPTY_SELECTION);
     return this.selectSafely('committee description', () =>
-      generator.selectStale(maxReps),
+      generator.selectStale(maxReps, scope),
     );
   }
 
-  private selectActivitySummaries(): Promise<Selection<ActivityTarget>> {
+  private selectActivitySummaries(
+    scope: CommitteeScope,
+  ): Promise<Selection<ActivityTarget>> {
     const generator = this.entityActivitySummaries;
     if (!generator) return Promise.resolve(EMPTY_SELECTION);
-    return this.selectSafely('activity summary', () => generator.selectStale());
+    return this.selectSafely('activity summary', () =>
+      generator.selectStale(undefined, scope),
+    );
   }
 
   private summariseCommittees(
