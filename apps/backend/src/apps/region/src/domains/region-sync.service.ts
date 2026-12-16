@@ -20,6 +20,8 @@ import {
   SyncResult,
   PluginRegistryService,
   DeclarativeRegionPlugin,
+  collectSourceFailures,
+  describeSourceFailure,
   type IPipelineService,
   type IRegionPlugin,
 } from '@opuspopuli/region-provider';
@@ -1280,12 +1282,20 @@ export class RegionSyncService implements OnModuleDestroy {
         syncedAt: new Date(),
       };
     }
-    const { processed, created, updated, skipped = 0 } = await handler();
+    // Sources that could not be read are errors, not a quiet zero (#1595):
+    // what the others fetched is still persisted, and the job says it failed.
+    const {
+      value: { processed, created, updated, skipped = 0 },
+      failures,
+    } = await collectSourceFailures(handler);
+    const errors = failures.map(describeSourceFailure);
 
     const duration = Date.now() - startTime;
     const skippedStr = skipped > 0 ? `, ${skipped} skipped` : '';
+    const failedStr =
+      errors.length > 0 ? `, ${errors.length} source(s) unreadable` : '';
     this.logger.log(
-      `Synced ${dataType} from ${pluginName}: ${processed} items (${created} created, ${updated} updated${skippedStr}) in ${duration}ms`,
+      `Synced ${dataType} from ${pluginName}: ${processed} items (${created} created, ${updated} updated${skippedStr}${failedStr}) in ${duration}ms`,
     );
 
     return {
@@ -1295,7 +1305,7 @@ export class RegionSyncService implements OnModuleDestroy {
       itemsCreated: created,
       itemsUpdated: updated,
       itemsSkipped: skipped,
-      errors: [],
+      errors,
       syncedAt: new Date(),
     };
   }
