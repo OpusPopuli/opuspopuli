@@ -21,7 +21,7 @@ describe("PromptCharterPage", () => {
   });
 
   it("should render the last updated date", () => {
-    expect(screen.getByText(/Last updated: March 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Last updated: December 2026/)).toBeInTheDocument();
   });
 
   it("should render all 5 sections", () => {
@@ -32,6 +32,20 @@ describe("PromptCharterPage", () => {
       screen.getByText("4. Verification and Auditability"),
     ).toBeInTheDocument();
     expect(screen.getByText("5. What We Do Not Disclose")).toBeInTheDocument();
+  });
+
+  it("says prompts are not tuned per region, and where region facts come from", () => {
+    // #1143 once described private "per-region tuning values"; none exist.
+    expect(screen.queryByText(/tuning values/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/We do not tune prompts per region/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "public configuration" }),
+    ).toHaveAttribute(
+      "href",
+      "https://github.com/OpusPopuli/opuspopuli-regions",
+    );
   });
 
   it("should render all 4 design principles", () => {

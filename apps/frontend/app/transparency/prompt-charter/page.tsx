@@ -28,7 +28,7 @@ export default function PromptCharterPage() {
           Prompt Service Charter
         </h1>
         <p className="text-sm text-content-dim mb-8">
-          Last updated: March 2026
+          Last updated: December 2026
         </p>
 
         <div className="space-y-8 text-content">
@@ -196,19 +196,36 @@ export default function PromptCharterPage() {
               >
                 prompt-service repository
               </a>
-              . What we do not publish is the runtime state of the deployed
-              service:
+              . What we do not publish:
             </p>
             <ul className="list-disc pl-6 space-y-2">
               <li>
-                Live experiment assignments &mdash; which share of requests
-                receives which prompt version while an experiment is running.
+                The filled-in prompt behind a passage written for you. The
+                template is published; the details from your profile that fill
+                it are not.
               </li>
               <li>
-                Per-region tuning values stored in the deployed service&apos;s
-                database.
+                Live experiment assignments &mdash; which share of requests
+                receives which prompt version while an experiment is running. An
+                experiment&apos;s variant text is not yet in the published
+                record, so an output made from one links to a prompt that will
+                not resolve.
               </li>
             </ul>
+            <p className="mt-3">
+              We do not tune prompts per region. What a prompt is told about a
+              region, such as its name and how its legislature works, comes from
+              the region&apos;s{" "}
+              <a
+                href="https://github.com/OpusPopuli/opuspopuli-regions"
+                className="text-info hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                public configuration
+              </a>{" "}
+              and the official records we read for it.
+            </p>
             <p className="mt-3">
               Every analysis still names the exact prompt version that produced
               it, so you can check any output against the published text.

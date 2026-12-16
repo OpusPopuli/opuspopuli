@@ -270,8 +270,12 @@ briefing, titles) is **published, with version + content-hash attestation** —
 every AI output can prove which prompt produced it, and readers can go read
 that prompt. `prompt-service` is a public repository; its `prisma/seed.ts`
 carries the template text for every prompt family the platform uses. What is
-not public is runtime state rather than code: live experiment assignments and
-per-region tuning values held in the deployed service's database. Consuming
+not public is runtime state rather than code: live experiment assignments, and
+an experiment's variant text, which is not in the attestation record yet
+(prompt-service#127). There is no per-region tuning: #1143 named it as part of
+a private operational layer, but it was never built. What a prompt says about a
+region comes from that region's config (`@opuspopuli/regions`, public) and the
+records ingested for it. Consuming
 prompts through the client is therefore a single-source-of-truth and
 attestation mechanism, not a secrecy mechanism.
 
