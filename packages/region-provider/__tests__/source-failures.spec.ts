@@ -2,6 +2,7 @@ import {
   collectSourceFailures,
   describeSourceFailure,
   reportSourceFailure,
+  withoutQueryStrings,
 } from "../src/declarative/source-failures";
 
 const failure = (url: string) => ({
@@ -54,9 +55,21 @@ describe("source failures (#1595)", () => {
     );
   });
 
-  it("describes a failure whose URL does not parse", () => {
-    expect(describeSourceFailure(failure("not a url?key=1"))).toBe(
-      "meetings source not a url failed: HTTP 403: Forbidden",
+  it("takes query strings out of the message too", () => {
+    expect(
+      describeSourceFailure({
+        ...failure("https://api.example.gov/v1/events"),
+        message:
+          "Failed to fetch https://api.example.gov/v1/events?token=secret: HTTP 403",
+      }),
+    ).toBe(
+      "meetings source https://api.example.gov/v1/events failed: Failed to fetch https://api.example.gov/v1/events HTTP 403",
+    );
+  });
+
+  it("leaves text without a URL alone", () => {
+    expect(withoutQueryStrings("API error HTTP 403: Forbidden")).toBe(
+      "API error HTTP 403: Forbidden",
     );
   });
 });

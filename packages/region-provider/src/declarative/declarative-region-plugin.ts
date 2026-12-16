@@ -35,7 +35,7 @@ import {
   createBulkDownloadScope,
   sortCampaignFinanceItems,
 } from "@opuspopuli/common";
-import { reportSourceFailure } from "./source-failures.js";
+import { reportSourceFailure, withoutQueryStrings } from "./source-failures.js";
 
 /**
  * Interface for the pipeline service dependency.
@@ -428,7 +428,7 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
   ): void {
     const message = err instanceof Error ? err.message : String(err);
     this.logger.warn(
-      `${dataType} source ${source.url} (category=${source.category ?? "none"}) failed: ${message}. ` +
+      `${dataType} source ${withoutQueryStrings(source.url)} (category=${source.category ?? "none"}) failed: ${withoutQueryStrings(message)}. ` +
         "Continuing with remaining sources; successful items will still be persisted. See #801.",
     );
     reportSourceFailure({ dataType, url: source.url, message });

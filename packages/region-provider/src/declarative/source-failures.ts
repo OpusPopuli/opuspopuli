@@ -41,18 +41,15 @@ export function reportSourceFailure(failure: SourceFailure): void {
 }
 
 /**
- * One line for the job's error list. The URL loses its query string: an API
- * source may carry its key there.
+ * One line for the job's error list. Query strings go, in the URL and in the
+ * message alike: an API source may carry its key there, and an upstream error
+ * can quote the URL it requested.
  */
 export function describeSourceFailure(failure: SourceFailure): string {
-  return `${failure.dataType} source ${withoutQuery(failure.url)} failed: ${failure.message}`;
+  return `${failure.dataType} source ${withoutQueryStrings(failure.url)} failed: ${withoutQueryStrings(failure.message)}`;
 }
 
-function withoutQuery(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.origin}${parsed.pathname}`;
-  } catch {
-    return url.split("?")[0];
-  }
+/** Every URL in `text`, cut at its query string. */
+export function withoutQueryStrings(text: string): string {
+  return text.replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, "$1");
 }
