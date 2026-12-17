@@ -32,6 +32,15 @@ export {
   createPooledFetch,
 } from "./http-pool.js";
 
+export {
+  CRAWLER_USER_AGENT,
+  installCrawlerIdentity,
+  identifyDispatcher,
+  crawlerIdentityInterceptor,
+  withCrawlerUserAgent,
+  resetCrawlerIdentityForTests,
+} from "./crawler-identity.js";
+
 export type {
   HttpPoolConfig,
   HttpPoolStats,
