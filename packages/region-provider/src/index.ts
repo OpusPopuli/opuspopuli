@@ -52,6 +52,12 @@ export type { PluginDefinition } from "./loader/plugin-loader.service.js";
 
 // Declarative plugin support
 export { DeclarativeRegionPlugin } from "./declarative/declarative-region-plugin.js";
+export {
+  collectSourceFailures,
+  describeSourceFailure,
+  reportSourceFailure,
+  type SourceFailure,
+} from "./declarative/source-failures.js";
 export type { IPipelineService } from "./declarative/declarative-region-plugin.js";
 
 // Boundary-loader schema types re-exported from @opuspopuli/common (which

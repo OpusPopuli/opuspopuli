@@ -38,6 +38,7 @@ import {
   Proposition,
   PluginLoaderService,
   PluginRegistryService,
+  reportSourceFailure,
   type IRegionPlugin,
   type RegisteredPlugin,
 } from '@opuspopuli/region-provider';
@@ -1371,6 +1372,60 @@ describe('RegionSyncService', () => {
 
       expect(result.itemsUpdated).toBe(1);
       expect(mockDb.$transaction).toHaveBeenCalled();
+    });
+  });
+
+  describe('sources that cannot be read (#1595)', () => {
+    it('reports an unreadable source as an error, not a quiet zero', async () => {
+      mockPlugin.fetchMeetings.mockImplementation(async () => {
+        reportSourceFailure({
+          dataType: 'meetings',
+          url: 'https://example.gov/events?token=secret',
+          message: 'API error HTTP 403: Forbidden',
+        });
+        return [];
+      });
+
+      const result = await service.syncDataType(DataType.MEETINGS);
+
+      expect(result.itemsProcessed).toBe(0);
+      expect(result.errors).toEqual([
+        'meetings source https://example.gov/events failed: API error HTTP 403: Forbidden',
+      ]);
+    });
+
+    it('still persists what the readable sources returned', async () => {
+      mockDb.meeting.findMany.mockResolvedValue([]);
+      mockPlugin.fetchMeetings.mockImplementation(async () => {
+        reportSourceFailure({
+          dataType: 'meetings',
+          url: 'https://example.gov/senate',
+          message: 'HTTP 403: Forbidden',
+        });
+        return mockMeetings;
+      });
+
+      const result = await service.syncDataType(DataType.MEETINGS);
+
+      expect(result.itemsCreated).toBe(1);
+      expect(result.errors).toHaveLength(1);
+    });
+
+    it("keeps one sync from collecting another sync's failures", async () => {
+      mockPlugin.fetchMeetings.mockImplementation(async () => {
+        reportSourceFailure({
+          dataType: 'meetings',
+          url: 'https://example.gov/a',
+          message: 'HTTP 403',
+        });
+        return [];
+      });
+
+      await service.syncDataType(DataType.MEETINGS);
+      mockPlugin.fetchMeetings.mockResolvedValue([]);
+      const second = await service.syncDataType(DataType.MEETINGS);
+
+      expect(second.errors).toEqual([]);
     });
   });
 
