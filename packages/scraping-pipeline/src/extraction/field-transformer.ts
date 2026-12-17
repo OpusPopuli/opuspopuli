@@ -211,12 +211,19 @@ export class FieldTransformer {
   }
 
   /**
-   * Try to match a long-form date like "January 1, 2026" or "Feb 17, 2026".
-   * Returns ISO string on success, undefined on failure.
+   * Try to match a long-form date like "January 1, 2026", "Feb 17, 2026" or
+   * "November 3rd, 2026". Returns ISO string on success, undefined on failure.
+   *
+   * The ordinal suffix is optional because county election pages write
+   * dates both ways (Solano heads its election "November 3rd, 2026
+   * Statewide General Election"). Without it the whole heading fell through
+   * to parseDate's as-is return and reached `{electionDate:date}` as text.
    */
   private static matchLongDate(value: string): string | undefined {
-    // Match: word followed by 1-2 digits, optional comma, then 4-digit year
-    const match = /\b([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})\b/.exec(value);
+    // Match: word, 1-2 digits with an optional ordinal suffix, optional
+    // comma, then a 4-digit year
+    const match =
+      /\b([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i.exec(value);
     if (!match) {
       return undefined;
     }
