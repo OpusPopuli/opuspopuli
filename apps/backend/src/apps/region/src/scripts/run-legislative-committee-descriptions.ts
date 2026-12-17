@@ -24,12 +24,15 @@
 
 import { NestFactory } from '@nestjs/core';
 import { installStructuredLogger } from '../../../../common/logging/logging-config';
+import { installCrawlerIdentity } from '@opuspopuli/common';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { LegislativeCommitteeDescriptionGeneratorService } from '../domains/legislative-committee-description-generator.service';
 
 async function main(): Promise<void> {
   installStructuredLogger('run-legislative-committee-descriptions');
+  // Every outbound request names us, so a site can tell who we are (#1601).
+  installCrawlerIdentity();
   const logger = new Logger('run-legislative-committee-descriptions');
   const cap = process.argv[2]
     ? Number.parseInt(process.argv[2], 10)
