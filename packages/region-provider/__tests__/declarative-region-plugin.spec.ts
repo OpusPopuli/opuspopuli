@@ -3,6 +3,7 @@ import {
   DeclarativeRegionPlugin,
   type IPipelineService,
 } from "../src/declarative/declarative-region-plugin";
+import { collectSourceFailures } from "../src/declarative/source-failures";
 import type {
   DeclarativeRegionConfig,
   ExtractionResult,
@@ -777,6 +778,92 @@ describe("DeclarativeRegionPlugin", () => {
       const result = await plugin.fetchPropositions();
 
       expect(result).toHaveLength(1);
+    });
+  });
+
+  describe("sources that cannot be read (#1595)", () => {
+    const unreadable = (
+      overrides: Partial<ExtractionResult<unknown>> = {},
+    ): ExtractionResult<unknown> => ({
+      ...createExtractionResult([]),
+      success: false,
+      errors: ["API error HTTP 403: Forbidden"],
+      ...overrides,
+    });
+
+    it("reports a source the pipeline returned as failed", async () => {
+      pipeline.execute.mockResolvedValue(unreadable());
+
+      const { value, failures } = await collectSourceFailures(() =>
+        plugin.fetchPropositions(),
+      );
+
+      expect(value).toEqual([]);
+      expect(failures).toEqual([
+        {
+          dataType: "propositions",
+          url: "https://example.com/propositions",
+          message: "API error HTTP 403: Forbidden",
+        },
+      ]);
+    });
+
+    it("reports a source that threw, and keeps the others' items", async () => {
+      pipeline.execute
+        .mockResolvedValueOnce(
+          createExtractionResult([{ externalId: "M-1", title: "Assembly" }]),
+        )
+        .mockRejectedValueOnce(new Error("HTTP 403: Forbidden"));
+
+      const { value, failures } = await collectSourceFailures(() =>
+        plugin.fetchMeetings(),
+      );
+
+      expect(value).toHaveLength(1);
+      expect(failures).toEqual([
+        expect.objectContaining({
+          url: "https://example.com/senate-meetings",
+          message: "HTTP 403: Forbidden",
+        }),
+      ]);
+    });
+
+    it("reports an unreadable roster", async () => {
+      pipeline.execute.mockResolvedValue(unreadable());
+
+      const { failures } = await collectSourceFailures(() =>
+        plugin.fetchRepresentatives(),
+      );
+
+      expect(failures).toEqual([
+        expect.objectContaining({ dataType: "representatives" }),
+      ]);
+    });
+
+    it.each([
+      ["a page with nothing on it", createExtractionResult([])],
+      [
+        "a page where some items failed validation",
+        {
+          ...createExtractionResult([{ externalId: "P-1", title: "Test" }]),
+          errors: ["item 2: missing title"],
+        },
+      ],
+      ["a stream that delivered items", unreadable({ itemCount: 12 })],
+    ])("does not report %s", async (_label, result) => {
+      pipeline.execute.mockResolvedValue(result as ExtractionResult<unknown>);
+
+      const { failures } = await collectSourceFailures(() =>
+        plugin.fetchPropositions(),
+      );
+
+      expect(failures).toEqual([]);
+    });
+
+    it("resolves outside a collection, as before", async () => {
+      pipeline.execute.mockResolvedValue(unreadable());
+
+      await expect(plugin.fetchPropositions()).resolves.toEqual([]);
     });
   });
 

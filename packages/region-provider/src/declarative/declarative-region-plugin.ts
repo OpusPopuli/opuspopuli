@@ -35,6 +35,7 @@ import {
   createBulkDownloadScope,
   sortCampaignFinanceItems,
 } from "@opuspopuli/common";
+import { reportSourceFailure, withoutQueryStrings } from "./source-failures.js";
 
 /**
  * Interface for the pipeline service dependency.
@@ -193,11 +194,7 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
         succeededSources++;
       } catch (err) {
         failedSources++;
-        const msg = err instanceof Error ? err.message : String(err);
-        this.logger.warn(
-          `representatives source ${source.url} (category=${source.category ?? "none"}) failed: ${msg}. ` +
-            "Continuing with remaining sources; successful items will still be persisted. See #801.",
-        );
+        this.recordSourceFailure("representatives", source, err);
       }
     }
 
@@ -354,11 +351,7 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
           succeededSources++;
         } catch (err) {
           failedSources++;
-          const msg = err instanceof Error ? err.message : String(err);
-          this.logger.warn(
-            `${dataType} source ${source.url} (category=${source.category ?? "none"}) failed: ${msg}. ` +
-              "Continuing with remaining sources; successful items will still be persisted. See #801.",
-          );
+          this.recordSourceFailure(dataType, source, err);
         }
       }
     } finally {
@@ -382,6 +375,8 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
    * return no items, so a source that failed outright was counted as
    * SUCCEEDED. On 2026-10-27 the Senate roster failed every attempt and the
    * sync logged "Fetched 80 representatives items from 2/2 source(s)".
+   * A pipeline that returns its failure instead of throwing it (the API
+   * handler does) is a failure too (#1595).
    */
   private async fetchSource<T>(
     source: DataSourceConfig,
@@ -408,11 +403,35 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
     );
 
     this.logResultDiagnostics(source.url, result);
+    if (isUnreadable(result)) {
+      // Errors and nothing to show for them: the source could not be read
+      // (#1595). A page that loads and holds no items has no errors; a page
+      // where some items fail validation still returns the rest.
+      throw new Error(result.errors.join("; "));
+    }
 
     if (useBatch) {
       return { items: [], batched: result.itemCount ?? 0 };
     }
     return { items: result.items, batched: 0 };
+  }
+
+  /**
+   * A source that failed: WARN, then report it to the running sync so it
+   * reaches the job's errors rather than only the log (#1595). The callers
+   * carry on with the remaining sources (#801).
+   */
+  private recordSourceFailure(
+    dataType: string,
+    source: DataSourceConfig,
+    err: unknown,
+  ): void {
+    const message = err instanceof Error ? err.message : String(err);
+    this.logger.warn(
+      `${dataType} source ${withoutQueryStrings(source.url)} (category=${source.category ?? "none"}) failed: ${withoutQueryStrings(message)}. ` +
+        "Continuing with remaining sources; successful items will still be persisted. See #801.",
+    );
+    reportSourceFailure({ dataType, url: source.url, message });
   }
 
   private logResultDiagnostics<T>(
@@ -426,4 +445,13 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
       this.logger.error(`Errors from ${url}: ${result.errors.join(", ")}`);
     }
   }
+}
+
+/** Errors, and no items in hand or streamed: the source was not read. */
+function isUnreadable<T>(result: ExtractionResult<T>): boolean {
+  return (
+    result.errors.length > 0 &&
+    result.items.length === 0 &&
+    (result.itemCount ?? 0) === 0
+  );
 }
