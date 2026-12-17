@@ -33,6 +33,11 @@ import {
 import { readPositiveInt } from './config-helpers';
 import { AiOutputProvenance, LlmGeneratorBase } from './llm-generator.base';
 import {
+  CommitteeScope,
+  committeesOf,
+  representativesOf,
+} from './committee-scope';
+import {
   outputCurrency,
   partitionStale,
   type GeneratedOutputOutcome,
@@ -135,9 +140,13 @@ export class EntityActivitySummaryGeneratorService extends LlmGeneratorBase {
    * many are current. A legacy summary — the live prompt and weights, but no
    * input or config hash yet — is stamped and counted current (owner,
    * 2026-10-27).
+   *
+   * With a scope, only that region's reps and its chambers' committees
+   * (#1596); everything when omitted.
    */
   async selectStale(
     windowDays: number = this.windowDays,
+    scope?: CommitteeScope,
   ): Promise<{ pending: ActivityTarget[]; current: number }> {
     if (!this.db || !this.promptClient || !this.llm) {
       this.logger.warn(
@@ -157,8 +166,14 @@ export class EntityActivitySummaryGeneratorService extends LlmGeneratorBase {
       ...STORED_KEY_SELECT,
     };
     const [reps, committees] = await Promise.all([
-      this.db.representative.findMany({ where, select }),
-      this.db.legislativeCommittee.findMany({ where, select }),
+      this.db.representative.findMany({
+        where: { ...where, ...representativesOf(scope) },
+        select,
+      }),
+      this.db.legislativeCommittee.findMany({
+        where: { ...where, ...committeesOf(scope) },
+        select,
+      }),
     ]);
     const candidates = [
       ...reps.map((r) => ({ ...r, entityType: 'representative' as const })),

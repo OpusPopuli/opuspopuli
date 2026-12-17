@@ -138,6 +138,10 @@ describe('EntityActivitySummaryGeneratorService', () => {
       llm: mockLlm,
       repUpdate,
       cmtUpdate,
+      db: mockDb as unknown as {
+        representative: { findMany: jest.Mock };
+        legislativeCommittee: { findMany: jest.Mock };
+      },
     };
   }
 
@@ -530,6 +534,37 @@ describe('EntityActivitySummaryGeneratorService', () => {
       });
       const { pending } = await service.selectStale();
       expect(pending).toHaveLength(1);
+    });
+  });
+
+  describe('scoped to a region (#1596)', () => {
+    it("selects the region's reps and its chambers' committees", async () => {
+      const { service, db } = await buildService();
+      await service.selectStale(undefined, {
+        regionId: 'california-napa',
+        chambers: ['Board of Supervisors'],
+      });
+      expect(db.representative.findMany.mock.calls[0][0].where).toMatchObject({
+        deletedAt: null,
+        regionId: 'california-napa',
+      });
+      expect(
+        db.legislativeCommittee.findMany.mock.calls[0][0].where,
+      ).toMatchObject({
+        deletedAt: null,
+        chamber: { in: ['Board of Supervisors'] },
+      });
+    });
+
+    it('selects across regions when unscoped', async () => {
+      const { service, db } = await buildService();
+      await service.selectStale();
+      expect(
+        db.representative.findMany.mock.calls[0][0].where,
+      ).not.toHaveProperty('regionId');
+      expect(
+        db.legislativeCommittee.findMany.mock.calls[0][0].where,
+      ).not.toHaveProperty('chamber');
     });
   });
 });

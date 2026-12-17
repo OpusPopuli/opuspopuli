@@ -4,6 +4,7 @@ import {
   extractJsonObjectSlice,
   stableHash,
 } from '@opuspopuli/common';
+import { CommitteeScope, committeesOf } from './committee-scope';
 import { readOptionalPositiveInt, readPositiveInt } from './config-helpers';
 import { AiOutputProvenance, LlmGeneratorBase } from './llm-generator.base';
 import {
@@ -105,9 +106,11 @@ export class LegislativeCommitteeDescriptionGeneratorService extends LlmGenerato
    * model declined to describe was asked again every run.
    *
    * @param maxOverride - Per-call cap over LEGISLATIVE_COMMITTEE_DESCRIPTION_MAX_COMMITTEES
+   * @param scope - Only the committees of these chambers (#1596); all when omitted
    */
   async selectStale(
     maxOverride?: number,
+    scope?: CommitteeScope,
   ): Promise<{ pending: OutputTarget[]; current: number }> {
     if (!this.promptClient || !this.llm || !this.db) {
       return { pending: [], current: 0 };
@@ -115,7 +118,7 @@ export class LegislativeCommitteeDescriptionGeneratorService extends LlmGenerato
     const cap =
       maxOverride && maxOverride > 0 ? maxOverride : this.maxCommittees;
     const rows: DescriptionRow[] = await this.db.legislativeCommittee.findMany({
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...committeesOf(scope) },
       select: DESCRIPTION_SELECT,
       orderBy: [{ chamber: 'asc' }, { name: 'asc' }],
     });

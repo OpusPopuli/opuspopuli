@@ -336,4 +336,26 @@ describe('LegislativeCommitteeLinkerService', () => {
       expect(built.mocks.findManyReps.mock.calls.length).toBeGreaterThan(1);
     });
   });
+
+  describe('scoped to a region (#1596)', () => {
+    it("reads only that region's reps", async () => {
+      const built = await buildService({ reps: [] });
+      await built.service.linkAll({
+        regionId: 'california-napa',
+        chambers: ['Board of Supervisors'],
+      });
+      expect(built.mocks.findManyReps.mock.calls[0][0].where).toEqual({
+        deletedAt: null,
+        regionId: 'california-napa',
+      });
+    });
+
+    it('reads every rep when unscoped, as the one-off script does', async () => {
+      const built = await buildService({ reps: [] });
+      await built.service.linkAll();
+      expect(built.mocks.findManyReps.mock.calls[0][0].where).toEqual({
+        deletedAt: null,
+      });
+    });
+  });
 });

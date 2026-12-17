@@ -397,4 +397,28 @@ describe('LegislativeCommitteeDescriptionGeneratorService', () => {
       });
     });
   });
+
+  describe('scoped to a region (#1596)', () => {
+    it("selects only the committees of the region's chambers", async () => {
+      const built = await buildService();
+      await built.service.selectStale(undefined, {
+        regionId: 'california',
+        chambers: ['Assembly', 'Senate'],
+      });
+      expect(
+        built.db.legislativeCommittee.findMany.mock.calls[0][0].where,
+      ).toEqual({ deletedAt: null, chamber: { in: ['Assembly', 'Senate'] } });
+    });
+
+    it('selects none for a region whose reps sit in no legislative chamber', async () => {
+      const built = await buildService();
+      await built.service.selectStale(undefined, {
+        regionId: 'california-napa',
+        chambers: ['Board of Supervisors'],
+      });
+      expect(
+        built.db.legislativeCommittee.findMany.mock.calls[0][0].where.chamber,
+      ).toEqual({ in: ['Board of Supervisors'] });
+    });
+  });
 });

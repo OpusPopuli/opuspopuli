@@ -1,6 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DbService } from '@opuspopuli/relationaldb-provider';
+import { CommitteeScope, representativesOf } from './committee-scope';
 import { readPositiveInt } from './config-helpers';
 import {
   committeeExternalId,
@@ -81,8 +82,12 @@ export class LegislativeCommitteeLinkerService {
    *   1. collectFromReps  — read JSONB into in-memory committee + membership maps
    *   2. upsertCommittees — materialize one LegislativeCommittee row per key
    *   3. upsertMemberships — materialize the join rows (dedup'd on (rep, committee))
+   *
+   * With a scope, only that region's reps are read (#1596). Safe because
+   * linking only upserts: a committee or membership another region's reps
+   * hold is left as it is, never pruned.
    */
-  async linkAll(): Promise<{
+  async linkAll(scope?: CommitteeScope): Promise<{
     committeesUpserted: number;
     assignmentsUpserted: number;
     repsScanned: number;
@@ -97,7 +102,7 @@ export class LegislativeCommitteeLinkerService {
       };
     }
 
-    const collected = await this.collectFromReps();
+    const collected = await this.collectFromReps(scope);
     const keyToId = await this.upsertCommittees(collected.committeeMap);
     const assignmentsUpserted = await this.upsertMemberships(
       collected.memberships,
@@ -124,7 +129,7 @@ export class LegislativeCommitteeLinkerService {
    * membership tuples. Skip reps with null/non-array `committees` payloads
    * and committee entries with missing/empty names.
    */
-  private async collectFromReps(): Promise<{
+  private async collectFromReps(scope: CommitteeScope | undefined): Promise<{
     committeeMap: Map<string, { chamber: string; name: string }>;
     memberships: Membership[];
     repsScanned: number;
@@ -137,7 +142,7 @@ export class LegislativeCommitteeLinkerService {
     let skipped = 0;
 
     for (;;) {
-      const reps = await this.fetchRepBatch(cursor);
+      const reps = await this.fetchRepBatch(cursor, scope);
       if (reps.length === 0) break;
       cursor = reps.at(-1)!.id;
 
@@ -165,9 +170,10 @@ export class LegislativeCommitteeLinkerService {
    */
   private async fetchRepBatch(
     cursor: string | undefined,
+    scope: CommitteeScope | undefined,
   ): Promise<Array<{ id: string; chamber: string; committees: unknown }>> {
     return this.db!.representative.findMany({
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...representativesOf(scope) },
       select: { id: true, chamber: true, committees: true },
       orderBy: { id: 'asc' },
       take: this.batchSize,
