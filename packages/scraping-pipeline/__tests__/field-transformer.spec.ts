@@ -144,6 +144,30 @@ describe("FieldTransformer", () => {
       expect(date.getDate()).toBe(17);
     });
 
+    it.each([
+      ["November 3rd, 2026 Statewide General Election", 2026, 10, 3],
+      ["June 2nd, 2026", 2026, 5, 2],
+      ["March 1st 2027", 2027, 2, 1],
+      ["August 22ND, 2026", 2026, 7, 22],
+      ["September 14th, 2021 Recall", 2021, 8, 14],
+    ])(
+      "should parse a long date with an ordinal suffix (%s)",
+      (input, year, month, day) => {
+        const date = new Date(
+          FieldTransformer.apply(input, { type: "date_parse" }),
+        );
+        expect(date.getFullYear()).toBe(year);
+        expect(date.getMonth()).toBe(month);
+        expect(date.getDate()).toBe(day);
+      },
+    );
+
+    it("should not read a number followed by other letters as an ordinal", () => {
+      expect(
+        FieldTransformer.apply("November 3x, 2026", { type: "date_parse" }),
+      ).toBe("November 3x, 2026");
+    });
+
     it("should parse US format MM/DD/YY", () => {
       const result = FieldTransformer.apply("02/17/26", { type: "date_parse" });
       const date = new Date(result);
