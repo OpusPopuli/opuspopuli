@@ -898,6 +898,93 @@ describe("ApiIngestHandler", () => {
     });
   });
 
+  describe("dotted target names nest (#1605)", () => {
+    // A county GIS layer is the only reachable source for some boards of
+    // supervisors; its contact fields must land under contactInfo, where
+    // RepresentativeSchema reads them, not as a flat "contactInfo.email" key
+    // the schema strips.
+    const GIS_FEATURE = {
+      attributes: {
+        DIST_ID: 4,
+        bos_email: "supervisor@example.gov",
+        info_url: "https://example.gov/district-4",
+      },
+    };
+
+    it("nests a composite field's dotted target", async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce(
+        mockFetchResponse({ features: [GIS_FEATURE] }),
+      );
+
+      const result = await handler.execute(
+        createSource({
+          api: {
+            resultsPath: "features",
+            compositeFields: {
+              "contactInfo.email": "{attributes.bos_email}",
+              "contactInfo.website": "{attributes.info_url}",
+            },
+          },
+        }),
+        "california-example",
+      );
+
+      const item = result.items[0] as Record<string, unknown>;
+      expect(item.contactInfo).toEqual({
+        email: "supervisor@example.gov",
+        website: "https://example.gov/district-4",
+      });
+      expect(item).not.toHaveProperty(["contactInfo.email"]);
+    });
+
+    it("nests a fieldMappings rename's dotted target", async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce(
+        mockFetchResponse([{ Email: "clerk@example.gov" }] as never),
+      );
+
+      const result = await handler.execute(
+        createSource({
+          api: {
+            resultsPath: "$",
+            fieldMappings: { Email: "contactInfo.email" },
+          },
+        }),
+        "california-example",
+      );
+
+      const item = result.items[0] as Record<string, unknown>;
+      expect(item.contactInfo).toEqual({ email: "clerk@example.gov" });
+      expect(item).not.toHaveProperty("Email");
+    });
+
+    it("deletes only the nested value when a dotted composite fails", async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce(
+        mockFetchResponse([
+          { Email: "clerk@example.gov", Site: "stale-value" },
+        ] as never),
+      );
+
+      const result = await handler.execute(
+        createSource({
+          api: {
+            resultsPath: "$",
+            fieldMappings: {
+              Email: "contactInfo.email",
+              Site: "contactInfo.website",
+            },
+            compositeFields: { "contactInfo.website": "{missingField}" },
+          },
+        }),
+        "california-example",
+      );
+
+      // The failed website goes; the email beside it stays.
+      expect((result.items[0] as Record<string, unknown>).contactInfo).toEqual({
+        email: "clerk@example.gov",
+      });
+    });
+  });
+
   describe("configurable page cap (#1162)", () => {
     it("honours pagination.maxPages and warns when it truncates", async () => {
       (global.fetch as jest.Mock).mockResolvedValue(
