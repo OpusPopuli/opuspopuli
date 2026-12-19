@@ -32,7 +32,7 @@ export interface IOcrProviderForPdf {
  * description (name, languages, preprocessing, engine version) — see
  * `ExtractionProvider.parserKey`.
  */
-export const PDF_EXTRACTOR_VERSION = "pdf-extractor-1";
+export const PDF_EXTRACTOR_VERSION = "pdf-extractor-2";
 
 /**
  * A parse, and whether it is the cascade's full answer. Not complete when a
@@ -91,6 +91,9 @@ export class PdfExtractor {
     // Tier 1: pdf-parse
     const t1 = await PdfExtractor.tryPdfParse(buffer);
     if (looksMeaningful(t1)) {
+      if (ocrService && textlessPageShare(t1) >= MIXED_SCAN_SHARE) {
+        return PdfExtractor.extractMixed(buffer, ocrService, t1);
+      }
       return { text: t1, complete: true };
     }
     PdfExtractor.logger.debug(
@@ -142,6 +145,40 @@ export class PdfExtractor {
     }
   }
 
+  /**
+   * A PDF whose text layer covers only some pages (#1615): Alameda County's
+   * measure packets are scans with a typed submission form, and the form
+   * alone made the document "meaningful", so OCR never ran and the measure
+   * text was lost. Each page keeps its own text where it has some; only the
+   * textless pages are OCRed. Falls back to the tier-1 text, marked
+   * incomplete so a later run retries, if OCR throws or reads less.
+   */
+  private static async extractMixed(
+    buffer: Buffer,
+    ocrService: IOcrProviderForPdf,
+    t1: string,
+  ): Promise<PdfExtraction> {
+    const startMs = Date.now();
+    try {
+      const mixed = await PdfExtractor.tryMupdfOcr(buffer, ocrService, true);
+      const elapsedSec = ((Date.now() - startMs) / 1000).toFixed(1);
+      if (substantiveLength(mixed) > substantiveLength(t1)) {
+        PdfExtractor.logger.warn(
+          `OCR filled the textless pages of a partly scanned PDF: ${mixed.length} chars in ${elapsedSec}s`,
+        );
+        return { text: mixed, complete: true };
+      }
+      PdfExtractor.logger.warn(
+        `OCR of a partly scanned PDF added nothing after ${elapsedSec}s — keeping its text layer`,
+      );
+    } catch (err) {
+      PdfExtractor.logger.warn(
+        `OCR failed on a partly scanned PDF: ${(err as Error).message} — keeping its text layer`,
+      );
+    }
+    return { text: t1, complete: false };
+  }
+
   private static async tryPdfParse(buffer: Buffer): Promise<string> {
     try {
       const parser = new PDFParse({ data: buffer });
@@ -180,10 +217,14 @@ export class PdfExtractor {
    *
    * 200 DPI is the OCR quality / speed sweet spot — higher gives marginal
    * accuracy gains at meaningful runtime cost.
+   *
+   * With `keepTextLayer`, a page whose own text layer has substance keeps
+   * it and is not rasterised (#1615).
    */
   private static async tryMupdfOcr(
     buffer: Buffer,
     ocrService: IOcrProviderForPdf,
+    keepTextLayer = false,
   ): Promise<string> {
     const mupdf = await import("mupdf");
     const doc = mupdf.Document.openDocument(buffer, "application/pdf");
@@ -194,6 +235,13 @@ export class PdfExtractor {
 
     for (let i = 0; i < pageCount; i++) {
       const page = doc.loadPage(i);
+      if (keepTextLayer) {
+        const own = page.toStructuredText("preserve-whitespace").asText();
+        if (substantiveLength(own) >= MIN_PAGE_CHARS) {
+          pageTexts.push(own);
+          continue;
+        }
+      }
       const pixmap = page.toPixmap(matrix, mupdf.ColorSpace.DeviceRGB);
       const png = pixmap.asPNG();
       const result = await ocrService.extractFromBuffer(
@@ -218,6 +266,38 @@ export class PdfExtractor {
  * The threshold is deliberately conservative — we'd rather invoke a slower
  * tier on a borderline case than persist a useless extraction.
  */
+/** pdf-parse's page separator, "-- N of M --". */
+const PAGE_MARKER = /--\s*\d+\s*of\s*\d+\s*--/g;
+
+/** Fewer non-whitespace characters than this, and a page has no text layer. */
+const MIN_PAGE_CHARS = 50;
+
+/**
+ * From this share of textless pages, a PDF that parsed "meaningfully" is
+ * treated as partly scanned (#1615). A quarter rather than any: a text PDF
+ * with one blank separator page should not pay for OCR.
+ */
+const MIXED_SCAN_SHARE = 0.25;
+
+function substantiveLength(text: string): number {
+  return text.replaceAll(PAGE_MARKER, "").replaceAll(/\s+/g, "").length;
+}
+
+/**
+ * Share of a pdf-parse result's pages that carry no text layer, read from
+ * its "-- N of M --" separators. 0 when the text has no separators, so a
+ * parse that cannot be split by page never triggers the per-page path.
+ */
+export function textlessPageShare(text: string): number {
+  const pages = text.split(PAGE_MARKER);
+  if (pages.length > 1 && pages.at(-1)!.trim() === "") pages.pop();
+  if (pages.length < 2) return 0;
+  const textless = pages.filter(
+    (p) => substantiveLength(p) < MIN_PAGE_CHARS,
+  ).length;
+  return textless / pages.length;
+}
+
 export function looksMeaningful(text: string | undefined | null): boolean {
   if (!text) return false;
   if (text.length < 200) return false;
