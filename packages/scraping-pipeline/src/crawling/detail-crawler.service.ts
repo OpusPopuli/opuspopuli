@@ -52,6 +52,9 @@ interface DetailContent {
   sourceVersionId?: string;
 }
 
+/** Zero-width space, non-joiner, joiner and word joiner. */
+const ZERO_WIDTH_RE = /[\u200B-\u200D\u2060]/g;
+
 /**
  * Readable text for one element, routed through the shared HTML-to-text
  * converter rather than cheerio's `.text()`.
@@ -69,6 +72,13 @@ interface DetailContent {
  * Falls back to `.text()` when the element has no inner HTML, the ordinary
  * case for a leaf like `<span>22</span>`.
  *
+ * Zero-width characters are removed, not collapsed: JavaScript's `\s` does
+ * not match them, and CMS rich-text editors leave them in, often at a line's
+ * end. A county contact card's "PatHume@saccounty.gov" carried a trailing
+ * U+200B, failed the email schema and took the whole representative with it
+ * (#1611). They render as nothing, so dropping them leaves the text a reader
+ * sees.
+ *
  * @param el - Anything cheerio-shaped enough to yield html and text
  * @returns Whitespace-collapsed readable text
  */
@@ -78,7 +88,7 @@ export function elementText(el: {
 }): string {
   const inner = el.html();
   const text = inner ? htmlToReadableText(inner) : el.text();
-  return text.replaceAll(/\s+/g, " ").trim();
+  return text.replaceAll(ZERO_WIDTH_RE, "").replaceAll(/\s+/g, " ").trim();
 }
 
 @Injectable()
@@ -289,6 +299,7 @@ export class DetailCrawlerService {
         extractionPlan,
         source.dataType,
         failures,
+        Boolean(source.detailFields),
       );
       this.mergeContent(item, content);
     } catch (error) {
@@ -465,6 +476,7 @@ export class DetailCrawlerService {
     plan: Record<string, string | StructuredFieldConfig>,
     dataType: string,
     failures?: Map<string, SelectorFailure>,
+    declared = false,
   ): Record<string, unknown> {
     if (Object.keys(plan).length > 0 && isHtml) {
       const content = this.extractContent(pageContent, plan, failures);
@@ -474,6 +486,13 @@ export class DetailCrawlerService {
         );
         return content;
       }
+      // A plan the region config declared says exactly what to read, so a
+      // page without those elements has nothing to give (#1612). The text
+      // dump below exists for AI-derived plans, which are guesses; applied
+      // here it stored a news feed as a supervisor's biography, and the
+      // absent-only merge then kept it over the real one secondaryDetail
+      // fetched. The miss is already recorded through `failures`.
+      if (declared) return {};
     }
 
     // Fall back to main content text dump

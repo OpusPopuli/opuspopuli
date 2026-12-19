@@ -1013,6 +1013,35 @@ describe("DetailCrawlerService secondaryDetail", () => {
     );
   });
 
+  // #1612. The declared plan misses on this page (no website link), and a
+  // text-dump fallback would store the page body as the bio — which the
+  // absent-only merge would then keep over the real biography.
+  it("does not dump page text when a declared plan matches nothing", async () => {
+    const extraction = routingExtraction({
+      [PRIMARY]:
+        "<html><body><main>Constituent cases resolved: 960 About Filter " +
+        "Updates Clear Apply</main></body></html>",
+      [BIO_PAGE]: bioHtml,
+    });
+    const crawler = new DetailCrawlerService(extraction as any);
+    const rawResult = createRawResult([
+      {
+        externalId: "ca-assembly-4",
+        detailUrl: PRIMARY,
+        contactInfo: { website: CAUCUS },
+      },
+    ]);
+
+    const result = await crawler.enrichItems(
+      rawResult,
+      repSource(bioConfig),
+      createMockLlm(),
+    );
+
+    expect(result.items[0].bio).toContain("first female mayor of Winters");
+    expect(result.items[0].bio).not.toContain("Constituent cases");
+  });
+
   it("fetches nothing extra when no secondaryDetail is configured", async () => {
     const extraction = routingExtraction({ [PRIMARY]: primaryHtml });
     const crawler = new DetailCrawlerService(extraction as any);
