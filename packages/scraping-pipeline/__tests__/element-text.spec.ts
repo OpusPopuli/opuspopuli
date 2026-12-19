@@ -56,4 +56,18 @@ describe("elementText", () => {
   it("returns empty for an empty element rather than throwing", () => {
     expect(elementText(first('<div id="t"></div>'))).toBe("");
   });
+
+  it("drops zero-width characters a CMS leaves in (#1611)", () => {
+    // The real failure: a trailing U+200B made this fail the email schema.
+    expect(
+      elementText(first('<a id="t">PatHume@saccounty.gov\u200B</a>')),
+    ).toBe("PatHume@saccounty.gov");
+    expect(
+      elementText(
+        first(
+          '<p id="t">About Supervisor \u200B\u200BRosario\u2060 Rodriguez</p>',
+        ),
+      ),
+    ).toBe("About Supervisor Rosario Rodriguez");
+  });
 });
