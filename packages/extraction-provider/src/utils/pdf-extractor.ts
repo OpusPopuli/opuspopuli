@@ -255,17 +255,6 @@ export class PdfExtractor {
   }
 }
 
-/**
- * Heuristic for "this looks like real PDF text content, not extraction junk."
- *
- * Real bills are thousands of characters with substantive prose. Junk
- * extractions (page-marker boilerplate, blank pages, unparseable fonts) tend
- * to produce either very short output OR output that's mostly whitespace +
- * page numbers.
- *
- * The threshold is deliberately conservative — we'd rather invoke a slower
- * tier on a borderline case than persist a useless extraction.
- */
 /** pdf-parse's page separator, "-- N of M --". */
 const PAGE_MARKER = /--\s*\d+\s*of\s*\d+\s*--/g;
 
@@ -298,6 +287,17 @@ export function textlessPageShare(text: string): number {
   return textless / pages.length;
 }
 
+/**
+ * Heuristic for "this looks like real PDF text content, not extraction junk."
+ *
+ * Real bills are thousands of characters with substantive prose. Junk
+ * extractions (page-marker boilerplate, blank pages, unparseable fonts) tend
+ * to produce either very short output OR output that's mostly whitespace +
+ * page numbers.
+ *
+ * The threshold is deliberately conservative — we'd rather invoke a slower
+ * tier on a borderline case than persist a useless extraction.
+ */
 export function looksMeaningful(text: string | undefined | null): boolean {
   if (!text) return false;
   if (text.length < 200) return false;
