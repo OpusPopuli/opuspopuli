@@ -31,6 +31,10 @@ import {
   mapBatchItems,
   sessionSourceKey,
 } from "./handler-utils.js";
+import {
+  deleteNestedValue,
+  setNestedValue,
+} from "../extraction/nested-path.js";
 
 /** Maximum pages to fetch in a single pipeline run (safety limit) */
 const MAX_PAGES = 10;
@@ -584,19 +588,19 @@ export class ApiIngestHandler {
         // Delete rather than leave: a stale value from fieldMappings under the
         // same key would otherwise survive and quietly defeat the
         // all-or-nothing rule this field's contract promises.
-        delete record[targetField];
+        deleteNestedValue(record, targetField);
         this.recordCompositeMiss(targetField, missing, warnings);
         continue;
       }
 
       if (!timezone) {
-        record[targetField] = value;
+        setNestedValue(record, targetField, value);
         continue;
       }
 
       const instant = zonedWallClockToISO(value, timezone);
       if (instant === undefined) {
-        delete record[targetField];
+        deleteNestedValue(record, targetField);
         this.recordCompositeMiss(
           targetField,
           [`unparseable in ${timezone}: "${value}"`],
@@ -604,7 +608,7 @@ export class ApiIngestHandler {
         );
         continue;
       }
-      record[targetField] = instant;
+      setNestedValue(record, targetField, instant);
     }
   }
 
@@ -637,8 +641,9 @@ export class ApiIngestHandler {
   ): void {
     for (const [sourceKey, targetKey] of Object.entries(mappings)) {
       if (sourceKey in record && sourceKey !== targetKey) {
-        record[targetKey] = record[sourceKey];
+        const value = record[sourceKey];
         delete record[sourceKey];
+        setNestedValue(record, targetKey, value);
       }
     }
   }

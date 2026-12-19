@@ -21,6 +21,7 @@ import { FieldTransformer } from "./field-transformer.js";
 import { safeRegex } from "./safe-regex.js";
 import { extractStructuredArray } from "./structured-extractor.js";
 import { resolveCompositeTemplate } from "./composite-template.js";
+import { setNestedValue } from "./nested-path.js";
 
 /** Attributes whose value is a URL, and so is affected by `<base href>`. */
 const URL_BEARING_ATTRIBUTES = new Set(["href", "src"]);
@@ -350,7 +351,7 @@ export class ManifestExtractorService {
       }
 
       if (!isEmpty) {
-        this.setNestedValue(data, mapping.fieldName, value);
+        setNestedValue(data, mapping.fieldName, value);
       }
     }
 
@@ -480,36 +481,6 @@ export class ManifestExtractorService {
       mapping.children,
       baseUrl,
     );
-  }
-
-  /**
-   * Set a value into data using dot-notation field name (e.g., "contactInfo.offices").
-   * Creates intermediate objects as needed.
-   */
-  private setNestedValue(
-    data: Record<string, unknown>,
-    fieldName: string,
-    value: unknown,
-  ): void {
-    if (!fieldName.includes(".")) {
-      data[fieldName] = value;
-      return;
-    }
-
-    const parts = fieldName.split(".");
-    let current: Record<string, unknown> = data;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const key = parts[i];
-      if (
-        typeof current[key] !== "object" ||
-        current[key] === null ||
-        Array.isArray(current[key])
-      ) {
-        current[key] = {};
-      }
-      current = current[key] as Record<string, unknown>;
-    }
-    current[parts.at(-1)!] = value;
   }
 
   /**
