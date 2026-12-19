@@ -1,4 +1,8 @@
-import { PdfExtractor, looksMeaningful } from "../src/utils/pdf-extractor.js";
+import {
+  PdfExtractor,
+  looksMeaningful,
+  textlessPageShare,
+} from "../src/utils/pdf-extractor.js";
 
 // Mock pdf-parse and mupdf at module level so we can drive every tier of
 // the cascade independently. The PdfExtractor uses dynamic `await import("mupdf")`
@@ -239,5 +243,78 @@ describe("PdfExtractor.extractWithOutcome — what may be reused (K-P1)", () => 
     const r = await PdfExtractor.extractWithOutcome(buf, ocr);
 
     expect(r.complete).toBe(false);
+  });
+});
+
+// #1615: Alameda County's measure packets are scans with one typed form.
+// The form alone made the whole PDF "meaningful", so OCR never ran and the
+// stored text was the form followed by empty pages.
+describe("PdfExtractor — partly scanned PDFs (#1615)", () => {
+  const FORM =
+    "BALLOT MEASURE ARGUMENT SUBMISSION FORM. Jurisdiction: Dublin Unified " +
+    "School District. Argument in favor submitted by the governing board, " +
+    "signed by its authorized member for the November 3, 2026 election.";
+  // pdf-parse output for a two-page packet: the form, then a scanned page.
+  const FORM_THEN_SCAN = `${FORM}\n\n-- 1 of 2 --\n\n\n\n-- 2 of 2 --\n\n`;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mupdfPageRender.mockReturnValue(new Uint8Array([1]));
+    mupdfPageText.mockImplementation((i: number) => (i === 0 ? FORM : ""));
+  });
+
+  it("measures the share of pages with no text layer", () => {
+    expect(textlessPageShare(FORM_THEN_SCAN)).toBe(0.5);
+    expect(textlessPageShare(REAL_PROSE)).toBe(0);
+    const fivePagesOneBlank =
+      [1, 2, 3, 4].map((n) => `${REAL_PROSE}\n-- ${n} of 5 --\n`).join("") +
+      "\n-- 5 of 5 --\n";
+    expect(textlessPageShare(fivePagesOneBlank)).toBe(0.2);
+  });
+
+  it("keeps a page's own text and OCRs only the textless page", async () => {
+    pdfParseGetText.mockResolvedValue({ text: FORM_THEN_SCAN });
+    const ocr = {
+      extractFromBuffer: jest.fn().mockResolvedValue({ text: REAL_PROSE }),
+    };
+
+    const r = await PdfExtractor.extractWithOutcome(buf, ocr);
+
+    expect(r.complete).toBe(true);
+    expect(r.text).toContain("SUBMISSION FORM");
+    expect(r.text).toContain("Senator Smith introduces this measure");
+    expect(ocr.extractFromBuffer).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not OCR a text PDF with one blank page in five", async () => {
+    const text =
+      [1, 2, 3, 4].map((n) => `${REAL_PROSE}\n-- ${n} of 5 --\n`).join("") +
+      "\n-- 5 of 5 --\n";
+    pdfParseGetText.mockResolvedValue({ text });
+    const ocr = { extractFromBuffer: jest.fn() };
+
+    const r = await PdfExtractor.extractWithOutcome(buf, ocr);
+
+    expect(r).toEqual({ text, complete: true });
+    expect(ocr.extractFromBuffer).not.toHaveBeenCalled();
+  });
+
+  it("keeps the text layer, as complete, when no OCR service is wired", async () => {
+    pdfParseGetText.mockResolvedValue({ text: FORM_THEN_SCAN });
+
+    const r = await PdfExtractor.extractWithOutcome(buf);
+
+    expect(r).toEqual({ text: FORM_THEN_SCAN, complete: true });
+  });
+
+  it("keeps the text layer, NOT complete, when OCR throws", async () => {
+    pdfParseGetText.mockResolvedValue({ text: FORM_THEN_SCAN });
+    const ocr = {
+      extractFromBuffer: jest.fn().mockRejectedValue(new Error("tesseract")),
+    };
+
+    const r = await PdfExtractor.extractWithOutcome(buf, ocr);
+
+    expect(r).toEqual({ text: FORM_THEN_SCAN, complete: false });
   });
 });

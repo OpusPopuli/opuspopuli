@@ -221,6 +221,20 @@ describe("ScrapingPipelineService", () => {
       );
     });
 
+    // #1614: Alameda's Granicus archive takes ~72 s to its first byte, past
+    // the provider's 30 s default, so every attempt aborted.
+    it("fetches with the source's own timeout when it sets fetchTimeoutMs", async () => {
+      await pipeline.execute(
+        createSource({ fetchTimeoutMs: 150_000 }),
+        "california",
+      );
+
+      expect(mockExtraction.fetchWithRetry).toHaveBeenCalledWith(
+        "https://example.com",
+        { timeout: 150_000 },
+      );
+    });
+
     it("should pass source URL as baseUrl to extractor", async () => {
       await pipeline.execute(createSource(), "california");
 
@@ -812,6 +826,34 @@ describe("ScrapingPipelineService", () => {
         },
       });
     }
+
+    it("fetches each leaf with the source's fetchTimeoutMs (#1614)", async () => {
+      mockLinkDiscovery.discover.mockResolvedValue({
+        leafUrls: [LEAF_A],
+        warnings: [],
+        errors: [],
+      });
+      mockStore.findLatest.mockImplementation(async (_r, sourceUrl) =>
+        createManifest({ sourceUrl: sourceUrl as string }),
+      );
+      (mockMapper.map as jest.Mock).mockReturnValueOnce({
+        items: [{ externalId: "measure-a", title: "A" }],
+        manifestVersion: 0,
+        success: true,
+        warnings: [],
+        errors: [],
+        extractionTimeMs: 1,
+      });
+
+      await pipeline.execute(
+        { ...linkDiscoverySource(), fetchTimeoutMs: 120_000 },
+        "california",
+      );
+
+      expect(mockExtraction.fetchWithRetry).toHaveBeenCalledWith(LEAF_A, {
+        timeout: 120_000,
+      });
+    });
 
     it("runs the pipeline once per discovered leaf and aggregates items", async () => {
       mockLinkDiscovery.discover.mockResolvedValue({
