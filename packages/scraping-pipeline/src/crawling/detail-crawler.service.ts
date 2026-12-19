@@ -299,6 +299,7 @@ export class DetailCrawlerService {
         extractionPlan,
         source.dataType,
         failures,
+        Boolean(source.detailFields),
       );
       this.mergeContent(item, content);
     } catch (error) {
@@ -475,6 +476,7 @@ export class DetailCrawlerService {
     plan: Record<string, string | StructuredFieldConfig>,
     dataType: string,
     failures?: Map<string, SelectorFailure>,
+    declared = false,
   ): Record<string, unknown> {
     if (Object.keys(plan).length > 0 && isHtml) {
       const content = this.extractContent(pageContent, plan, failures);
@@ -484,6 +486,13 @@ export class DetailCrawlerService {
         );
         return content;
       }
+      // A plan the region config declared says exactly what to read, so a
+      // page without those elements has nothing to give (#1612). The text
+      // dump below exists for AI-derived plans, which are guesses; applied
+      // here it stored a news feed as a supervisor's biography, and the
+      // absent-only merge then kept it over the real one secondaryDetail
+      // fetched. The miss is already recorded through `failures`.
+      if (declared) return {};
     }
 
     // Fall back to main content text dump
