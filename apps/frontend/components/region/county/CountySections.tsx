@@ -9,6 +9,8 @@ import type {
   NextElection,
 } from "@/lib/graphql/counties";
 import { SourceLink } from "@/components/map/ShapeSources";
+import { SourceLine } from "@/components/region/sources/DataSources";
+import type { DataSource } from "@/lib/graphql/data-sources";
 import type { Representative } from "@/lib/graphql/region";
 import { useDates } from "@/lib/use-dates";
 import { SavedCopyNote } from "@/components/region/SavedCopyNote";
@@ -145,10 +147,13 @@ export function BoardSection({
   members,
   seatCount,
   saved = false,
+  sources = [],
 }: Readonly<{
   members: readonly CountyBoardMember[];
   seatCount: number;
   saved?: boolean;
+  /** Where the board comes from (#1600). */
+  sources?: readonly DataSource[];
 }>) {
   const { t } = useTranslation("map");
   return (
@@ -158,6 +163,7 @@ export function BoardSection({
       saved={saved}
     >
       <MemberList members={members} />
+      <SourceLine sources={sources} />
     </Section>
   );
 }
@@ -201,6 +207,7 @@ export function ActBand({
   board,
   boardSaved = false,
   legislators,
+  boardSources = [],
 }: Readonly<{
   /** The next election on the calendar, with its stated deadlines. */
   election: NextElection | null;
@@ -213,6 +220,8 @@ export function ActBand({
   /** The seat or board shown is the device's saved copy (#1551). */
   boardSaved?: boolean;
   legislators: readonly Representative[];
+  /** Where the board comes from (#1600). */
+  boardSources?: readonly DataSource[];
 }>) {
   const { t } = useTranslation("map");
   const { boardMember } = useGovernmentNames();
@@ -230,6 +239,7 @@ export function ActBand({
             </h3>
             {boardSaved && <SavedCopyNote />}
             <MemberList members={[ownSeat]} />
+            <SourceLine sources={boardSources} />
           </div>
         )}
         {!ownSeat && board && board.length > 0 && (
@@ -239,6 +249,7 @@ export function ActBand({
             </h3>
             {boardSaved && <SavedCopyNote />}
             <MemberList members={board} />
+            <SourceLine sources={boardSources} />
           </div>
         )}
         {election && <ElectionBlock election={election} />}

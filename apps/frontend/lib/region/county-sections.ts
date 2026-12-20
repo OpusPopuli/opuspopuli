@@ -25,7 +25,14 @@ export type CountySection =
    */
   | "decisions"
   /** Every figure, with its source, at the foot (#1553, R8). */
-  | "figures";
+  | "figures"
+  /**
+   * Where each kind of data comes from, and what we can't read and why
+   * (#1600): last, for a county this node covers. A kind of data we can't
+   * read is said here, so it never looks like a county with nothing to
+   * report.
+   */
+  | "sources";
 
 export interface CountyFacts {
   /** Is this the reader's own county? */
@@ -51,6 +58,8 @@ export interface CountyFacts {
    * showing none (#1553).
    */
   readonly hasFigures: boolean;
+  /** This node covers the county: it has data sources, or their read failed. */
+  readonly hasSources?: boolean;
 }
 
 /**
@@ -93,6 +102,7 @@ export function countySections(facts: CountyFacts): CountySection[] {
   const below: CountySection[] = [
     "decisions",
     ...(facts.hasFigures ? (["figures"] as const) : []),
+    ...(facts.hasSources ? (["sources"] as const) : []),
   ];
 
   const act: CountySection[] =

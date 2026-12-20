@@ -24,6 +24,7 @@ import {
 } from "@/lib/graphql/region";
 import type { CountyShapes } from "@/lib/shapes";
 import { resetFreshQueries } from "@/lib/use-fresh-query";
+import { GET_COUNTY_DATA_SOURCES } from "@/lib/graphql/data-sources";
 
 // What this device's cache holds, read when a refresh fails (#1536).
 const mockReadQuery = jest.fn();
@@ -1167,6 +1168,103 @@ describe("CountyView: your district on the map (#1553)", () => {
     expect(screen.getByTestId("county-shape")).toHaveAttribute(
       "data-highlight",
       "",
+    );
+  });
+});
+
+describe("CountyView: where its data comes from (#1600)", () => {
+  const SOURCES = {
+    regionId: "california-sonoma",
+    regionName: "Sonoma County",
+    fips: "06097",
+    sources: [
+      {
+        dataType: "representatives",
+        status: "READ",
+        publisherName: "Sonoma County Board of Supervisors",
+        publisherUrl: "https://sonomacounty.gov/board",
+        method: "WEB_PAGE",
+        lastCheckedAt: "2026-12-20T10:00:00.000Z",
+        lastReadAt: "2026-12-20T10:00:00.000Z",
+        reason: null,
+        checkedOn: null,
+        gaps: [],
+      },
+      {
+        dataType: "campaign_finance",
+        status: "UNAVAILABLE",
+        publisherName: "Sonoma County Registrar of Voters (NetFile)",
+        publisherUrl: "https://netfile.com/public/landing/SON/campaign",
+        method: "WEB_PAGE",
+        lastCheckedAt: null,
+        lastReadAt: null,
+        reason: "browser-check",
+        checkedOn: "2026-12-17",
+        gaps: [],
+      },
+    ],
+  };
+
+  /** The page's reads as `answer` sets them, plus its data sources. */
+  function withSources(sources: unknown, failed = false) {
+    const page = mockUseQuery.getMockImplementation()!;
+    mockUseQuery.mockImplementation(
+      (document: unknown, options: { skip?: boolean } = {}) => {
+        if (document !== GET_COUNTY_DATA_SOURCES || options.skip)
+          return page(document, options);
+        return failed
+          ? { data: undefined, loading: false, error: new Error("down") }
+          : { data: { countyDataSources: sources }, loading: false };
+      },
+    );
+  }
+
+  it("ends with every kind of data, including what we can't read and why", () => {
+    answer({ board: BOARD });
+    withSources(SOURCES);
+    render(<CountyView fips="06097" />);
+
+    expect(sections().at(-1)).toBe("sources");
+    const foot = screen.getByRole("region", { name: "Where this comes from" });
+    expect(foot).toHaveTextContent("Campaign finance — Not yet available");
+    expect(foot).toHaveTextContent(
+      "What's in the way: the site uses a browser check",
+    );
+    expect(
+      within(foot).getByRole("link", {
+        name: "All sources and when we read them",
+      }),
+    ).toHaveAttribute("href", "/region/county/06097/sources");
+  });
+
+  it("credits the board's source under the board", () => {
+    answer({ board: BOARD });
+    withSources(SOURCES);
+    render(<CountyView fips="06097" />);
+
+    const board = screen.getByRole("region", { name: "The board: 5 seats" });
+    expect(within(board).getByTestId("source-line")).toHaveTextContent(
+      "Source: Sonoma County Board of Supervisors · read Dec 20, 2026",
+    );
+  });
+
+  it("has no sources section for a county this node doesn't cover", () => {
+    answer({ board: BOARD });
+    withSources(null);
+    render(<CountyView fips="06097" />);
+
+    expect(sections()).not.toContain("sources");
+  });
+
+  it("says the sources couldn't be read, and still shows the rest", () => {
+    answer({ board: BOARD });
+    withSources(null, true);
+    render(<CountyView fips="06097" />);
+
+    expect(sections()).toContain("board");
+    const foot = screen.getByRole("region", { name: "Where this comes from" });
+    expect(within(foot).getByRole("status")).toHaveTextContent(
+      "We couldn't load where this data comes from.",
     );
   });
 });

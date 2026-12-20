@@ -59,6 +59,7 @@ const SECTIONS = [
   "/region/campaign-finance/expenditures",
   "/region/campaign-finance/independent-expenditures",
   "/region/how-it-works",
+  "/region/sources",
 ];
 
 interface Row {

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { useCivics } from "@/components/civics/CivicsContext";
 import { MeasureTypeTable } from "@/components/civics/MeasureTypeTable";
@@ -129,6 +130,13 @@ export default function HowItWorksPage() {
           </ul>
         </section>
       )}
+
+      {/* Where the rest of the data comes from (#1600). */}
+      <p className="mt-12 text-sm">
+        <Link href="/region/sources" className="underline underline-offset-2">
+          {t("dataSourcesLink")}
+        </Link>
+      </p>
     </div>
   );
 }
