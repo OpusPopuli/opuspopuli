@@ -28,6 +28,7 @@ import {
 import {
   batchTransaction,
   extractJsonObjectSlice,
+  isReadableSource,
   type ArchiveIngestOptions,
   type Proposition,
   type Meeting,
@@ -1096,9 +1097,10 @@ export class RegionSyncService implements OnModuleDestroy {
       select: { config: true },
     });
     return counties.flatMap(({ config }) =>
-      (
-        (config as unknown as DeclarativeRegionConfig | null)?.dataSources ?? []
-      ).map((source) => source.dataType),
+      ((config as unknown as DeclarativeRegionConfig | null)?.dataSources ?? [])
+        // A source declared unavailable is not synced (#1600).
+        .filter(isReadableSource)
+        .map((source) => source.dataType),
     );
   }
 

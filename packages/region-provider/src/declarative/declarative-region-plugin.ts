@@ -33,6 +33,7 @@ import type {
 // Value import, so it cannot join the `import type` block above.
 import {
   createBulkDownloadScope,
+  isReadableSource,
   sortCampaignFinanceItems,
 } from "@opuspopuli/common";
 import { reportSourceFailure, withoutQueryStrings } from "./source-failures.js";
@@ -101,16 +102,25 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
   }
 
   getSupportedDataTypes(): DataType[] {
-    const types = new Set(
-      this.regionConfig.dataSources.map((ds) => ds.dataType),
-    );
+    const types = new Set(this.readableSources().map((ds) => ds.dataType));
     return [...types];
   }
 
+  /** The sources a sync may fetch, optionally of one data type. */
   getDataSources(dataType?: DataType): DataSourceConfig[] {
+    const readable = this.readableSources();
     return dataType
-      ? this.regionConfig.dataSources.filter((ds) => ds.dataType === dataType)
-      : this.regionConfig.dataSources;
+      ? readable.filter((ds) => ds.dataType === dataType)
+      : readable;
+  }
+
+  /**
+   * Every configured source except those declared unavailable (#1600). A
+   * declared source stays in the config so the page can say what is
+   * missing, where we tried and why; a sync must not fetch it.
+   */
+  private readableSources(): DataSourceConfig[] {
+    return this.regionConfig.dataSources.filter(isReadableSource);
   }
 
   async fetchPropositions(pipelineJobId?: string): Promise<Proposition[]> {
@@ -152,7 +162,7 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
     // place that knows source attribution; the previous fallback in
     // RegionSyncService relied on `instanceof DeclarativeRegionPlugin`
     // which silently fails across worker bundles.
-    const sources = this.regionConfig.dataSources.filter(
+    const sources = this.readableSources().filter(
       (ds) => ds.dataType === "representatives",
     );
     if (sources.length === 0) {
@@ -310,7 +320,7 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
     pipelineJobId?: string,
     options?: ArchiveIngestOptions,
   ): Promise<T[]> {
-    const sources = this.regionConfig.dataSources.filter(
+    const sources = this.readableSources().filter(
       (ds) =>
         ds.dataType === dataType && (sourceFilter ? sourceFilter(ds) : true),
     );
