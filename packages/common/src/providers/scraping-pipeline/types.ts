@@ -540,6 +540,53 @@ export interface StatewideInitiativeConfig {
 }
 
 /**
+ * Why a source, or one field of it, can't be read (#1600). A fixed
+ * vocabulary so a reader-facing page states the obstacle in set words and
+ * never shows raw error text. Each names a fact about the source, not a
+ * judgement of its publisher.
+ */
+export const SOURCE_UNAVAILABLE_REASONS = [
+  /** The site uses a browser check automated tools can't pass. */
+  "browser-check",
+  /** Published as scanned documents behind a search form. */
+  "scanned-behind-form",
+  /** Published without the dates needed to place it (e.g. on a ballot). */
+  "no-dates",
+  /** The source requires an account to read. */
+  "login-required",
+  /** No public source has been found yet. */
+  "not-found",
+] as const;
+
+export type SourceUnavailableReason =
+  (typeof SOURCE_UNAVAILABLE_REASONS)[number];
+
+/** A source declared unreadable, and when that was last checked (#1600). */
+export interface SourceUnavailability {
+  reason: SourceUnavailableReason;
+  /** The day we last confirmed it, YYYY-MM-DD. */
+  checkedOn: string;
+}
+
+/**
+ * Something a readable source lacks that a reader would otherwise see —
+ * upcoming meetings, supervisor photos — with why (#1600).
+ */
+export interface SourceGap {
+  /** What is missing, as a reader-facing key (e.g. "upcomingMeetings"). */
+  field: string;
+  reason: SourceUnavailableReason;
+  checkedOn: string;
+}
+
+/** Whether a sync may fetch this source: not declared unavailable (#1600). */
+export function isReadableSource(
+  source: Pick<DataSourceConfig, "unavailable">,
+): boolean {
+  return !source.unavailable;
+}
+
+/**
  * Configuration for a single data source in a declarative plugin.
  * This is what region plugin authors provide instead of scraper code.
  */
@@ -695,6 +742,16 @@ export interface DataSourceConfig {
    * slow page should not lengthen every fetch in the region.
    */
   fetchTimeoutMs?: number;
+
+  /**
+   * The source can't be read, and why (#1600). Declared rather than deleted,
+   * so the page can say what is missing, where we tried and what is in the
+   * way. Syncs skip it: no fetch, no LLM cost.
+   */
+  unavailable?: SourceUnavailability;
+
+  /** What this readable source lacks, and why (#1600). Not used by syncs. */
+  gaps?: SourceGap[];
 
   /**
    * Bill discovery configuration. When present, the bills-ingest handler

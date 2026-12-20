@@ -34,6 +34,7 @@ import {
 } from '@opuspopuli/relationaldb-provider/testing';
 import {
   DataType,
+  SyncDepth,
   PropositionStatus,
   Proposition,
   PluginLoaderService,
@@ -1263,6 +1264,34 @@ describe('RegionSyncService', () => {
 
         expect(result.updated).toBe(3);
       });
+    });
+  });
+
+  // #1600: an enabled county's source declared unavailable stays in its
+  // config for the page, but its type must not become a sync job.
+  describe('syncableDataTypes with unavailable county sources (#1600)', () => {
+    it('leaves out a county type whose only source is unavailable', async () => {
+      mockDb.regionPlugin.findMany.mockResolvedValue([
+        {
+          config: {
+            dataSources: [
+              { dataType: DataType.MEETINGS, url: 'https://x/m' },
+              {
+                dataType: DataType.CAMPAIGN_FINANCE,
+                url: 'https://netfile.example/SON',
+                unavailable: {
+                  reason: 'browser-check',
+                  checkedOn: '2026-12-17',
+                },
+              },
+            ],
+          },
+        },
+      ] as never);
+
+      const types = await service.syncableDataTypes(SyncDepth.COUNTY);
+
+      expect(types).toEqual([DataType.MEETINGS]);
     });
   });
 

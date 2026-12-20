@@ -143,6 +143,68 @@ describe("DeclarativeRegionPlugin", () => {
     });
   });
 
+  // #1600: a source we can't read stays in the config, so the page can say
+  // what is missing, where we tried and why. A sync must never fetch it.
+  describe("sources declared unavailable (#1600)", () => {
+    const unavailable = {
+      reason: "browser-check" as const,
+      checkedOn: "2026-12-17",
+    };
+
+    beforeEach(() => {
+      config = createMockConfig({
+        dataSources: [
+          {
+            url: "https://example.com/measures",
+            dataType: DataType.PROPOSITIONS,
+            contentGoal: "Extract ballot measures",
+            unavailable,
+          },
+          {
+            url: "https://example.com/meetings",
+            dataType: DataType.MEETINGS,
+            contentGoal: "Extract meetings",
+          },
+          {
+            url: "https://example.com/board",
+            dataType: DataType.REPRESENTATIVES,
+            contentGoal: "Extract the board",
+            unavailable,
+          },
+        ],
+      });
+      plugin = new DeclarativeRegionPlugin(config, pipeline);
+    });
+
+    it("leaves an only-unavailable type out of the supported types", () => {
+      expect(plugin.getSupportedDataTypes()).toEqual([DataType.MEETINGS]);
+    });
+
+    it("leaves unavailable sources out of getDataSources", () => {
+      expect(plugin.getDataSources().map((s) => s.url)).toEqual([
+        "https://example.com/meetings",
+      ]);
+      expect(plugin.getDataSources(DataType.PROPOSITIONS)).toEqual([]);
+    });
+
+    it("fetches nothing for a type whose only source is unavailable", async () => {
+      await expect(plugin.fetchPropositions()).resolves.toEqual([]);
+      await expect(plugin.fetchRepresentatives()).resolves.toEqual([]);
+      expect(pipeline.execute).not.toHaveBeenCalled();
+    });
+
+    it("still fetches the readable sources", async () => {
+      pipeline.execute.mockResolvedValue(createExtractionResult([]));
+
+      await plugin.fetchMeetings();
+
+      expect(pipeline.execute).toHaveBeenCalledTimes(1);
+      expect(pipeline.execute.mock.calls[0][0]).toMatchObject({
+        url: "https://example.com/meetings",
+      });
+    });
+  });
+
   describe("fetchPropositions", () => {
     it("should call pipeline.execute for proposition sources", async () => {
       const mockProps = [

@@ -82,6 +82,66 @@ describe("ConfigValidator", () => {
     });
   });
 
+  // #1600: what we can't read is declared, with a reason from a fixed list.
+  describe("unavailable sources and gaps (#1600)", () => {
+    const withSource = (extra: Partial<DataSourceConfig>) =>
+      createValidConfig({
+        dataSources: [
+          {
+            url: "https://netfile.com/public/landing/SON/campaign",
+            dataType: DataType.CAMPAIGN_FINANCE,
+            contentGoal: "Campaign disclosure filings for the county",
+            ...extra,
+          },
+        ],
+      });
+
+    it("accepts a source declared unavailable with a known reason", () => {
+      const result = ConfigValidator.validate(
+        withSource({
+          unavailable: { reason: "browser-check", checkedOn: "2026-12-17" },
+        }),
+      );
+      expect(result.valid).toBe(true);
+    });
+
+    it("accepts gaps on a readable source", () => {
+      const result = ConfigValidator.validate(
+        withSource({
+          gaps: [
+            {
+              field: "upcomingMeetings",
+              reason: "login-required",
+              checkedOn: "2026-12-19",
+            },
+          ],
+        }),
+      );
+      expect(result.valid).toBe(true);
+    });
+
+    it("rejects a reason outside the fixed list", () => {
+      const result = ConfigValidator.validate(
+        withSource({
+          unavailable: {
+            reason: "blocked by the county" as never,
+            checkedOn: "2026-12-17",
+          },
+        }),
+      );
+      expect(result.valid).toBe(false);
+    });
+
+    it("rejects a checkedOn that is not a calendar day", () => {
+      const result = ConfigValidator.validate(
+        withSource({
+          unavailable: { reason: "browser-check", checkedOn: "Dec 17" },
+        }),
+      );
+      expect(result.valid).toBe(false);
+    });
+  });
+
   describe("invalid configs", () => {
     it("rejects a misspelt region timezone", () => {
       const result = ConfigValidator.validate(

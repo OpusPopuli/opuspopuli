@@ -6,7 +6,11 @@
  */
 
 import { z } from "zod";
-import { DataType, type DeclarativeRegionConfig } from "@opuspopuli/common";
+import {
+  DataType,
+  SOURCE_UNAVAILABLE_REASONS,
+  type DeclarativeRegionConfig,
+} from "@opuspopuli/common";
 import { parseDayOffset } from "../pipeline/fetch-url.js";
 
 /**
@@ -26,6 +30,13 @@ const ianaZone = z
     }
   }, "Must be an IANA timezone such as America/Los_Angeles");
 
+const calendarDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Must be a calendar day like 2026-12-20");
+
+/** Why a source, or a field of it, can't be read (#1600). */
+const unavailableReason = z.enum(SOURCE_UNAVAILABLE_REASONS);
+
 const DataSourceConfigSchema = z.object({
   url: z.string().url("Invalid URL format"),
   dataType: z.enum(DataType, {
@@ -39,6 +50,18 @@ const DataSourceConfigSchema = z.object({
   hints: z.array(z.string()).optional(),
   rateLimitOverride: z.number().positive().optional(),
   fetchTimeoutMs: z.number().int().positive().optional(),
+  unavailable: z
+    .object({ reason: unavailableReason, checkedOn: calendarDay })
+    .optional(),
+  gaps: z
+    .array(
+      z.object({
+        field: z.string().min(1),
+        reason: unavailableReason,
+        checkedOn: calendarDay,
+      }),
+    )
+    .optional(),
   timezone: ianaZone.optional(),
   dateQueryParams: z
     .record(
