@@ -215,7 +215,13 @@ export function dataSourceRows(
     const key = `${source.dataType}|${name}|${url}`;
     groups.set(key, [...(groups.get(key) ?? []), source]);
   }
-  const rows = [...groups.values()].map((group) => rowOf(group, reads, now));
+  // One type's rows together, in the order the config first names it.
+  const typeOrder = [...new Set(sources.map((s) => s.dataType as string))];
+  const rows = [...groups.values()]
+    .map((group) => rowOf(group, reads, now))
+    .sort(
+      (a, b) => typeOrder.indexOf(a.dataType) - typeOrder.indexOf(b.dataType),
+    );
   const configured = new Set(sources.map((s) => s.dataType as string));
   const missing = expected
     .filter((type) => !configured.has(type))

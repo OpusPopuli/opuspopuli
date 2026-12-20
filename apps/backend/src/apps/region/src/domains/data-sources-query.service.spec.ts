@@ -227,6 +227,32 @@ describe('dataSourceRows (#1600)', () => {
     expect(rows[0].lastReadAt).toEqual(daysAgo(2));
   });
 
+  it("keeps one type's rows together, in the order the config first names it", () => {
+    const page = (path: string, dataType: string) => ({
+      url: `https://${path}.example.gov/`,
+      dataType,
+      contentGoal: dataType,
+    });
+
+    const rows = dataSourceRows(
+      {
+        dataSources: [
+          page('assembly', 'meetings'),
+          page('assembly', 'representatives'),
+          page('senate', 'meetings'),
+        ],
+      },
+      none,
+      now,
+    );
+
+    expect(rows.map((r) => [r.dataType, r.publisherName])).toEqual([
+      ['meetings', 'assembly.example.gov'],
+      ['meetings', 'senate.example.gov'],
+      ['representatives', 'assembly.example.gov'],
+    ]);
+  });
+
   it("adds a NOT_CONFIGURED row for each expected type the config doesn't have", () => {
     const rows = dataSourceRows(
       { dataSources: [legistar, blocked] },
