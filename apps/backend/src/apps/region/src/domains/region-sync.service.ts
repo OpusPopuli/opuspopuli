@@ -1147,7 +1147,37 @@ export class RegionSyncService implements OnModuleDestroy {
         });
       }
     }
-    return results;
+    return [...results, ...this.skippedUnavailable(instance, name, dataTypes)];
+  }
+
+  /**
+   * A result for each requested type this plugin can read no source of,
+   * every one being declared unavailable (#1600). Without it, such a run
+   * fetched nothing and reported an empty success, with nothing to say why.
+   */
+  private skippedUnavailable(
+    instance: IRegionPlugin,
+    name: string,
+    dataTypes?: string[],
+  ): SyncResult[] {
+    return (instance.getUnavailableDataTypes?.() ?? [])
+      .filter(({ dataType }) => !dataTypes || dataTypes.includes(dataType))
+      .map(({ dataType, reason }) => {
+        this.logger.log(
+          `Skipped ${dataType} for ${name}: its sources are declared unavailable (${reason}).`,
+        );
+        return {
+          regionId: name,
+          dataType,
+          itemsProcessed: 0,
+          itemsCreated: 0,
+          itemsUpdated: 0,
+          itemsSkipped: 0,
+          errors: [],
+          syncedAt: new Date(),
+          skipped: reason,
+        };
+      });
   }
 
   private async syncCountyPlugins(

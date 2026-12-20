@@ -9,6 +9,7 @@
 import type {
   BatchCallback,
   DataSourceConfig,
+  SourceUnavailableReason,
 } from "../scraping-pipeline/types.js";
 import type { PubinfoRow } from "./pubinfo-types.js";
 
@@ -838,6 +839,18 @@ export interface SyncResult {
   itemsSkipped: number;
   errors: string[];
   syncedAt: Date;
+  /**
+   * Set when the type was not synced because every source of it is
+   * declared unavailable (#1600): why, so a run that did nothing says so
+   * rather than reporting an empty success.
+   */
+  skipped?: SourceUnavailableReason;
+}
+
+/** A data type with no readable source, only declared ones (#1600). */
+export interface UnavailableDataType {
+  dataType: DataType;
+  reason: SourceUnavailableReason;
 }
 
 /**
@@ -946,6 +959,13 @@ export interface IRegionProvider {
    * loop; see issue #669).
    */
   getDataSources?(dataType?: DataType): DataSourceConfig[];
+
+  /**
+   * The data types this provider has sources for but can read none of:
+   * every source of them is declared unavailable (#1600). Optional, like
+   * `getDataSources`.
+   */
+  getUnavailableDataTypes?(): UnavailableDataType[];
 }
 
 /**
