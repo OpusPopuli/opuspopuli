@@ -87,7 +87,7 @@ function GapLines({ gaps }: Readonly<{ gaps: readonly DataSourceGap[] }>) {
   const list = new Intl.ListFormat(i18n.language, { type: "conjunction" });
   return (
     <>
-      {[...byReason].map(([reason, fields]) => (
+      {Array.from(byReason.entries()).map(([reason, fields]) => (
         <p key={reason} className="text-content-dim">
           {t("dataSources.gap", {
             what: list.format(fields),
