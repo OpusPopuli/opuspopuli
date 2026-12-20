@@ -193,3 +193,45 @@ describe("zonedWallClockToISO", () => {
     expect(zonedWallClockToISO("10/29/26 5pm", LA)).toBeUndefined();
   });
 });
+
+// #1618: Contra Costa's Legistar titles a seat "District III Supervisor";
+// the district must be "3" to meet its boundary and its externalId.
+describe("resolveCompositeTemplate — {field:number}", () => {
+  const district = (title: string) =>
+    resolveCompositeTemplate("supervisor-{title:number}", { title }).value;
+
+  it.each([
+    ["District III Supervisor", "supervisor-3"],
+    ["District I Supervisor", "supervisor-1"],
+    ["District IV Supervisor", "supervisor-4"],
+    ["Supervisorial District IX", "supervisor-9"],
+    ["District XL", "supervisor-40"],
+    ["District 4", "supervisor-4"],
+    ["District 05", "supervisor-5"],
+  ])("reads %p as %p", (title, expected) => {
+    expect(district(title)).toBe(expected);
+  });
+
+  it("prefers digits over a Roman-looking word", () => {
+    expect(district("CA District 12")).toBe("supervisor-12");
+  });
+
+  it("does not read lower-case words or malformed numerals", () => {
+    expect(district("in civic life")).toBeUndefined();
+    expect(district("District IIII")).toBeUndefined();
+  });
+
+  it("leaves the composite unresolved when there is no number", () => {
+    const r = resolveCompositeTemplate("supervisor-{title:number}", {
+      title: "At-large Supervisor",
+    });
+    expect(r.value).toBeUndefined();
+    expect(r.missing).toEqual(["title"]);
+  });
+
+  it("treats any formatter that yields nothing as missing", () => {
+    expect(
+      resolveCompositeTemplate("x-{name:slug}", { name: "!!!" }).value,
+    ).toBeUndefined();
+  });
+});

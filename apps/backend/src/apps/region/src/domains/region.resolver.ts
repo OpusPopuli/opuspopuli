@@ -8,7 +8,7 @@ import {
   Query,
   Resolver,
 } from '@nestjs/graphql';
-import { UseGuards } from '@nestjs/common';
+import { Logger, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
   GqlContext,
@@ -199,6 +199,8 @@ type MeetingRow = Omit<
  */
 @Resolver()
 export class RegionResolver {
+  private readonly logger = new Logger(RegionResolver.name);
+
   constructor(
     private readonly regionService: RegionDomainService,
     private readonly pipelineJobService: PipelineJobService,
@@ -1483,8 +1485,37 @@ export class RegionResolver {
     // behavior. `cascadedCount` on the result reports how many were touched.
     // See #886.
     @Args('cascade', { defaultValue: false }) cascade: boolean,
+    @Context() ctx?: { req: { user?: { id?: string } } },
   ): Promise<RegionPluginModel> {
-    return this.regionService.setRegionPluginEnabled(name, enabled, cascade);
+    const plugin = await this.regionService.setRegionPluginEnabled(
+      name,
+      enabled,
+      cascade,
+    );
+    if (enabled) await this.loadBoundariesAfterEnable(name, ctx);
+    return plugin;
+  }
+
+  /**
+   * An enabled county's districts should be on the map without a forced
+   * refresh (#1607). The unforced boundary job fetches only layers with
+   * nothing loaded, so this costs one layer per newly enabled county, and
+   * nothing when every map is already in. A failure to enqueue is logged,
+   * not thrown: the plugin is enabled, and the daily boundaries job loads
+   * the county anyway.
+   */
+  private async loadBoundariesAfterEnable(
+    name: string,
+    ctx?: { req: { user?: { id?: string } } },
+  ): Promise<void> {
+    try {
+      await this.enqueueBoundaryJob(false, ctx?.req?.user?.id);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Enabled ${name}, but could not enqueue its boundary load (${message}); the daily boundaries job will load it.`,
+      );
+    }
   }
 
   /**

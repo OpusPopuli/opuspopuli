@@ -308,6 +308,92 @@ describe('BoundaryLoaderService — integration (#804)', () => {
     });
   });
 
+  describe('a county enabled after the first load (#1607)', () => {
+    // Every county's supervisorial districts share one type and no map name,
+    // so keyed on type:vintage, Sonoma's loaded rows made Napa's look loaded.
+    const countySources = (county: string, url: string) => ({
+      ocdIdPrefix: `ocd-division/country:us/state:ca/county:${county}`,
+      geoportalLayers: [
+        {
+          url,
+          outFields: 'DIST',
+          jurisdictionType: 'COUNTY_SUPERVISOR_DISTRICT',
+          level: 'COUNTY',
+          nameField: 'DIST',
+          fipsPrefix: `sup-${county}-`,
+        },
+      ],
+    });
+    const SONOMA_URL = 'https://gis.example.gov/sonoma/FeatureServer/0';
+    const NAPA_URL = 'https://gis.example.gov/napa/FeatureServer/0';
+    const supervisor = (county: string): BoundaryRow => ({
+      name: `${county} Supervisorial District 1`,
+      type: 'COUNTY_SUPERVISOR_DISTRICT',
+      level: 'COUNTY',
+      stateCode: 'CA',
+      fipsCode: `sup-${county}-1`,
+      ocdId: `ocd-division/country:us/state:ca/county:${county}/supervisorial_district:1`,
+      geometryGeoJSON: SAMPLE_GEOJSON,
+    });
+    const enableCounty = (county: string, fipsCode: string, url: string) =>
+      db.regionPlugin.create({
+        data: {
+          name: `california-${county}`,
+          displayName: county,
+          version: '1.0.0',
+          enabled: true,
+          parentRegionId: 'california',
+          fipsCode,
+          config: {
+            fipsCode,
+            stateCode: 'CA',
+            boundarySources: countySources(county, url),
+          },
+        },
+      });
+
+    beforeEach(() => {
+      mockRegistry.getActive.mockReturnValue(buildPlugin(SAMPLE_SOURCES));
+      mockGeoportalFetcher.fetch.mockImplementation(
+        async (layer: { url: string }) =>
+          layer.url === SONOMA_URL
+            ? [supervisor('sonoma')]
+            : layer.url === NAPA_URL
+              ? [supervisor('napa')]
+              : [],
+      );
+    });
+
+    it("loads the new county's layer alone, unforced, then skips", async () => {
+      await enableCounty('sonoma', '06097', SONOMA_URL);
+      await service.loadAll();
+      expect(
+        await db.jurisdiction.count({
+          where: { type: 'COUNTY_SUPERVISOR_DISTRICT' },
+        }),
+      ).toBe(1);
+
+      await enableCounty('napa', '06055', NAPA_URL);
+      mockTigerFetcher.fetch.mockClear();
+      mockGeoportalFetcher.fetch.mockClear();
+      const second = await service.loadAll();
+
+      expect(second.skipped).toBeUndefined();
+      // Napa's layer only: not the state's layers, not Sonoma's.
+      expect(mockTigerFetcher.fetch).not.toHaveBeenCalled();
+      expect(mockGeoportalFetcher.fetch).toHaveBeenCalledTimes(1);
+      expect(mockGeoportalFetcher.fetch.mock.calls[0][0]).toMatchObject({
+        url: NAPA_URL,
+      });
+      expect(
+        await db.jurisdiction.count({ where: { fipsCode: 'sup-napa-1' } }),
+      ).toBe(1);
+
+      const third = await service.loadAll();
+      expect(third.skipped).toBe('already-populated');
+    });
+  });
+
   describe('upsertBoundary persistence', () => {
     function buildRow(overrides: Partial<BoundaryRow> = {}): BoundaryRow {
       return {

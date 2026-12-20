@@ -1700,6 +1700,44 @@ describe('RegionResolver', () => {
         false,
       );
     });
+
+    // #1607: a county enabled after the first boundary load got no districts
+    // until someone forced a full refresh.
+    it('enqueues an unforced boundary load when a plugin is enabled', async () => {
+      regionService.setRegionPluginEnabled.mockResolvedValue(pluginRow);
+
+      await resolver.updateRegionPlugin('california-alameda', true, false, {
+        req: { user: { id: 'admin-1' } },
+      });
+
+      expect(queueService.enqueue).toHaveBeenCalledTimes(1);
+      const [, data] = queueService.enqueue.mock.calls[0];
+      expect(data).toMatchObject({ dataTypes: ['boundaries'], force: false });
+      expect(pipelineJobService.create.mock.calls[0][0].enqueuedBy).toBe(
+        'admin-1',
+      );
+    });
+
+    it('enqueues nothing when a plugin is disabled', async () => {
+      regionService.setRegionPluginEnabled.mockResolvedValue(pluginRow);
+
+      await resolver.updateRegionPlugin('california-alameda', false, false);
+
+      expect(queueService.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('still returns the enabled plugin when the boundary load cannot be enqueued', async () => {
+      regionService.setRegionPluginEnabled.mockResolvedValue(pluginRow);
+      queueService.enqueue.mockRejectedValueOnce(new Error('redis down'));
+
+      const result = await resolver.updateRegionPlugin(
+        'california-alameda',
+        true,
+        false,
+      );
+
+      expect(result).toEqual(pluginRow);
+    });
   });
 
   describe('search (#1153)', () => {
