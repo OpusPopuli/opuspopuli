@@ -338,8 +338,8 @@ export class BoundaryLoaderService {
   private async unloadedLayers(
     groups: RegionGroups,
   ): Promise<Map<BoundaryLayer, string>> {
+    if ('skip' in groups) return new Map();
     const out = new Map<BoundaryLayer, string>();
-    if ('skip' in groups) return out;
     await this.addUnloadedRegionLayers(groups.region, out);
     for (const county of groups.counties) {
       await this.addUnloadedCountyLayers(county, out);
