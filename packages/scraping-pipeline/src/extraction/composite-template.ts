@@ -32,7 +32,13 @@
  */
 
 /** Formatters usable as `{field:formatter}`. */
-export type CompositeFormatter = "date" | "lower" | "upper" | "slug" | "trim";
+export type CompositeFormatter =
+  | "date"
+  | "lower"
+  | "upper"
+  | "slug"
+  | "trim"
+  | "number";
 
 /**
  * Bounded on both the path and the formatter so a hostile or hallucinated
@@ -94,6 +100,66 @@ function toSlug(value: string): string {
     .replaceAll(/^-+|-+$/g, "");
 }
 
+const ROMAN_DIGITS: Record<string, number> = {
+  I: 1,
+  V: 5,
+  X: 10,
+  L: 50,
+  C: 100,
+};
+
+/** Value of a well-formed Roman numeral up to C, or undefined. */
+function romanValue(token: string): number | undefined {
+  let total = 0;
+  for (let i = 0; i < token.length; i++) {
+    const cur = ROMAN_DIGITS[token[i]];
+    const next = ROMAN_DIGITS[token[i + 1]] ?? 0;
+    total += cur < next ? -cur : cur;
+  }
+  // Reject malformed tokens ("IIII", "VX") by round-tripping.
+  return toRoman(total) === token ? total : undefined;
+}
+
+function toRoman(n: number): string {
+  const table: Array<[number, string]> = [
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
+  ];
+  let out = "";
+  let rest = n;
+  for (const [value, numeral] of table) {
+    while (rest >= value) {
+      out += numeral;
+      rest -= value;
+    }
+  }
+  return out;
+}
+
+/**
+ * The first number in a value, as Arabic digits (#1618): its first run of
+ * digits, else its first standalone upper-case Roman numeral. Contra Costa's
+ * Legistar titles a seat "District III Supervisor", and a district must be
+ * "3" to meet its boundary and its externalId. Empty when there is neither,
+ * so the composite is unresolved rather than half-built.
+ */
+function toNumber(value: string): string {
+  const digits = /\d+/.exec(value);
+  if (digits) return String(Number(digits[0]));
+  for (const token of value.match(/\b[IVXLC]{1,8}\b/g) ?? []) {
+    const n = romanValue(token);
+    if (n !== undefined) return String(n);
+  }
+  return "";
+}
+
 function applyFormatter(value: string, formatter?: string): string {
   switch (formatter) {
     case "date":
@@ -107,6 +173,8 @@ function applyFormatter(value: string, formatter?: string): string {
       return toSlug(value);
     case "trim":
       return value.trim();
+    case "number":
+      return toNumber(value);
     default:
       return value;
   }
@@ -273,7 +341,11 @@ export function resolveCompositeTemplate(
         missing.push(path);
         return "";
       }
-      return applyFormatter(String(raw), formatter);
+      // A formatter that finds nothing (`{x:number}` on "At-large", `{x:slug}`
+      // on "!!!") is a missing part, not an empty one: all-or-nothing.
+      const formatted = applyFormatter(String(raw), formatter);
+      if (formatted === "") missing.push(path);
+      return formatted;
     },
   );
 
