@@ -316,7 +316,7 @@ export class DataSourcesQueryService {
   ): Promise<Map<string, SourceReads>> {
     if (plugins.length === 0) return new Map();
     const regions = plugins.map((p) => p.name);
-    const states = plugins.filter((p) => !p.parentRegionId).map((p) => p.name);
+    const states = plugins.filter((p) => !p.parentRegionId);
     const reads = new Map<string, SourceReads>();
     for (const r of await this.pipelineReads(regions)) {
       addRead(reads, `${r.region_id}|${readKey(r.url, r.data_type)}`, {
@@ -327,21 +327,23 @@ export class DataSourcesQueryService {
     const stateReads = states.length > 0 ? await this.stateTableReads() : [];
     for (const state of states) {
       for (const r of stateReads) {
-        addRead(reads, `${state}|${readKey(r.url, r.data_type)}`, {
+        if (r.url === REGISTRATION) continue;
+        addRead(reads, `${state.name}|${readKey(r.url, r.data_type)}`, {
           lastCheckedAt: r.last_read,
           lastReadAt: r.last_read,
         });
       }
+      creditRegistration(reads, state, stateReads);
     }
     return reads;
   }
 
   /** The state's reads made outside the pipeline, by source and type. */
   private async stateTableReads(): Promise<
-    { url: string; data_type: string; last_read: Date }[]
+    { url: string; data_type: string; last_read: Date | null }[]
   > {
     const rows = await this.db.$queryRaw<
-      { url: string; data_type: string; last_read: Date }[]
+      { url: string; data_type: string; last_read: Date | null }[]
     >`
       SELECT source_url AS url, 'county_statistics' AS data_type,
              max(retrieved_at) AS last_read
@@ -353,6 +355,9 @@ export class DataSourcesQueryService {
       SELECT population_source, 'county_thresholds', max(retrieved_at)
         FROM county_thresholds WHERE population_source IS NOT NULL
        GROUP BY population_source
+      UNION ALL
+      SELECT ${REGISTRATION}, 'county_thresholds', max(retrieved_at)
+        FROM county_thresholds WHERE registered_voters IS NOT NULL
       UNION ALL
       SELECT source_url, 'civics', max(checked_at)
         FROM civics_page_extractions GROUP BY source_url
@@ -371,6 +376,34 @@ export class DataSourcesQueryService {
        GROUP BY region_id, split_part(source_url, '#', 1), data_type
     `;
     return rows ?? [];
+  }
+}
+
+/**
+ * The thresholds sync reads its registration report in the same run as its
+ * votes and population, but records only those two URLs. A row with
+ * registered voters was read with the report at `retrieved_at`: the state's
+ * thresholds source with no read of its own is that report.
+ */
+const REGISTRATION = '#registration';
+
+function creditRegistration(
+  reads: Map<string, SourceReads>,
+  state: PluginRow,
+  stateReads: { url: string; data_type: string; last_read: Date | null }[],
+): void {
+  const registration = stateReads.find((r) => r.url === REGISTRATION);
+  if (!registration?.last_read) return;
+  const sources =
+    (state.config as DeclarativeRegionConfig | null)?.dataSources ?? [];
+  for (const source of sources) {
+    if (source.dataType !== 'county_thresholds') continue;
+    const key = `${state.name}|${readKey(source.url, source.dataType)}`;
+    if (reads.has(key)) continue;
+    addRead(reads, key, {
+      lastCheckedAt: registration.last_read,
+      lastReadAt: registration.last_read,
+    });
   }
 }
 

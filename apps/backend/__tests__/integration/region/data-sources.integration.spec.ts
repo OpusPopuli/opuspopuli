@@ -14,6 +14,9 @@ import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
 
 const LEGISTAR = 'https://webapi.legistar.com/v1/napa/events';
 const ACS = 'https://api.census.gov/data/2024/acs/acs5';
+const VOTES = 'https://elections.example.gov/sov/20-gov.xlsx';
+const POPULATION = 'https://census.example.gov/co-est2024-alldata.csv';
+const REGISTRATION = 'https://elections.example.gov/ror/county.xlsx';
 
 /** The cache, passed through: each call reads the database. */
 const noCache = {
@@ -161,6 +164,13 @@ describe('data sources (#1600, real DB)', () => {
           contentGoal: 'figures',
           syncCadence: '0 4 15 12 *',
         },
+        ...[VOTES, POPULATION, REGISTRATION].map((url) => ({
+          url,
+          dataType: 'county_thresholds',
+          sourceType: 'bulk_download',
+          contentGoal: 'thresholds',
+          syncCadence: '0 4 15 * *',
+        })),
       ],
       { parent: null },
     );
@@ -192,6 +202,19 @@ describe('data sources (#1600, real DB)', () => {
       },
     });
 
+    await db.countyThreshold.create({
+      data: {
+        fips: '06055',
+        gubernatorialVotes: 50000,
+        gubernatorialYear: 2026,
+        registeredVoters: 80000,
+        population: 137000,
+        populationSource: POPULATION,
+        sourceUrl: VOTES,
+        retrievedAt,
+      },
+    });
+
     const index = await query.index();
 
     expect(index.map((r) => r.regionId)).toEqual([
@@ -205,5 +228,15 @@ describe('data sources (#1600, real DB)', () => {
       status: DataSourceStatus.READ,
       lastReadAt: retrievedAt,
     });
+    // The registration report's URL isn't recorded, but it was read in the
+    // same run: every thresholds source carries that run's read.
+    const thresholds = index[0].sources.filter(
+      (s) => s.dataType === 'county_thresholds',
+    );
+    expect(thresholds.map((s) => s.lastReadAt)).toEqual([
+      retrievedAt,
+      retrievedAt,
+      retrievedAt,
+    ]);
   });
 });
