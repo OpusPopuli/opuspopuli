@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import type { CountyMeeting } from "@/lib/graphql/counties";
 import type { Voice } from "@/lib/region/county-voice";
 import { SourceLink } from "@/components/map/ShapeSources";
+import { SourceLine } from "@/components/region/sources/DataSources";
+import type { DataSource } from "@/lib/graphql/data-sources";
 import { SavedCopyNote } from "@/components/region/SavedCopyNote";
 import { useDates } from "@/lib/use-dates";
 import { useFigureFormat } from "./useFigureFormat";
@@ -28,6 +30,7 @@ export function VoiceSection({
   meetingFailed = false,
   showComment,
   saved = false,
+  meetingSources = [],
 }: Readonly<{
   voice: Voice | null;
   countyFips: string;
@@ -41,6 +44,8 @@ export function VoiceSection({
   showComment: boolean;
   /** The population or seats are the device's saved copy (#1551). */
   saved?: boolean;
+  /** Where the meeting comes from (#1600). */
+  meetingSources?: readonly DataSource[];
 }>) {
   const { t } = useTranslation("map");
   return (
@@ -57,6 +62,7 @@ export function VoiceSection({
           meeting={meeting}
           failed={meetingFailed}
           showComment={showComment}
+          sources={meetingSources}
         />
       )}
     </section>
@@ -227,10 +233,12 @@ function NextMeeting({
   meeting,
   failed,
   showComment,
+  sources,
 }: Readonly<{
   meeting: CountyMeeting | null;
   failed: boolean;
   showComment: boolean;
+  sources: readonly DataSource[];
 }>) {
   const { t } = useTranslation("map");
   return (
@@ -250,6 +258,7 @@ function NextMeeting({
           {showComment && meeting.publicComment && (
             <PublicComment comment={meeting.publicComment} />
           )}
+          <SourceLine sources={sources} />
         </>
       ) : (
         failed && (

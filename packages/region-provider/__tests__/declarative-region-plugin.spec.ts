@@ -180,6 +180,27 @@ describe("DeclarativeRegionPlugin", () => {
       expect(plugin.getSupportedDataTypes()).toEqual([DataType.MEETINGS]);
     });
 
+    it("names each type it can read no source of, with the reason", () => {
+      expect(plugin.getUnavailableDataTypes()).toEqual([
+        { dataType: DataType.PROPOSITIONS, reason: "browser-check" },
+        { dataType: DataType.REPRESENTATIVES, reason: "browser-check" },
+      ]);
+    });
+
+    it("counts readable and declared sources apart in its health", async () => {
+      await plugin.initialize();
+
+      const health = await plugin.healthCheck();
+
+      expect(health.message).toContain(
+        "1 data sources readable, 2 declared unavailable",
+      );
+      expect(health.metadata).toMatchObject({
+        dataSourceCount: 1,
+        unavailableSourceCount: 2,
+      });
+    });
+
     it("leaves unavailable sources out of getDataSources", () => {
       expect(plugin.getDataSources().map((s) => s.url)).toEqual([
         "https://example.com/meetings",
@@ -646,6 +667,7 @@ describe("DeclarativeRegionPlugin", () => {
       expect(health.metadata).toEqual({
         regionId: "california",
         dataSourceCount: 4,
+        unavailableSourceCount: 0,
         supportedTypes: expect.arrayContaining([
           DataType.PROPOSITIONS,
           DataType.MEETINGS,

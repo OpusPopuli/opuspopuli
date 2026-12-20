@@ -121,5 +121,6 @@
   "sources": {
     "title": "Where this comes from",
     "intro": "The plain-language explanations on this page were written by an AI model from these official pages. Each term and stage above names the page it came from."
-  }
+  },
+  "dataSourcesLink": "Where every kind of data on Opus Populi comes from, and what we can't read yet"
 }

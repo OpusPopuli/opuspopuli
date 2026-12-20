@@ -276,5 +276,72 @@
     "source": "Source:",
     "lastSynced": "Last synced: {{date}}",
     "officialPage": "Their official page"
+  },
+  "dataSources": {
+    "title": "Where this comes from",
+    "intro": "Who publishes each kind of data on this page, when we last checked it and read it, and what we can't read yet, and why.",
+    "readNote": "\"Read successfully\" means we read the source on that day. It doesn't guarantee every detail is complete or correct.",
+    "allSources": "All sources and when we read them",
+    "indexTitle": "Data sources",
+    "indexIntro": "Every source Opus Populi reads, statewide and for each county we cover: who publishes it, when we last checked and read it, and what we can't read yet, and why.",
+    "countyTitle": "{{county}}: data sources",
+    "countyIntro": "Who publishes each kind of data on {{county}}'s page, when we last checked it and read it, and what we can't read yet, and why.",
+    "backToCounty": "Back to {{county}}",
+    "everyCounty": "Every county's sources",
+    "statewide": "Statewide",
+    "counties": "Counties",
+    "notCovered": "We don't publish data for this county yet.",
+    "failed": "We couldn't load where this data comes from. Try again later.",
+    "line": "Source: <0>{{publisher}}</0> · read {{date}}",
+    "lineNotRecent": "Source: <0>{{publisher}}</0> · not read recently",
+    "type": {
+      "meetings": "Meetings",
+      "representatives": "Representatives",
+      "propositions": "Ballot measures",
+      "campaign_finance": "Campaign finance",
+      "bills": "Bills",
+      "civics": "How government works",
+      "election_dates": "Election dates",
+      "county_statistics": "County figures",
+      "county_thresholds": "Signature thresholds",
+      "other": "Other data"
+    },
+    "status": {
+      "READ": "Read successfully",
+      "NOT_READ_RECENTLY": "Not read recently",
+      "UNAVAILABLE": "Not yet available",
+      "NOT_CONFIGURED": "No source yet"
+    },
+    "method": {
+      "API": "official data service",
+      "WEB_PAGE": "web page",
+      "BULK_FILE": "downloaded file",
+      "DOCUMENTS": "published documents"
+    },
+    "publisher": "Source: <0>{{publisher}}</0> ({{method}})",
+    "lastChecked": "Last checked {{date}}",
+    "neverChecked": "Not checked yet",
+    "lastRead": "read successfully {{date}}",
+    "neverRead": "not yet read successfully",
+    "tried": "We tried: <0>{{publisher}}</0>",
+    "inTheWay": "What's in the way: {{reason}}",
+    "checkedOn": "Last confirmed {{date}}.",
+    "notConfigured": "We haven't set up a source for this yet.",
+    "reason": {
+      "browser-check": "the site uses a browser check that automated tools can't pass.",
+      "scanned-behind-form": "it's published as scanned documents behind a search form, which can't be read automatically.",
+      "no-dates": "it's published without the dates we need to place it on a ballot.",
+      "login-required": "the source requires an account to read.",
+      "not-found": "we haven't found a public source yet."
+    },
+    "gap": "Missing {{what}}: {{reason}}",
+    "gapField": {
+      "upcomingMeetings": "upcoming meetings",
+      "photos": "photos",
+      "phone": "phone numbers",
+      "website": "websites",
+      "districtBoundaries": "district boundaries",
+      "other": "some details"
+    }
   }
 }

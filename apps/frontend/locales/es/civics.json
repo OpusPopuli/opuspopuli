@@ -121,5 +121,6 @@
   "sources": {
     "title": "De dónde viene esto",
     "intro": "Las explicaciones en lenguaje sencillo de esta página las escribió un modelo de IA a partir de estas páginas oficiales. Cada término y etapa indica la página de la que proviene."
-  }
+  },
+  "dataSourcesLink": "De dónde viene cada tipo de dato de Opus Populi, y qué no podemos leer todavía"
 }

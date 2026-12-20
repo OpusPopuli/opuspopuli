@@ -50,6 +50,15 @@ const DataSourceConfigSchema = z.object({
   hints: z.array(z.string()).optional(),
   rateLimitOverride: z.number().positive().optional(),
   fetchTimeoutMs: z.number().int().positive().optional(),
+  publisher: z
+    .object({
+      name: z.string().min(1).max(120),
+      url: z
+        .string()
+        .url("Invalid URL format")
+        .startsWith("https://", "Must be an https page"),
+    })
+    .optional(),
   unavailable: z
     .object({ reason: unavailableReason, checkedOn: calendarDay })
     .optional(),

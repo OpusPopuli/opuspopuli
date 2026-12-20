@@ -276,5 +276,72 @@
     "source": "Fuente:",
     "lastSynced": "Última sincronización: {{date}}",
     "officialPage": "Su página oficial"
+  },
+  "dataSources": {
+    "title": "De dónde vienen estos datos",
+    "intro": "Quién publica cada tipo de dato de esta página, cuándo lo revisamos y lo leímos por última vez, y qué no podemos leer todavía y por qué.",
+    "readNote": "«Leído correctamente» significa que leímos la fuente ese día. No garantiza que cada detalle esté completo o sea correcto.",
+    "allSources": "Todas las fuentes y cuándo las leímos",
+    "indexTitle": "Fuentes de datos",
+    "indexIntro": "Cada fuente que lee Opus Populi, para el estado y para cada condado que cubrimos: quién la publica, cuándo la revisamos y la leímos por última vez, y qué no podemos leer todavía y por qué.",
+    "countyTitle": "{{county}}: fuentes de datos",
+    "countyIntro": "Quién publica cada tipo de dato sobre el {{county}}, cuándo lo revisamos y lo leímos por última vez, y qué no podemos leer todavía y por qué.",
+    "backToCounty": "Volver al {{county}}",
+    "everyCounty": "Las fuentes de cada condado",
+    "statewide": "Todo el estado",
+    "counties": "Condados",
+    "notCovered": "Todavía no publicamos datos de este condado.",
+    "failed": "No pudimos cargar de dónde vienen estos datos. Vuelva a intentarlo más tarde.",
+    "line": "Fuente: <0>{{publisher}}</0> · leída el {{date}}",
+    "lineNotRecent": "Fuente: <0>{{publisher}}</0> · no se ha leído recientemente",
+    "type": {
+      "meetings": "Reuniones",
+      "representatives": "Representantes",
+      "propositions": "Medidas electorales",
+      "campaign_finance": "Financiamiento de campañas",
+      "bills": "Proyectos de ley",
+      "civics": "Cómo funciona el gobierno",
+      "election_dates": "Fechas de elecciones",
+      "county_statistics": "Cifras del condado",
+      "county_thresholds": "Firmas requeridas",
+      "other": "Otros datos"
+    },
+    "status": {
+      "READ": "Leído correctamente",
+      "NOT_READ_RECENTLY": "No se ha leído recientemente",
+      "UNAVAILABLE": "Todavía no disponible",
+      "NOT_CONFIGURED": "Todavía sin fuente"
+    },
+    "method": {
+      "API": "servicio oficial de datos",
+      "WEB_PAGE": "página web",
+      "BULK_FILE": "archivo descargado",
+      "DOCUMENTS": "documentos publicados"
+    },
+    "publisher": "Fuente: <0>{{publisher}}</0> ({{method}})",
+    "lastChecked": "Revisado por última vez el {{date}}",
+    "neverChecked": "Todavía no revisado",
+    "lastRead": "leído correctamente el {{date}}",
+    "neverRead": "todavía no se ha leído correctamente",
+    "tried": "Lo intentamos en: <0>{{publisher}}</0>",
+    "inTheWay": "Qué lo impide: {{reason}}",
+    "checkedOn": "Confirmado por última vez el {{date}}.",
+    "notConfigured": "Todavía no hemos configurado una fuente para esto.",
+    "reason": {
+      "browser-check": "el sitio usa una verificación de navegador que las herramientas automáticas no pueden superar.",
+      "scanned-behind-form": "se publica como documentos escaneados detrás de un formulario de búsqueda, que no se pueden leer automáticamente.",
+      "no-dates": "se publica sin las fechas que necesitamos para ubicarlo en una boleta.",
+      "login-required": "la fuente requiere una cuenta para leerla.",
+      "not-found": "todavía no hemos encontrado una fuente pública."
+    },
+    "gap": "No tenemos {{what}}: {{reason}}",
+    "gapField": {
+      "upcomingMeetings": "las próximas reuniones",
+      "photos": "las fotos",
+      "phone": "los números de teléfono",
+      "website": "los sitios web",
+      "districtBoundaries": "los límites de los distritos",
+      "other": "algunos detalles"
+    }
   }
 }

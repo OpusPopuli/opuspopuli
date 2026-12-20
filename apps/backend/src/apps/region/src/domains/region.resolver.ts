@@ -115,6 +115,8 @@ import {
 import { CountyThresholdQueryService } from './county-threshold-query.service';
 import { CountyGovernmentsQueryService } from './county-governments-query.service';
 import { CountyStatisticsQueryService } from './county-statistics-query.service';
+import { DataSourcesQueryService } from './data-sources-query.service';
+import { RegionDataSourcesModel } from './models/data-sources.model';
 import { StateLegislatureQueryService } from './state-legislature-query.service';
 import { StateLegislatureModel } from './models/state-legislature.model';
 import {
@@ -210,6 +212,7 @@ export class RegionResolver {
     private readonly countyGovernmentsQuery: CountyGovernmentsQueryService,
     private readonly countyStatisticsQuery: CountyStatisticsQueryService,
     private readonly stateLegislatureQuery: StateLegislatureQueryService,
+    private readonly dataSourcesQuery: DataSourcesQueryService,
   ) {}
 
   /**
@@ -1391,6 +1394,39 @@ export class RegionResolver {
   }
 
   /**
+   * Where an enabled county's data comes from, when we last checked and
+   * read it, and what we can't read and why (#1600). Public: the region's
+   * published config and the dates we read it. Null for a county that
+   * isn't enabled on this node.
+   */
+  @Public()
+  @Query(() => RegionDataSourcesModel, {
+    nullable: true,
+    description:
+      "Where an enabled county's data comes from, when it was last checked and read, and what can't be read and why. Null when the county isn't enabled.",
+  })
+  @Extensions({ complexity: 10 })
+  async countyDataSources(
+    @Args() { fips }: CountyFipsArgs,
+  ): Promise<RegionDataSourcesModel | null> {
+    return this.dataSourcesQuery.forCounty(fips);
+  }
+
+  /**
+   * The state's sources and every enabled county's (#1600), for the
+   * statewide index of data sources.
+   */
+  @Public()
+  @Query(() => [RegionDataSourcesModel], {
+    description:
+      "The state's data sources and every enabled county's, the state first.",
+  })
+  @Extensions({ complexity: 30 })
+  async dataSourcesIndex(): Promise<RegionDataSourcesModel[]> {
+    return this.dataSourcesQuery.index();
+  }
+
+  /**
    * One figure for every county (#1576), at one vintage, for the statewide
    * map. Public aggregates: the same figures each county's page shows.
    */
@@ -1492,6 +1528,8 @@ export class RegionResolver {
       enabled,
       cascade,
     );
+    // A county enabled or disabled appears on, or leaves, the sources pages.
+    await this.dataSourcesQuery.invalidate();
     if (enabled) await this.loadBoundariesAfterEnable(name, ctx);
     return plugin;
   }

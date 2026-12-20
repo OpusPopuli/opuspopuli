@@ -29,6 +29,7 @@ import type {
   BoundarySourcesConfig,
   BatchCallback,
   PubinfoRow,
+  UnavailableDataType,
 } from "@opuspopuli/common";
 // Value import, so it cannot join the `import type` block above.
 import {
@@ -112,6 +113,21 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
     return dataType
       ? readable.filter((ds) => ds.dataType === dataType)
       : readable;
+  }
+
+  /**
+   * The types with sources but no readable one (#1600), each with the first
+   * declared source's reason, so a sync can say why it read nothing.
+   */
+  getUnavailableDataTypes(): UnavailableDataType[] {
+    const readable = new Set(this.getSupportedDataTypes());
+    const out = new Map<DataType, UnavailableDataType>();
+    for (const { dataType, unavailable } of this.regionConfig.dataSources) {
+      if (unavailable && !readable.has(dataType) && !out.has(dataType)) {
+        out.set(dataType, { dataType, reason: unavailable.reason });
+      }
+    }
+    return [...out.values()];
   }
 
   /**
@@ -289,15 +305,18 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
   }
 
   override async healthCheck() {
+    const readable = this.readableSources().length;
+    const declared = this.regionConfig.dataSources.length - readable;
     return {
       healthy: this.initialized,
       message: this.initialized
-        ? `Declarative plugin operational — ${this.regionConfig.dataSources.length} data sources configured`
+        ? `Declarative plugin operational — ${readable} data sources readable, ${declared} declared unavailable`
         : "Plugin not initialized",
       lastCheck: new Date(),
       metadata: {
         regionId: this.regionConfig.regionId,
-        dataSourceCount: this.regionConfig.dataSources.length,
+        dataSourceCount: readable,
+        unavailableSourceCount: declared,
         supportedTypes: this.getSupportedDataTypes(),
       },
     };

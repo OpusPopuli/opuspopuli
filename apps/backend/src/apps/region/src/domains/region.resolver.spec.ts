@@ -13,6 +13,7 @@ import { CountyThresholdQueryService } from './county-threshold-query.service';
 import { CountyGovernmentsQueryService } from './county-governments-query.service';
 import { CountyStatisticsQueryService } from './county-statistics-query.service';
 import { StateLegislatureQueryService } from './state-legislature-query.service';
+import { DataSourcesQueryService } from './data-sources-query.service';
 import { DataTypeGQL } from './models/region-info.model';
 import { SyncJobStatus, SyncTriggerSource } from './models/pipeline-job.model';
 
@@ -25,6 +26,11 @@ describe('RegionResolver', () => {
   let countyGovernmentsQuery: { forCounty: jest.Mock };
   let countyStatisticsQuery: { forCounty: jest.Mock; layer: jest.Mock };
   let stateLegislatureQuery: { forCounty: jest.Mock };
+  let dataSourcesQuery: {
+    forCounty: jest.Mock;
+    index: jest.Mock;
+    invalidate: jest.Mock;
+  };
   let searchSuggest: jest.Mock;
 
   const mockRegionInfo = {
@@ -215,6 +221,16 @@ describe('RegionResolver', () => {
           provide: StateLegislatureQueryService,
           useValue: { forCounty: jest.fn() },
         },
+        // Its SQL runs against a real DB in
+        // __tests__/integration/region/data-sources.integration.spec.ts.
+        {
+          provide: DataSourcesQueryService,
+          useValue: {
+            forCounty: jest.fn(),
+            index: jest.fn(),
+            invalidate: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
@@ -223,6 +239,7 @@ describe('RegionResolver', () => {
     countyGovernmentsQuery = module.get(CountyGovernmentsQueryService);
     countyStatisticsQuery = module.get(CountyStatisticsQueryService);
     stateLegislatureQuery = module.get(StateLegislatureQueryService);
+    dataSourcesQuery = module.get(DataSourcesQueryService);
     searchSuggest = (
       module.get(RegionSearchService) as unknown as { suggest: jest.Mock }
     ).suggest;
@@ -430,6 +447,20 @@ describe('RegionResolver', () => {
       expect(stateLegislatureQuery.forCounty).toHaveBeenCalledWith('06097');
     });
 
+    it("returns a county's data sources as the query reads them (#1600)", async () => {
+      const answer = { regionId: 'california-napa', sources: [] };
+      dataSourcesQuery.forCounty.mockResolvedValue(answer);
+      await expect(
+        resolver.countyDataSources({ fips: '06055' }),
+      ).resolves.toEqual(answer);
+      expect(dataSourcesQuery.forCounty).toHaveBeenCalledWith('06055');
+    });
+
+    it('returns the data sources index as the query reads it (#1600)', async () => {
+      dataSourcesQuery.index.mockResolvedValue([]);
+      await expect(resolver.dataSourcesIndex()).resolves.toEqual([]);
+    });
+
     it('passes a null next election through: none in the calendar (#1497)', async () => {
       regionService.getNextElection.mockResolvedValue(null);
       await expect(
@@ -446,6 +477,8 @@ describe('RegionResolver', () => {
       'nextElection',
       'countyStatistics',
       'stateLegislature',
+      'countyDataSources',
+      'dataSourcesIndex',
     ] as const)('%s is public', (name) => {
       expect(
         Reflect.getMetadata(IS_PUBLIC_KEY, RegionResolver.prototype[name]),
@@ -1716,6 +1749,16 @@ describe('RegionResolver', () => {
       expect(pipelineJobService.create.mock.calls[0][0].enqueuedBy).toBe(
         'admin-1',
       );
+    });
+
+    // #1600: a county enabled or disabled appears on, or leaves, the
+    // sources pages, which are cached for hours.
+    it('drops the cached data sources when a plugin is enabled or disabled', async () => {
+      regionService.setRegionPluginEnabled.mockResolvedValue(pluginRow);
+
+      await resolver.updateRegionPlugin('california-alameda', false, false);
+
+      expect(dataSourcesQuery.invalidate).toHaveBeenCalledTimes(1);
     });
 
     it('enqueues nothing when a plugin is disabled', async () => {

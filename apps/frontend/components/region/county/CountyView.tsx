@@ -38,6 +38,12 @@ import {
   type CountySection,
 } from "@/lib/region/county-sections";
 import { useCountySupervisorsStatus } from "@/lib/hooks/useCountySupervisors";
+import {
+  GET_COUNTY_DATA_SOURCES,
+  sourcesOf,
+  type CountyDataSourcesData,
+} from "@/lib/graphql/data-sources";
+import { CountySourcesSection } from "@/components/region/sources/DataSources";
 import { useStateLegislatorsStatus } from "@/lib/hooks/useStateLegislators";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { ViewHeading } from "@/components/ui/ViewHeading";
@@ -83,6 +89,11 @@ function placement(section: CountySection, hasTopRow: boolean): string {
       return hasTopRow
         ? "min-[1000px]:col-span-3 min-[1000px]:row-start-4"
         : "min-[1000px]:col-span-3 min-[1000px]:row-start-3";
+    case "sources":
+      // Full width, last.
+      return hasTopRow
+        ? "min-[1000px]:col-span-3 min-[1000px]:row-start-5"
+        : "min-[1000px]:col-span-3 min-[1000px]:row-start-4";
   }
 }
 
@@ -133,6 +144,12 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     variables: { fips, since: activitySince() },
     skip: !valid,
   });
+  // Where each kind of data comes from (#1600): its own read, so a failure
+  // here takes nothing else with it, and is said at the foot.
+  const sourcesRead = useFreshQuery<CountyDataSourcesData>(
+    GET_COUNTY_DATA_SOURCES,
+    { variables: { fips }, skip: !valid },
+  );
   const shapeRead = useCountyShapesFileState(fips, !valid);
   const shapes = shapeRead.value;
 
@@ -183,6 +200,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     legislature.loading ||
     activityRead.loading ||
     nextElection.loading ||
+    sourcesRead.loading ||
     placeLoading ||
     seat.loading ||
     reps.loading;
@@ -240,7 +258,13 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       activityFailed ||
       activity !== null,
   };
-  const sections = countySections(facts);
+  const dataSources = sourcesRead.data?.countyDataSources ?? null;
+  const sourcesFailed = Boolean(sourcesRead.error) && !dataSources;
+  const sections = countySections({
+    ...facts,
+    hasSources: dataSources !== null || sourcesFailed,
+  });
+  const boardSources = sourcesOf(dataSources, "representatives");
   const hasTopRow = sections[0] === "act";
   const name = label(county.name);
 
@@ -253,6 +277,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         board={boardInAct(facts) ? (board?.members ?? null) : null}
         boardSaved={ownSeat ? seat.saved : view.stale}
         legislators={legislators}
+        boardSources={boardSources}
       />
     ),
     shape: () =>
@@ -267,6 +292,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         meetingFailed={meetingFailed}
         showComment={isHome}
         saved={thresholds.stale || stats.stale || legislature.stale}
+        meetingSources={sourcesOf(dataSources, "meetings")}
       />
     ),
     board: () =>
@@ -275,6 +301,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
           members={board.members}
           seatCount={board.seatCount}
           saved={view.stale}
+          sources={boardSources}
         />
       ) : null,
     decisions: () => (
@@ -304,6 +331,13 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
         failed={Boolean(stats.error)}
         activity={activity}
         activityFailed={activityFailed}
+      />
+    ),
+    sources: () => (
+      <CountySourcesSection
+        fips={county.fips}
+        sources={dataSources?.sources ?? null}
+        failed={sourcesFailed}
       />
     ),
   };

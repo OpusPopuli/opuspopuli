@@ -1327,6 +1327,30 @@ describe('RegionSyncService', () => {
       expect(mockDb.$transaction).toHaveBeenCalledTimes(2);
     });
 
+    // #1600: a run asked for a type whose sources are all declared
+    // unavailable says it skipped it, and why, instead of an empty success.
+    it('reports a requested type with only unavailable sources as skipped', async () => {
+      (
+        mockPlugin as unknown as { getUnavailableDataTypes: jest.Mock }
+      ).getUnavailableDataTypes = jest
+        .fn()
+        .mockReturnValue([
+          { dataType: DataType.CAMPAIGN_FINANCE, reason: 'browser-check' },
+        ]);
+
+      const results = await service.syncAll([DataType.CAMPAIGN_FINANCE]);
+
+      expect(results).toEqual([
+        expect.objectContaining({
+          dataType: DataType.CAMPAIGN_FINANCE,
+          skipped: 'browser-check',
+          itemsProcessed: 0,
+          errors: [],
+        }),
+      ]);
+      expect(mockDb.$transaction).not.toHaveBeenCalled();
+    });
+
     it('should return empty results when filter matches no supported types', async () => {
       const results = await service.syncAll(['nonexistent_type']);
 

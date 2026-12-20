@@ -120,6 +120,27 @@ describe("ConfigValidator", () => {
       expect(result.valid).toBe(true);
     });
 
+    it("accepts a publisher with an https page", () => {
+      const result = ConfigValidator.validate(
+        withSource({
+          publisher: {
+            name: "Sonoma County Registrar of Voters (NetFile)",
+            url: "https://netfile.com/public/landing/SON/campaign",
+          },
+        }),
+      );
+      expect(result.valid).toBe(true);
+    });
+
+    it("rejects a publisher page that is not https", () => {
+      const result = ConfigValidator.validate(
+        withSource({
+          publisher: { name: "County", url: "http://example.gov/" },
+        }),
+      );
+      expect(result.valid).toBe(false);
+    });
+
     it("rejects a reason outside the fixed list", () => {
       const result = ConfigValidator.validate(
         withSource({

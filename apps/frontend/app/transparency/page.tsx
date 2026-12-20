@@ -28,6 +28,12 @@ const pages = [
     description:
       "How our prompts are designed, managed, and verified for neutrality.",
   },
+  {
+    href: "/region/sources",
+    title: "Data Sources",
+    description:
+      "Where every kind of data comes from, when we last read it, and what we can't read yet, and why.",
+  },
 ];
 
 export default function TransparencyPage() {
@@ -42,11 +48,11 @@ export default function TransparencyPage() {
           govern its behavior, and how we verify its neutrality.
         </p>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {pages.map((page) => (
             <Link
               key={page.href}
-              // prefetch-ok: three static transparency pages
+              // prefetch-ok: four static pages
               href={page.href}
               className="group block p-6 bg-surface rounded-lg transition-shadow"
             >

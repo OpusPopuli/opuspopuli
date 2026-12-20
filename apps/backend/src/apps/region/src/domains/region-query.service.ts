@@ -186,7 +186,7 @@ function meetingsSources(
 }
 
 /** A URL's origin and path, without query, fragment or user info; or null. */
-function publicLink(url: string): string | null {
+export function publicLink(url: string): string | null {
   try {
     const { origin, pathname } = new URL(url);
     return origin === 'null' ? null : `${origin}${pathname}`;
