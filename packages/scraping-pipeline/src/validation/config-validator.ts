@@ -38,6 +38,7 @@ const DataSourceConfigSchema = z.object({
   category: z.string().optional(),
   hints: z.array(z.string()).optional(),
   rateLimitOverride: z.number().positive().optional(),
+  fetchTimeoutMs: z.number().int().positive().optional(),
   timezone: ianaZone.optional(),
   dateQueryParams: z
     .record(

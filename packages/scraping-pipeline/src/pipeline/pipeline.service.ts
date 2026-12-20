@@ -546,9 +546,13 @@ export class ScrapingPipelineService {
     );
 
     // Fetch HTML
-    const fetchResult = await this.extraction.fetchWithRetry(
-      resolveFetchUrl(source),
-    );
+    // A source may outlast the provider's default timeout (#1614).
+    const fetchUrl = resolveFetchUrl(source);
+    const fetchResult = source.fetchTimeoutMs
+      ? await this.extraction.fetchWithRetry(fetchUrl, {
+          timeout: source.fetchTimeoutMs,
+        })
+      : await this.extraction.fetchWithRetry(fetchUrl);
     const html = fetchResult.content;
 
     // Stage 1+2: Get or derive manifest

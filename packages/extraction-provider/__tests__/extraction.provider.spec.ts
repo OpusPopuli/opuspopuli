@@ -629,7 +629,7 @@ describe("ExtractionProvider", () => {
         expect(result.text).toBe("parsed on the lane");
         expect(parse).toHaveBeenCalledWith(
           "sv-1",
-          expect.stringMatching(/^pdf-extractor-1\+/),
+          expect.stringMatching(new RegExp(`^${PDF_EXTRACTOR_VERSION}\\+`)),
         );
         expect(extract).not.toHaveBeenCalled();
       });

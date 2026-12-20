@@ -685,6 +685,18 @@ export interface DataSourceConfig {
   llmRequestTimeoutMs?: number;
 
   /**
+   * Per-source timeout (milliseconds) for fetching the source page itself,
+   * superseding the extraction provider's default (30 s). Applies to an
+   * `html_scrape` source's page and to each link-discovery leaf page, which
+   * inherit it; detail and secondary-detail pages keep the default. For a
+   * publisher that renders a large page slowly — Alameda County's Granicus
+   * archive takes ~72 s to its first byte, and every default-timeout attempt
+   * aborted (#1614). Scoped to the source rather than the region because one
+   * slow page should not lengthen every fetch in the region.
+   */
+  fetchTimeoutMs?: number;
+
+  /**
    * Bill discovery configuration. When present, the bills-ingest handler
    * fetches the seed page once, extracts bill IDs using `navLinkPattern`,
    * and constructs status and votes URLs from the supplied templates —
