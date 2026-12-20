@@ -9,6 +9,7 @@ import {
 import { createHash } from 'node:crypto';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import {
+  isReadableSource,
   resolveConfigPlaceholders,
   resolveHostRatePolicies,
   type DataSourceConfig,
@@ -232,7 +233,9 @@ export class RegionPluginService implements OnModuleInit, OnModuleDestroy {
           | undefined;
         return {
           regionId: row.name,
-          sources: cfg?.dataSources ?? [],
+          // A source declared unavailable gets no scheduler (#1600): its
+          // job would fetch nothing and still report success.
+          sources: (cfg?.dataSources ?? []).filter(isReadableSource),
         };
       })
       .filter((entry) => entry.sources.length > 0);
