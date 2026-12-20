@@ -26,7 +26,11 @@ describe('RegionResolver', () => {
   let countyGovernmentsQuery: { forCounty: jest.Mock };
   let countyStatisticsQuery: { forCounty: jest.Mock; layer: jest.Mock };
   let stateLegislatureQuery: { forCounty: jest.Mock };
-  let dataSourcesQuery: { forCounty: jest.Mock; index: jest.Mock };
+  let dataSourcesQuery: {
+    forCounty: jest.Mock;
+    index: jest.Mock;
+    invalidate: jest.Mock;
+  };
   let searchSuggest: jest.Mock;
 
   const mockRegionInfo = {
@@ -221,7 +225,11 @@ describe('RegionResolver', () => {
         // __tests__/integration/region/data-sources.integration.spec.ts.
         {
           provide: DataSourcesQueryService,
-          useValue: { forCounty: jest.fn(), index: jest.fn() },
+          useValue: {
+            forCounty: jest.fn(),
+            index: jest.fn(),
+            invalidate: jest.fn().mockResolvedValue(undefined),
+          },
         },
       ],
     }).compile();
@@ -1741,6 +1749,16 @@ describe('RegionResolver', () => {
       expect(pipelineJobService.create.mock.calls[0][0].enqueuedBy).toBe(
         'admin-1',
       );
+    });
+
+    // #1600: a county enabled or disabled appears on, or leaves, the
+    // sources pages, which are cached for hours.
+    it('drops the cached data sources when a plugin is enabled or disabled', async () => {
+      regionService.setRegionPluginEnabled.mockResolvedValue(pluginRow);
+
+      await resolver.updateRegionPlugin('california-alameda', false, false);
+
+      expect(dataSourcesQuery.invalidate).toHaveBeenCalledTimes(1);
     });
 
     it('enqueues nothing when a plugin is disabled', async () => {

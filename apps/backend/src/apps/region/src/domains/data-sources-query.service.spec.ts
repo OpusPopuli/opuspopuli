@@ -1,5 +1,7 @@
 import {
   COUNTY_DATA_TYPES,
+  DATA_SOURCES_CACHE,
+  DataSourcesQueryService,
   cadenceDays,
   dataSourceRows,
   readKey,
@@ -307,5 +309,16 @@ describe('cadenceDays', () => {
     ['0 4 15 12 *', 366],
   ])('reads %p as every %p day(s)', (cron, days) => {
     expect(cadenceDays(cron)).toBe(days);
+  });
+});
+
+describe('DataSourcesQueryService cache (#1600)', () => {
+  it('drops every cached answer when it starts, after the configs are re-read', async () => {
+    const cache = { invalidateCache: jest.fn().mockResolvedValue(undefined) };
+    const service = new DataSourcesQueryService({} as never, cache as never);
+
+    await service.onModuleInit();
+
+    expect(cache.invalidateCache).toHaveBeenCalledWith(DATA_SOURCES_CACHE);
   });
 });

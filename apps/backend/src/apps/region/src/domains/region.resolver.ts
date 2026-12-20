@@ -1528,6 +1528,8 @@ export class RegionResolver {
       enabled,
       cascade,
     );
+    // A county enabled or disabled appears on, or leaves, the sources pages.
+    await this.dataSourcesQuery.invalidate();
     if (enabled) await this.loadBoundariesAfterEnable(name, ctx);
     return plugin;
   }

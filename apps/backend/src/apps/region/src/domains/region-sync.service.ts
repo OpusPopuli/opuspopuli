@@ -95,6 +95,7 @@ import {
 import { isDeadStageId, statusSaysDead } from './bill-lifecycle';
 import { RegionInfoModel, DataTypeGQL } from './models/region-info.model';
 import { RegionCacheService } from './region-cache.service';
+import { DATA_SOURCES_CACHE } from './data-sources-query.service';
 import { deriveDistrictFromExternalId } from './region.service';
 import {
   billSyncTracker,
@@ -1058,7 +1059,7 @@ export class RegionSyncService implements OnModuleDestroy {
 
     this.logger.log(`Sync complete. Processed ${results.length} data type(s).`);
     // The sources pages show when each source was last read (#1600).
-    await this.cacheService.invalidateCache('data-sources:');
+    await this.cacheService.invalidateCache(DATA_SOURCES_CACHE);
     return results;
   }
 

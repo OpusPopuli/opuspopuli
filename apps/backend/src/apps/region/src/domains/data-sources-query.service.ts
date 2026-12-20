@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import {
   SOURCE_UNAVAILABLE_REASONS,
@@ -242,6 +242,9 @@ export function dataSourceRows(
   return [...rows, ...missing];
 }
 
+/** The prefix of every cached data sources answer. */
+export const DATA_SOURCES_CACHE = 'data-sources:';
+
 const PLUGIN_SELECT = {
   name: true,
   displayName: true,
@@ -251,23 +254,47 @@ const PLUGIN_SELECT = {
 } as const;
 
 @Injectable()
-export class DataSourcesQueryService {
+export class DataSourcesQueryService implements OnModuleInit {
   constructor(
     private readonly db: DbService,
     private readonly cache: RegionCacheService,
   ) {}
 
+  /**
+   * The region configs are re-read from their files at every boot, and a
+   * changed source would otherwise be answered from a cached page for
+   * hours. Nothing is served before every module has started.
+   */
+  async onModuleInit(): Promise<void> {
+    await this.invalidate();
+  }
+
+  /**
+   * Drops every cached answer: after a sync (when a source was read), and
+   * when a plugin is enabled or disabled (a county appears or goes).
+   */
+  invalidate(): Promise<void> {
+    return this.cache.invalidateCache(DATA_SOURCES_CACHE);
+  }
+
   /** An enabled county's sources; null for a county that isn't enabled. */
   forCounty(fips: string): Promise<RegionDataSourcesModel | null> {
-    return this.cache.cachedQuery(`data-sources:county:${fips}`, async () => {
-      const plugin = await this.db.regionPlugin.findFirst({
-        where: { fipsCode: fips, enabled: true, parentRegionId: { not: null } },
-        select: PLUGIN_SELECT,
-      });
-      if (!plugin) return null;
-      const [region] = await this.build([plugin]);
-      return region;
-    });
+    return this.cache.cachedQuery(
+      `${DATA_SOURCES_CACHE}county:${fips}`,
+      async () => {
+        const plugin = await this.db.regionPlugin.findFirst({
+          where: {
+            fipsCode: fips,
+            enabled: true,
+            parentRegionId: { not: null },
+          },
+          select: PLUGIN_SELECT,
+        });
+        if (!plugin) return null;
+        const [region] = await this.build([plugin]);
+        return region;
+      },
+    );
   }
 
   /**
@@ -275,7 +302,7 @@ export class DataSourcesQueryService {
    * counties by name. Federal has none and isn't shown (map-first nav).
    */
   index(): Promise<RegionDataSourcesModel[]> {
-    return this.cache.cachedQuery('data-sources:index', async () => {
+    return this.cache.cachedQuery(`${DATA_SOURCES_CACHE}index`, async () => {
       const plugins = await this.db.regionPlugin.findMany({
         where: { enabled: true, fipsCode: { not: null } },
         select: PLUGIN_SELECT,
