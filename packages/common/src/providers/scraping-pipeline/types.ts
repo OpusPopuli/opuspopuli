@@ -540,10 +540,6 @@ export interface StatewideInitiativeConfig {
 }
 
 /**
- * Configuration for a single data source in a declarative plugin.
- * This is what region plugin authors provide instead of scraper code.
- */
-/**
  * Why a source, or one field of it, can't be read (#1600). A fixed
  * vocabulary so a reader-facing page states the obstacle in set words and
  * never shows raw error text. Each names a fact about the source, not a
@@ -590,6 +586,10 @@ export function isReadableSource(
   return !source.unavailable;
 }
 
+/**
+ * Configuration for a single data source in a declarative plugin.
+ * This is what region plugin authors provide instead of scraper code.
+ */
 export interface DataSourceConfig {
   /** URL to fetch data from */
   url: string;
