@@ -68,17 +68,30 @@ function Publisher({ source }: Readonly<{ source: DataSource }>) {
   );
 }
 
+/**
+ * What a source lacks, one line per reason: "Missing photos, phone numbers
+ * and websites: …" rather than the same reason three times.
+ */
 function GapLines({ gaps }: Readonly<{ gaps: readonly DataSourceGap[] }>) {
-  const { t } = useTranslation("region");
+  const { t, i18n } = useTranslation("region");
+  const byReason = new Map<string, string[]>();
+  for (const gap of gaps) {
+    const reason = KNOWN_REASONS.has(gap.reason) ? gap.reason : "not-found";
+    const what = t(
+      `dataSources.gapField.${KNOWN_GAPS.has(gap.field) ? gap.field : "other"}`,
+    );
+    const fields = byReason.get(reason) ?? [];
+    if (!fields.includes(what)) fields.push(what);
+    byReason.set(reason, fields);
+  }
+  const list = new Intl.ListFormat(i18n.language, { type: "conjunction" });
   return (
     <>
-      {gaps.map((gap) => (
-        <p key={`${gap.field}|${gap.reason}`} className="text-content-dim">
+      {[...byReason].map(([reason, fields]) => (
+        <p key={reason} className="text-content-dim">
           {t("dataSources.gap", {
-            what: t(
-              `dataSources.gapField.${KNOWN_GAPS.has(gap.field) ? gap.field : "other"}`,
-            ),
-            reason: reasonText(t, gap.reason),
+            what: list.format(fields),
+            reason: reasonText(t, reason),
           })}
         </p>
       ))}

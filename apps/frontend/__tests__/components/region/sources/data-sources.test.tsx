@@ -126,6 +126,23 @@ describe("DataSourceItem (#1600)", () => {
     );
   });
 
+  it("states gaps that share a reason in one line", () => {
+    const gap = (field: string) => ({
+      field,
+      reason: "browser-check",
+      checkedOn: "2026-12-19",
+    });
+    const row = item({
+      ...read,
+      gaps: [gap("photos"), gap("phone"), gap("website")],
+    });
+
+    expect(row).toHaveTextContent(
+      "Missing photos, phone numbers, and websites: the site uses a browser check",
+    );
+    expect(within(row).getAllByText(/^Missing/)).toHaveLength(1);
+  });
+
   it("shows only its own words for anything outside the vocabulary", () => {
     const row = item({
       ...blocked,
