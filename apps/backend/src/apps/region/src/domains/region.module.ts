@@ -57,6 +57,7 @@ import { ElectionCalendarSyncService } from './election-calendar-sync.service';
 import { CountyThresholdQueryService } from './county-threshold-query.service';
 import { CountyGovernmentsQueryService } from './county-governments-query.service';
 import { CountyStatisticsQueryService } from './county-statistics-query.service';
+import { DataSourcesQueryService } from './data-sources-query.service';
 import { StateLegislatureQueryService } from './state-legislature-query.service';
 import { CountyStatisticsSyncService } from './county-statistics-sync.service';
 import { RegionPluginService } from './region-plugin.service';
@@ -317,6 +318,7 @@ const promptClientAsyncConfig = {
     CountyThresholdQueryService,
     CountyGovernmentsQueryService,
     CountyStatisticsQueryService,
+    DataSourcesQueryService,
     StateLegislatureQueryService,
     CountyStatisticsSyncService,
     RegionQueryService,

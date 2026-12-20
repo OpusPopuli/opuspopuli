@@ -1057,6 +1057,8 @@ export class RegionSyncService implements OnModuleDestroy {
     }
 
     this.logger.log(`Sync complete. Processed ${results.length} data type(s).`);
+    // The sources pages show when each source was last read (#1600).
+    await this.cacheService.invalidateCache('data-sources:');
     return results;
   }
 

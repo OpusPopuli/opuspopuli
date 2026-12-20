@@ -579,6 +579,13 @@ export interface SourceGap {
   checkedOn: string;
 }
 
+/** Who publishes a source, and their page for it a reader can open (#1600). */
+export interface SourcePublisher {
+  name: string;
+  /** https, and never an API endpoint or a URL carrying credentials. */
+  url: string;
+}
+
 /** Whether a sync may fetch this source: not declared unavailable (#1600). */
 export function isReadableSource(
   source: Pick<DataSourceConfig, "unavailable">,
@@ -742,6 +749,13 @@ export interface DataSourceConfig {
    * slow page should not lengthen every fetch in the region.
    */
   fetchTimeoutMs?: number;
+
+  /**
+   * Who publishes this source and the page a reader can open (#1600). An
+   * API endpoint isn't a page and a host isn't a publisher; without this,
+   * pages fall back to the URL's host and its origin and path.
+   */
+  publisher?: SourcePublisher;
 
   /**
    * The source can't be read, and why (#1600). Declared rather than deleted,
