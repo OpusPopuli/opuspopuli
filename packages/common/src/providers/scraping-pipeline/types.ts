@@ -667,7 +667,10 @@ export interface DataSourceConfig {
    *  or structured field configs for array extraction.
    *  When provided, the detail crawler uses these directly instead of AI derivation.
    *  - String values: CSS selector (supports dot notation and "|attr:href" suffix)
-   *  - Object values: structured array extraction (e.g., multiple offices) */
+   *  - Object values: structured array extraction (e.g., multiple offices)
+   *  An empty object, with no `secondaryDetail`, declares that the detail
+   *  pages hold nothing to read: none is fetched, not even the
+   *  `contactInfo.website` an item would otherwise fall back to. */
   detailFields?: Record<string, string | StructuredFieldConfig>;
 
   /**

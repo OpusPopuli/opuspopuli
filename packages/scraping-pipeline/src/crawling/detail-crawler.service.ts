@@ -197,7 +197,10 @@ export class DetailCrawlerService {
       (item) => item.detailUrl && typeof item.detailUrl === "string",
     );
 
-    if (itemsWithDetail.length === 0) {
+    if (
+      itemsWithDetail.length === 0 ||
+      DetailCrawlerService.readsNothing(source)
+    ) {
       return rawResult;
     }
 
@@ -409,6 +412,22 @@ export class DetailCrawlerService {
         `Secondary detail fetch failed for ${url}: ${(error as Error).message}`,
       );
     }
+  }
+
+  /**
+   * A source that declares `detailFields: {}` and no secondary page says its
+   * detail pages hold nothing to read. Without this, an item's
+   * `contactInfo.website` still becomes its detail page, the empty plan falls
+   * through to the main-content text dump, and the page body is stored as the
+   * bio: San Mateo's district pages, whose biography sits in a web
+   * component's JSON attribute, stored that markup for every supervisor.
+   */
+  private static readsNothing(source: DataSourceConfig): boolean {
+    return (
+      source.detailFields !== undefined &&
+      Object.keys(source.detailFields).length === 0 &&
+      !source.secondaryDetail
+    );
   }
 
   /** Read a dot-notated path off an item, e.g. `contactInfo.website`. */

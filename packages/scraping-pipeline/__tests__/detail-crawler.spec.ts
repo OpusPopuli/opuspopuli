@@ -1042,6 +1042,50 @@ describe("DetailCrawlerService secondaryDetail", () => {
     expect(result.items[0].bio).not.toContain("Constituent cases");
   });
 
+  // San Mateo: the district pages keep the bio in a web component's JSON
+  // attribute. An empty declared plan fell through to the text dump and
+  // stored that markup as every supervisor's bio.
+  it("fetches no detail page when the source declares an empty plan", async () => {
+    const extraction = routingExtraction({ [PRIMARY]: primaryHtml });
+    const crawler = new DetailCrawlerService(extraction as any);
+    const item = { externalId: "r", contactInfo: { website: PRIMARY } };
+
+    const result = await crawler.enrichItems(
+      createRawResult([{ ...item, detailUrl: PRIMARY }]),
+      createSource({
+        url: "https://www.smcgov.org/bos",
+        dataType: DataType.REPRESENTATIVES,
+        detailFields: {},
+      }),
+      createMockLlm(),
+    );
+
+    expect(extraction.fetchWithRetry).not.toHaveBeenCalled();
+    expect(result.items[0].bio).toBeUndefined();
+  });
+
+  it("still reads the secondary page when the primary plan is empty", async () => {
+    const extraction = routingExtraction({
+      [PRIMARY]: primaryHtml,
+      [BIO_PAGE]: bioHtml,
+    });
+    const crawler = new DetailCrawlerService(extraction as any);
+
+    await crawler.enrichItems(
+      createRawResult([
+        {
+          externalId: "r",
+          detailUrl: PRIMARY,
+          contactInfo: { website: CAUCUS },
+        },
+      ]),
+      { ...repSource(bioConfig), detailFields: {} },
+      createMockLlm(),
+    );
+
+    expect(extraction.fetchWithRetry).toHaveBeenCalled();
+  });
+
   it("fetches nothing extra when no secondaryDetail is configured", async () => {
     const extraction = routingExtraction({ [PRIMARY]: primaryHtml });
     const crawler = new DetailCrawlerService(extraction as any);
