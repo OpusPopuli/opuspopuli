@@ -367,7 +367,17 @@ export class DetailCrawlerService {
     // train the operator to ignore the channel.
     if (typeof base !== "string" || base.trim() === "") return;
 
-    const url = DetailCrawlerService.joinUrl(base.trim(), config.urlSuffix);
+    // A link read off the primary page is relative to that page, as a
+    // browser would resolve it: San Mateo's district pages link their
+    // biography as "/district-1/about-jackie-speier".
+    const primaryUrl =
+      typeof item.detailUrl === "string"
+        ? DetailCrawlerService.resolveUrl(item.detailUrl, source.url)
+        : source.url;
+    const url = DetailCrawlerService.joinUrl(
+      DetailCrawlerService.resolveUrl(base.trim(), primaryUrl),
+      config.urlSuffix,
+    );
 
     // The politeness budget is the per-host token bucket (S1), which every
     // fetch passes through — a secondary hop to the same site shares its

@@ -855,6 +855,44 @@ describe("DetailCrawlerService secondaryDetail", () => {
     fields: { bio: ".entry-content" },
   };
 
+  // San Mateo: each district page links its biography from its own menu,
+  // root-relative ("/district-1/about-jackie-speier").
+  it("resolves a relative secondary link against the primary page", async () => {
+    const district = "https://www.smcgov.org/district-1";
+    const about = "https://www.smcgov.org/district-1/about-jackie-speier";
+    const extraction = routingExtraction({
+      [district]:
+        '<html><body><nav class="sub-nav"><a href="/district-1/about-jackie-speier">' +
+        "Biography</a></nav></body></html>",
+      [about]:
+        "<html><body><div class='field--name-body'>Jackie Speier represents " +
+        "District 1.</div></body></html>",
+    });
+    const crawler = new DetailCrawlerService(extraction as any);
+
+    const result = await crawler.enrichItems(
+      createRawResult([{ externalId: "sup-1", detailUrl: district }]),
+      createSource({
+        url: "https://www.smcgov.org/bos",
+        dataType: DataType.REPRESENTATIVES,
+        detailFields: {
+          bioPageUrl: 'nav.sub-nav a:contains("Biography")|attr:href',
+        },
+        secondaryDetail: {
+          urlFrom: "bioPageUrl",
+          fields: { bio: ".field--name-body" },
+        },
+      }),
+      createMockLlm(),
+    );
+
+    expect(extraction.fetchWithRetry).toHaveBeenCalledWith(
+      about,
+      expect.anything(),
+    );
+    expect(result.items[0].bio).toBe("Jackie Speier represents District 1.");
+  });
+
   it("fetches the secondary page and fills the field the primary lacked", async () => {
     const extraction = routingExtraction({
       [PRIMARY]: primaryHtml,
