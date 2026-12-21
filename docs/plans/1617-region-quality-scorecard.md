@@ -57,14 +57,40 @@ data, and its fact check drops the rest, so with no source biography it can only
 
 ## The bar (starting thresholds, tuned in subtask 6)
 
+Each value, its reason and the UAT measurement behind it are in
+`apps/backend/src/apps/region/src/domains/quality/thresholds.ts` (D2).
+
 | Area | FAIL | WARN |
 |---|---|---|
-| Representatives | Members ≠ seats; a member with no district, or a district with no shape | Photos on < 80% of members; contact details empty for every member of a source that maps them (#1605) |
-| Bios | — | A member with no real bio (read from a source, passes the junk check, ≥ 400 characters) and no declared `bio` gap |
+| Representatives | Members ≠ seats (a county with a district map); no members at all (the state, or a county without a map); a member with no district, or one the map lacks | Photos on < 80% of members; no member with any email, website or office phone (#1605) |
+| Bios | — | A member with no real bio and no declared `bio` gap. Real: read from a source (not generated), passes the sync's junk check, has no markup, and has at most half its words in runs of over 80 words without a sentence end |
 | Meetings | No meeting in the last 60 days; count drops > 50% against the previous sync | Agendas on < 80% of the last 12 months' meetings; no upcoming meeting known within 30 days |
-| Measures (source configured) | A measure with no election date, or text under 500 characters (#1615) | A measure with no analysis, or a failed one |
-| Boundaries | A boundary source configured but no districts with shapes (#1607) | — |
-| Campaign finance | — | No data and no declared unavailable source |
+| Measures (readable source) | A measure with no election date, or text under 500 characters | Text under 25% of the region's median, with 3 or more measures (#1615); a measure with no analysis, or a failed one |
+| Boundaries | A configured layer that loaded no shapes (#1607); a county district with no shape; a county with no district map | — |
+| Campaign finance | — | No items in the latest read of any source |
+
+A finding is **explained** when the region's config accounts for it: every source of the data type
+declared unavailable, or the specific gap declared (`photos`; `bio`; `agendas`; `upcomingMeetings`;
+`districtBoundaries`; `email`, `phone` and `website` together for contact).
+
+### Changes from the approved bar, made in subtask 1
+
+Each change came from measuring UAT before setting the threshold.
+
+- **Bios: no 400-character floor.** The state's 13 scraped Senate bios are real prose of 168–375
+  characters; the floor would have flagged them all. Junk is told from prose by structure instead:
+  every real scraped bio has at most 0.33 of its words in long unpunctuated runs (a committee list),
+  while a page dump (#1612) is nearly all one run.
+- **Measures: a relative text check.** #1615's partial packets held 1,132–5,107 characters, above the
+  500 floor, so that floor alone would not have caught the defect it was written for. They were 3–14% of
+  Alameda's median; the new WARN is under 25%.
+- **Contact: any contact, explained by declared gaps.** "A source that maps them" can't be read from
+  config reliably: Napa's broken mapping (#1605) named `website`, not `contactInfo.website`. The check
+  now warns when no member has any contact, unless the county declares all three contact gaps.
+- **Seats: counties only.** The state's chambers don't name the boundary layer their districts
+  come from, so the state is held to "has members", not to a seat count.
+- **Boundaries: a county must have a district map, or declare the gap.** Lake has none and declares
+  `districtBoundaries`; a county with neither would otherwise pass silently.
 
 ## Subtasks
 
