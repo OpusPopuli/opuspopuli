@@ -83,6 +83,16 @@ describe('trimLeadingName', () => {
       expect(trimLeadingName(bio, 'Monique Limón')).toBe(bio);
     });
 
+    it('keeps a name followed by a parenthetical (San Mateo District 4)', () => {
+      // The capital inside the brackets is not a new sentence: stripping up
+      // to it published "Go-shay) was elected…".
+      const bio =
+        'Supervisor Lisa Gauthier (Go-shay) was elected to the San Mateo ' +
+        'County Board of Supervisors in November 2024.';
+
+      expect(trimLeadingName(bio, 'Lisa Gauthier')).toBe(bio);
+    });
+
     it('keeps the opening that killed the previous heuristic', () => {
       // The surname-anchored trim turned this into "was elected in 2022…".
       // A lower-case verb after the surname is what tells prose from chrome.

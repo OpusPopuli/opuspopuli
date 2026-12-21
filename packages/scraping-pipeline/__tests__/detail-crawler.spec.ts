@@ -855,6 +855,44 @@ describe("DetailCrawlerService secondaryDetail", () => {
     fields: { bio: ".entry-content" },
   };
 
+  // San Mateo: each district page links its biography from its own menu,
+  // root-relative ("/district-1/about-jackie-speier").
+  it("resolves a relative secondary link against the primary page", async () => {
+    const district = "https://www.smcgov.org/district-1";
+    const about = "https://www.smcgov.org/district-1/about-jackie-speier";
+    const extraction = routingExtraction({
+      [district]:
+        '<html><body><nav class="sub-nav"><a href="/district-1/about-jackie-speier">' +
+        "Biography</a></nav></body></html>",
+      [about]:
+        "<html><body><div class='field--name-body'>Jackie Speier represents " +
+        "District 1.</div></body></html>",
+    });
+    const crawler = new DetailCrawlerService(extraction as any);
+
+    const result = await crawler.enrichItems(
+      createRawResult([{ externalId: "sup-1", detailUrl: district }]),
+      createSource({
+        url: "https://www.smcgov.org/bos",
+        dataType: DataType.REPRESENTATIVES,
+        detailFields: {
+          bioPageUrl: 'nav.sub-nav a:contains("Biography")|attr:href',
+        },
+        secondaryDetail: {
+          urlFrom: "bioPageUrl",
+          fields: { bio: ".field--name-body" },
+        },
+      }),
+      createMockLlm(),
+    );
+
+    expect(extraction.fetchWithRetry).toHaveBeenCalledWith(
+      about,
+      expect.anything(),
+    );
+    expect(result.items[0].bio).toBe("Jackie Speier represents District 1.");
+  });
+
   it("fetches the secondary page and fills the field the primary lacked", async () => {
     const extraction = routingExtraction({
       [PRIMARY]: primaryHtml,
@@ -1040,6 +1078,49 @@ describe("DetailCrawlerService secondaryDetail", () => {
 
     expect(result.items[0].bio).toContain("first female mayor of Winters");
     expect(result.items[0].bio).not.toContain("Constituent cases");
+  });
+
+  // An empty declared plan fell through to the main-content text dump, which
+  // stored San Mateo's district page markup as every supervisor's bio.
+  it("fetches no detail page when the source declares an empty plan", async () => {
+    const extraction = routingExtraction({ [PRIMARY]: primaryHtml });
+    const crawler = new DetailCrawlerService(extraction as any);
+    const item = { externalId: "r", contactInfo: { website: PRIMARY } };
+
+    const result = await crawler.enrichItems(
+      createRawResult([{ ...item, detailUrl: PRIMARY }]),
+      createSource({
+        url: "https://www.smcgov.org/bos",
+        dataType: DataType.REPRESENTATIVES,
+        detailFields: {},
+      }),
+      createMockLlm(),
+    );
+
+    expect(extraction.fetchWithRetry).not.toHaveBeenCalled();
+    expect(result.items[0].bio).toBeUndefined();
+  });
+
+  it("still reads the secondary page when the primary plan is empty", async () => {
+    const extraction = routingExtraction({
+      [PRIMARY]: primaryHtml,
+      [BIO_PAGE]: bioHtml,
+    });
+    const crawler = new DetailCrawlerService(extraction as any);
+
+    await crawler.enrichItems(
+      createRawResult([
+        {
+          externalId: "r",
+          detailUrl: PRIMARY,
+          contactInfo: { website: CAUCUS },
+        },
+      ]),
+      { ...repSource(bioConfig), detailFields: {} },
+      createMockLlm(),
+    );
+
+    expect(extraction.fetchWithRetry).toHaveBeenCalled();
   });
 
   it("fetches nothing extra when no secondaryDetail is configured", async () => {

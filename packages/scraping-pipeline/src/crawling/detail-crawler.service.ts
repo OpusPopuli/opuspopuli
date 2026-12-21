@@ -197,7 +197,10 @@ export class DetailCrawlerService {
       (item) => item.detailUrl && typeof item.detailUrl === "string",
     );
 
-    if (itemsWithDetail.length === 0) {
+    if (
+      itemsWithDetail.length === 0 ||
+      DetailCrawlerService.readsNothing(source)
+    ) {
       return rawResult;
     }
 
@@ -364,7 +367,17 @@ export class DetailCrawlerService {
     // train the operator to ignore the channel.
     if (typeof base !== "string" || base.trim() === "") return;
 
-    const url = DetailCrawlerService.joinUrl(base.trim(), config.urlSuffix);
+    // A link read off the primary page is relative to that page, as a
+    // browser would resolve it: San Mateo's district pages link their
+    // biography as "/district-1/about-jackie-speier".
+    const primaryUrl =
+      typeof item.detailUrl === "string"
+        ? DetailCrawlerService.resolveUrl(item.detailUrl, source.url)
+        : source.url;
+    const url = DetailCrawlerService.joinUrl(
+      DetailCrawlerService.resolveUrl(base.trim(), primaryUrl),
+      config.urlSuffix,
+    );
 
     // The politeness budget is the per-host token bucket (S1), which every
     // fetch passes through — a secondary hop to the same site shares its
@@ -409,6 +422,22 @@ export class DetailCrawlerService {
         `Secondary detail fetch failed for ${url}: ${(error as Error).message}`,
       );
     }
+  }
+
+  /**
+   * A source that declares `detailFields: {}` and no secondary page says its
+   * detail pages hold nothing to read. Without this, an item's
+   * `contactInfo.website` still becomes its detail page, the empty plan falls
+   * through to the main-content text dump, and the page body is stored as the
+   * bio. Tried for San Mateo's district pages, which then stored page markup
+   * as every supervisor's bio (they now read the bio via `secondaryDetail`).
+   */
+  private static readsNothing(source: DataSourceConfig): boolean {
+    return (
+      source.detailFields !== undefined &&
+      Object.keys(source.detailFields).length === 0 &&
+      !source.secondaryDetail
+    );
   }
 
   /** Read a dot-notated path off an item, e.g. `contactInfo.website`. */
