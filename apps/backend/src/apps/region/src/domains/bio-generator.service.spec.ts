@@ -6,7 +6,11 @@ import { PromptClientService } from '@opuspopuli/prompt-client';
 import type { ILLMProvider, Representative } from '@opuspopuli/common';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 
-import { BioGeneratorService, bioConfigHash } from './bio-generator.service';
+import {
+  BioGeneratorService,
+  bioConfigHash,
+  saysMoreThanCard,
+} from './bio-generator.service';
 import { inputHash } from './generated-output-key';
 import { recordClaims } from './claim-recorder';
 
@@ -71,6 +75,20 @@ function seedCandidates(
     async ({ where }: { where: { id: string } }) =>
       withIds.find((r) => r.id === where.id) ?? null,
   );
+}
+
+/**
+ * A model answer whose bio says more than the card (#1617, D7): it carries a
+ * claim the prompt's input could not have supplied. The parsing, persistence
+ * and scope tests use it so the D7 rule does not decline their fixtures.
+ */
+function bioJson(bio: string): string {
+  return JSON.stringify({
+    bio,
+    claims: [
+      { sentence: bio, origin: 'training', sourceHint: 'official biography' },
+    ],
+  });
 }
 
 describe('BioGeneratorService', () => {
@@ -165,7 +183,9 @@ describe('BioGeneratorService', () => {
 
     it('generates bios only for reps with empty bio', async () => {
       llm.generate.mockResolvedValue({
-        text: '{"bio": "Jane Smith represents District 5 in the California Senate."}',
+        text: bioJson(
+          'Jane Smith represents District 5 in the California Senate.',
+        ),
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
 
       const reps = [
@@ -188,7 +208,9 @@ describe('BioGeneratorService', () => {
 
     it('persists each generated bio back to the DB by externalId (#881)', async () => {
       llm.generate.mockResolvedValue({
-        text: '{"bio": "Jane Smith represents District 5 in the California Senate."}',
+        text: bioJson(
+          'Jane Smith represents District 5 in the California Senate.',
+        ),
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
 
       const reps = [
@@ -238,7 +260,7 @@ describe('BioGeneratorService', () => {
 
     it('strips markdown code fences from LLM response', async () => {
       llm.generate.mockResolvedValue({
-        text: '```json\n{"bio": "Fenced bio."}\n```',
+        text: '```json\n' + bioJson('Fenced bio.') + '\n```',
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
 
       const result = await enrichWith({ service, db }, [baseRep()]);
@@ -268,7 +290,7 @@ describe('BioGeneratorService', () => {
       expect(result[0].bio).toBeUndefined();
     });
 
-    it('tier-2: salvages bio when JSON is truncated mid-claims', async () => {
+    it('tier-2: stores nothing when JSON is truncated mid-claims (D7)', async () => {
       // Simulates real production failure: model hit maxTokens cap mid-way
       // through the claims array, leaving JSON unclosed.
       const truncatedResponse =
@@ -279,13 +301,14 @@ describe('BioGeneratorService', () => {
 
       const result = await enrichWith({ service, db }, [baseRep()]);
 
-      expect(result[0].bio).toBe(
-        'Dawn Addis represents District 30 in the California State Assembly.',
-      );
-      expect(result[0].bioSource).toBe('ai-generated');
+      // The claims were lost, so whether the bio says more than the card
+      // cannot be told (#1617, D7): nothing is stored, and no key recorded,
+      // so the next sync asks again.
+      expect(result[0].bio).toBeUndefined();
+      expect(db.representative.update).not.toHaveBeenCalled();
     });
 
-    it('tier-2: salvages bio when JSON has malformed escaping later in document', async () => {
+    it('tier-2: stores nothing when JSON has malformed escaping later in document (D7)', async () => {
       const malformedResponse =
         '{"bio": "Valid bio text.", "claims": [{"sentence": "bad unescaped quote " breaks parser"}]}';
       llm.generate.mockResolvedValue({
@@ -294,10 +317,11 @@ describe('BioGeneratorService', () => {
 
       const result = await enrichWith({ service, db }, [baseRep()]);
 
-      expect(result[0].bio).toBe('Valid bio text.');
+      expect(result[0].bio).toBeUndefined();
+      expect(db.representative.update).not.toHaveBeenCalled();
     });
 
-    it('tier-2: unescapes JSON escape sequences in bio string', async () => {
+    it('tier-2: stores nothing for a salvaged bio string (D7)', async () => {
       const escapedBio =
         '{"bio": "Line one.\\nLine two with \\"quoted\\" text.", malformed rest of json';
       llm.generate.mockResolvedValue({
@@ -306,7 +330,7 @@ describe('BioGeneratorService', () => {
 
       const result = await enrichWith({ service, db }, [baseRep()]);
 
-      expect(result[0].bio).toBe('Line one.\nLine two with "quoted" text.');
+      expect(result[0].bio).toBeUndefined();
     });
 
     it('tier-2: rejects bio substring too short to be a real bio', async () => {
@@ -325,7 +349,7 @@ describe('BioGeneratorService', () => {
       llm.generate
         .mockRejectedValueOnce(new Error('LLM unavailable'))
         .mockResolvedValueOnce({
-          text: '{"bio": "Bio for rep 2."}',
+          text: bioJson('Bio for rep 2.'),
         } as Awaited<ReturnType<ILLMProvider['generate']>>);
 
       const reps = [
@@ -342,7 +366,7 @@ describe('BioGeneratorService', () => {
 
     it('omits committees from prompt input and carries derived jurisdiction', async () => {
       llm.generate.mockResolvedValue({
-        text: '{"bio": "Bio."}',
+        text: bioJson('Bio.'),
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
 
       // Committees are covered by a separate committee-summary prompt;
@@ -419,7 +443,7 @@ describe('BioGeneratorService', () => {
 
     it('tolerates leading prose before JSON', async () => {
       llm.generate.mockResolvedValue({
-        text: 'Here is the biography JSON:\n\n{"bio": "Prose-wrapped bio."}',
+        text: `Here is the biography JSON:\n\n${bioJson('Prose-wrapped bio.')}`,
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
 
       const result = await enrichWith({ service, db }, [baseRep()]);
@@ -430,7 +454,7 @@ describe('BioGeneratorService', () => {
 
     it('tolerates trailing prose after JSON', async () => {
       llm.generate.mockResolvedValue({
-        text: '{"bio": "Bio with trailing text."}\n\nLet me know if you need anything else.',
+        text: `${bioJson('Bio with trailing text.')}\n\nLet me know if you need anything else.`,
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
 
       const result = await enrichWith({ service, db }, [baseRep()]);
@@ -440,7 +464,7 @@ describe('BioGeneratorService', () => {
 
     it('handles nested braces inside string values', async () => {
       llm.generate.mockResolvedValue({
-        text: '{"bio": "Reference to {SB-42} passed."}',
+        text: bioJson('Reference to {SB-42} passed.'),
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
 
       const result = await enrichWith({ service, db }, [baseRep()]);
@@ -448,15 +472,20 @@ describe('BioGeneratorService', () => {
       expect(result[0].bio).toBe('Reference to {SB-42} passed.');
     });
 
-    it('handles bio response with no claims array gracefully', async () => {
+    it('stores no bio for a response with no claims array (D7)', async () => {
       llm.generate.mockResolvedValue({
         text: JSON.stringify({ bio: 'Just a bio.' }),
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
 
       const result = await enrichWith({ service, db }, [baseRep()]);
 
-      expect(result[0].bio).toBe('Just a bio.');
-      expect(result[0].bioSource).toBe('ai-generated');
+      // No claim shows it says more than the card, so it is declined.
+      expect(result[0].bio).toBeUndefined();
+      expect(db.representative.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.not.objectContaining({ bio: 'Just a bio.' }),
+        }),
+      );
     });
   });
 
@@ -464,7 +493,7 @@ describe('BioGeneratorService', () => {
     it('uses default maxTokens=800 when env var is absent', async () => {
       const built = await buildService(true, {});
       (built.llm.generate as jest.Mock).mockResolvedValue({
-        text: JSON.stringify({ bio: 'Bio.' }),
+        text: bioJson('Bio.'),
       });
 
       await enrichWith(built, [baseRep()]);
@@ -480,7 +509,7 @@ describe('BioGeneratorService', () => {
         BIO_GENERATOR_MAX_TOKENS: '500',
       });
       (built.llm.generate as jest.Mock).mockResolvedValue({
-        text: JSON.stringify({ bio: 'Bio.' }),
+        text: bioJson('Bio.'),
       });
 
       await enrichWith(built, [baseRep()]);
@@ -496,7 +525,7 @@ describe('BioGeneratorService', () => {
         BIO_GENERATOR_MAX_TOKENS: 'not-a-number',
       });
       (built.llm.generate as jest.Mock).mockResolvedValue({
-        text: JSON.stringify({ bio: 'Bio.' }),
+        text: bioJson('Bio.'),
       });
 
       await enrichWith(built, [baseRep()]);
@@ -520,7 +549,7 @@ describe('BioGeneratorService', () => {
         peakInFlight = Math.max(peakInFlight, inFlight);
         await new Promise((resolve) => setTimeout(resolve, 5));
         inFlight--;
-        return { text: JSON.stringify({ bio: 'Bio.' }) };
+        return { text: bioJson('Bio.') };
       });
 
       const reps = Array.from({ length: 6 }, (_, i) =>
@@ -538,7 +567,7 @@ describe('BioGeneratorService', () => {
         BIO_GENERATOR_MAX_REPS: '2',
       });
       (built.llm.generate as jest.Mock).mockResolvedValue({
-        text: JSON.stringify({ bio: 'Bio.' }),
+        text: bioJson('Bio.'),
       });
 
       const reps = Array.from({ length: 5 }, (_, i) =>
@@ -558,7 +587,7 @@ describe('BioGeneratorService', () => {
     it('ignores BIO_GENERATOR_MAX_REPS when unset', async () => {
       const built = await buildService(true, {});
       (built.llm.generate as jest.Mock).mockResolvedValue({
-        text: JSON.stringify({ bio: 'Bio.' }),
+        text: bioJson('Bio.'),
       });
 
       const reps = Array.from({ length: 3 }, (_, i) =>
@@ -577,8 +606,8 @@ describe('BioGeneratorService', () => {
 
       (built.llm.generate as jest.Mock)
         .mockRejectedValueOnce(new Error('boom'))
-        .mockResolvedValueOnce({ text: JSON.stringify({ bio: 'OK 2.' }) })
-        .mockResolvedValueOnce({ text: JSON.stringify({ bio: 'OK 3.' }) });
+        .mockResolvedValueOnce({ text: bioJson('OK 2.') })
+        .mockResolvedValueOnce({ text: bioJson('OK 3.') });
 
       const reps = [
         baseRep({ externalId: 'r1', name: 'Rep 1' }),
@@ -667,34 +696,29 @@ describe('BioGeneratorService', () => {
       expect(recalled.citation.citationHint).toBeNull();
     });
 
-    it('mirrors an empty claim list so superseded claims are cleared', async () => {
+    it('mirrors an empty claim list when a stored AI bio is declined (D7)', async () => {
+      // An earlier card-only bio, regenerated and found card-only again:
+      // the blob is cleared, so the mirror must be too — otherwise the
+      // relational model keeps asserting claims the blob no longer has.
       llm.generate.mockResolvedValue({
         text: JSON.stringify({ bio: 'A short bio.', claims: [] }),
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
+      seedCandidates(db, [
+        {
+          ...baseRep({ externalId: 'sen-5' }),
+          bio: 'Jane Smith represents District 5.',
+          bioSource: 'ai-generated',
+        },
+      ]);
 
-      await enrichWith({ service, db }, [baseRep({ externalId: 'sen-5' })]);
-
-      // The blob writes `bioClaims: []`, so the mirror must too — otherwise
-      // the relational model keeps asserting claims the blob no longer has.
-      // Guarding on `?.length` skipped this case.
-      expect(recordClaimsMock).toHaveBeenCalledTimes(1);
-      expect(recordClaimsMock.mock.calls[0][1].claims).toEqual([]);
-    });
-
-    it('clears the claims when parsing salvaged only the bio text', async () => {
-      // Tier-2 salvage: no `claims` key at all. Keeping the previous claims
-      // was right while a bio was written once; now a bio is regenerated, and
-      // the last generation's claims would sit beside text that no longer
-      // says them.
-      llm.generate.mockResolvedValue({
-        text: JSON.stringify({ bio: 'Salvaged bio only.' }),
-      } as Awaited<ReturnType<ILLMProvider['generate']>>);
-
-      await enrichWith({ service, db }, [baseRep({ externalId: 'sen-5' })]);
+      await service.enrichBios([], 'California', 'california');
 
       expect(db.representative.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ bioClaims: Prisma.DbNull }),
+          data: expect.objectContaining({
+            bio: null,
+            bioClaims: Prisma.DbNull,
+          }),
         }),
       );
       expect(recordClaimsMock).toHaveBeenCalledTimes(1);
@@ -747,7 +771,7 @@ describe('BioGeneratorService', () => {
       llm = built.llm;
       db = built.db;
       llm.generate.mockResolvedValue({
-        text: '{"bio": "Jane Smith represents District 5."}',
+        text: bioJson('Jane Smith represents District 5.'),
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
     });
 
@@ -910,7 +934,9 @@ describe('BioGeneratorService', () => {
       llm = built.llm;
       db = built.db;
       llm.generate.mockResolvedValue({
-        text: '{"bio": "Hermosillo represents District 1 on the Sonoma County Board of Supervisors."}',
+        text: bioJson(
+          'Hermosillo represents District 1 on the Sonoma County Board of Supervisors.',
+        ),
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
     });
 
@@ -989,10 +1015,14 @@ describe('BioGeneratorService', () => {
       seedCandidates(db, [baseRep({ externalId: 'sen-5' })]);
       generated(
         JSON.stringify({
-          bio: 'Smith represents District 5. She was first elected in 2022.',
-          wordCount: 11,
+          bio: 'Smith represents District 5. She chairs the budget committee. She was first elected in 2022.',
+          wordCount: 16,
           claims: [
             { sentence: 'Smith represents District 5.', origin: 'source' },
+            {
+              sentence: 'She chairs the budget committee.',
+              origin: 'training',
+            },
             { sentence: 'She was first elected in 2022.', origin: 'source' },
           ],
         }),
@@ -1002,12 +1032,15 @@ describe('BioGeneratorService', () => {
 
       const { data } = (db.representative.update as unknown as jest.Mock).mock
         .calls[0][0];
-      expect(data.bio).toBe('Smith represents District 5.');
+      expect(data.bio).toBe(
+        'Smith represents District 5. She chairs the budget committee.',
+      );
       // The claim attesting to the removed sentence goes with it, or
       // `bio_claims` attests to text that is not in the bio — the #1391
       // failure class.
       expect(data.bioClaims).toEqual([
         { sentence: 'Smith represents District 5.', origin: 'source' },
+        { sentence: 'She chairs the budget committee.', origin: 'training' },
       ]);
       // Recounted, not the model's figure for the text before the guard ran.
       expect(data.wordCount ?? undefined).toBeUndefined();
@@ -1059,7 +1092,12 @@ describe('BioGeneratorService', () => {
       generated(
         JSON.stringify({
           bio: 'Smith represents District 5. She was elected in 2022.',
-          claims: [],
+          claims: [
+            {
+              sentence: 'She was elected in 2022.',
+              origin: 'training',
+            },
+          ],
         }),
       );
 
@@ -1101,7 +1139,9 @@ describe('BioGeneratorService', () => {
       llm = built.llm;
       db = built.db;
       llm.generate.mockResolvedValue({
-        text: '{"bio": "Hopkins represents District 5 on the Sonoma County Board of Supervisors."}',
+        text: bioJson(
+          'Hopkins represents District 5 on the Sonoma County Board of Supervisors.',
+        ),
       } as Awaited<ReturnType<ILLMProvider['generate']>>);
     });
 
@@ -1498,5 +1538,106 @@ describe('BioGeneratorService', () => {
         expect(built.db.representative.update).not.toHaveBeenCalled();
       });
     });
+
+    describe('a bio that only restates the card (#1617, D7)', () => {
+      const CARD_ONLY = JSON.stringify({
+        bio: 'Jane Smith represents District 5 in the California State Senate.',
+        claims: [
+          {
+            sentence:
+              'Jane Smith represents District 5 in the California State Senate.',
+            origin: 'source',
+            sourceField: 'Name',
+          },
+        ],
+      });
+      beforeEach(() => {
+        built.llm.generate.mockResolvedValue({
+          text: CARD_ONLY,
+        } as Awaited<ReturnType<ILLMProvider['generate']>>);
+      });
+
+      it('stores no bio, and records its key so it is not asked again', async () => {
+        seedCandidates(built.db, [
+          stored({ bio: null, bioSource: null, bioPromptHash: null }),
+        ]);
+
+        await expect(
+          built.service.generateOne('rep-1', 'California'),
+        ).resolves.toBe('skipped');
+        const { data } = (
+          built.db.representative.update as unknown as jest.Mock
+        ).mock.calls[0][0];
+        expect(data).not.toHaveProperty('bio');
+        expect(data).toMatchObject({
+          bioPromptHash: 'hash',
+          bioSourceHash: inputHash(INPUT),
+          bioConfigHash: bioConfigHash(800),
+        });
+      });
+
+      it('clears a card-only bio an earlier generator stored', async () => {
+        // The stored bio's config hash is the old generator's, so it is
+        // stale and regenerated once under the rule.
+        seedCandidates(built.db, [
+          stored({
+            bioSourceHash: inputHash(INPUT),
+            bioConfigHash: 'bio-1-config',
+          }),
+        ]);
+
+        await built.service.generateOne('rep-1', 'California');
+
+        expect(built.db.representative.update).toHaveBeenCalledWith({
+          where: { id: 'rep-1' },
+          data: expect.objectContaining({
+            bio: null,
+            bioSource: null,
+            bioClaims: Prisma.DbNull,
+          }),
+        });
+        expect(recordClaims).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ subjectId: 'rep-1', claims: [] }),
+        );
+      });
+
+      it('keeps a bio with a claim the card could not supply', async () => {
+        built.llm.generate.mockResolvedValue({
+          text: bioJson('Jane Smith is a physician.'),
+        } as Awaited<ReturnType<ILLMProvider['generate']>>);
+        seedCandidates(built.db, [
+          stored({ bio: null, bioSource: null, bioPromptHash: null }),
+        ]);
+
+        await expect(
+          built.service.generateOne('rep-1', 'California'),
+        ).resolves.toBe('created');
+        expect(built.db.representative.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              bio: 'Jane Smith is a physician.',
+              bioSource: 'ai-generated',
+            }),
+          }),
+        );
+      });
+    });
+  });
+});
+
+describe('saysMoreThanCard (#1617, D7)', () => {
+  it('is true only with a claim of training origin', () => {
+    expect(
+      saysMoreThanCard([
+        { sentence: 'A.', origin: 'source' },
+        { sentence: 'B.', origin: 'training' },
+      ]),
+    ).toBe(true);
+    expect(saysMoreThanCard([{ sentence: 'A.', origin: 'source' }])).toBe(
+      false,
+    );
+    expect(saysMoreThanCard([])).toBe(false);
+    expect(saysMoreThanCard(undefined)).toBe(false);
   });
 });

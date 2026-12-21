@@ -135,6 +135,21 @@ Each change came from measuring UAT before setting the threshold.
    - The bio generator stores no bio when its surviving claims only repeat card facts.
    - The representative view shows the official-page link and the gap line instead.
    - Tests: generator spec, component test, a11y test.
+   - *As built:*
+     - "Says more than the card" is a surviving claim of `origin: 'training'`. The prompt's only
+       input is the card (name, jurisdiction, district, party), so a `source` claim can only restate
+       it. On UAT (2026-12-21) this removes 135 of 136 AI bios; the one kept has a training claim.
+     - A card-only answer is recorded as a decline, like a vacant seat: its key is stored, so it is
+       not asked again until the input changes, and an AI bio already stored is cleared.
+     - A tier-2 salvage (claims lost) is `failed`, not declined: unknown is not card-only, so the
+       next sync asks again.
+     - `BIO_GENERATOR_VERSION` is now `bio-2`, so every stored AI bio is regenerated once and judged.
+     - The view replaces "No biography on file. X represents District N…" — itself the card
+       restated — with a gap line and a link to the member's own page (`contactInfo.website`,
+       else the roster `sourceUrl`). Strings are in `locales/{en,es}/region.json`.
+     - The new page a11y test turns off `heading-order` for that page only. The four detail pages
+       put h3 section titles straight under the h1, with h4s beneath; this predates #1617 and needs
+       its own restructuring (follow-up).
 6. **Backtest and tune.**
    - Run the checks against UAT (10 counties and the state), tune the thresholds, and record each
      remaining finding here with its reason.
