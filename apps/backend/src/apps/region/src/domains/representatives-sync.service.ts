@@ -268,7 +268,12 @@ export function trimLeadingName(bio: string, name: string): string {
       // would publish "Ann Smith Is…". A `\\b` cannot do this job: JS word
       // boundaries are ASCII, so a surname ending in an accented letter has
       // no boundary before a space and would never match.
-      '[^\\p{L}]+(?=\\p{Lu})',
+      //
+      // An opening bracket never ends a heading: it opens a parenthetical
+      // that belongs to the sentence. "Supervisor Lisa Gauthier (Go-shay) was
+      // elected…" read the "G" of the pronunciation as a new sentence and
+      // published "Go-shay) was elected…".
+      '[^\\p{L}([{]+(?=\\p{Lu})',
     'u',
   );
 
