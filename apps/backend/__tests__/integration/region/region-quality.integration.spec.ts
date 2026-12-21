@@ -14,6 +14,9 @@ import {
   isUnexplainedFail,
   runQualityChecks,
 } from '../../../src/apps/region/src/domains/quality/checks';
+import { QualityRecorderService } from '../../../src/apps/region/src/domains/quality/quality-recorder.service';
+import { DataType } from '@opuspopuli/common';
+import type { Gauge } from 'prom-client';
 import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
 
 const NOW = new Date('2026-12-20T12:00:00Z');
@@ -315,6 +318,80 @@ describe('region quality facts (#1617, real DB)', () => {
     expect(map).toMatchObject({
       status: 'FAIL',
       explainedBy: 'representatives:districtBoundaries',
+    });
+  });
+
+  describe('after a meetings sync (#1617, subtask 2)', () => {
+    async function finishedJob(
+      finishedAt: Date,
+      entries: Record<string, unknown>[],
+      dataTypes = ['meetings'],
+    ) {
+      const row = await db.pipelineJob.create({
+        data: {
+          bullmqJobId: `job-${finishedAt.getTime()}`,
+          triggerSource: 'cron',
+          dataTypes,
+          status: 'succeeded',
+          finishedAt,
+          result: entries as never,
+        },
+      });
+      return row.id;
+    }
+
+    const meetingsEntry = (regionId: string, meetingTotal?: number) => ({
+      regionId,
+      dataType: 'meetings',
+      ...(meetingTotal !== undefined && { meetingTotal }),
+    });
+
+    it('holds the count to the total the region’s last meetings sync left', async () => {
+      await plugins({ dataSources: SOURCES, boundarySources: BOUNDARIES });
+      for (const n of [1, 2, 3, 4]) {
+        await meeting(`m-${n}`, day(-n * 7), true);
+      }
+      // The newest earlier total for this county is 10; the older 4, the
+      // other county's 99 and this job's own entry are not it.
+      await finishedJob(day(-30), [meetingsEntry(COUNTY, 4)]);
+      await finishedJob(day(-2), [
+        meetingsEntry('other-county', 99),
+        meetingsEntry(COUNTY, 10),
+      ]);
+      await finishedJob(day(-1), [meetingsEntry(COUNTY)]);
+      await finishedJob(
+        day(-1),
+        [{ regionId: COUNTY, dataType: 'bills' }],
+        ['bills'],
+      );
+      const current = await finishedJob(day(0), [meetingsEntry(COUNTY, 1)]);
+      const gauge = { set: jest.fn() };
+      const recorder = new QualityRecorderService(
+        service,
+        db,
+        gauge as unknown as Gauge<string>,
+      );
+
+      const [checked] = await recorder.annotate(
+        [
+          {
+            regionId: COUNTY,
+            dataType: DataType.MEETINGS,
+            itemsProcessed: 4,
+            itemsCreated: 0,
+            itemsUpdated: 4,
+            itemsSkipped: 0,
+            errors: [],
+            syncedAt: NOW,
+          },
+        ],
+        current,
+      );
+
+      expect(checked.meetingTotal).toBe(4);
+      expect(
+        checked.qualityFindings!.find((f) => f.checkId === 'meetings.count'),
+      ).toMatchObject({ status: 'FAIL', measured: 0.4, threshold: 0.5 });
     });
   });
 

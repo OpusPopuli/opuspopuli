@@ -491,6 +491,18 @@ export class MetricsModule {
         name: 'claims_last_measured_timestamp_seconds',
         help: 'Unix time of the last successful claim-evidence measurement',
       }),
+      /**
+       * Region data against the quality bar (#1617), written after each
+       * sync for the areas it touched: how many findings each check left,
+       * by status and by whether the region's config explains them (a
+       * declared gap or unavailable source). The rollout gate is
+       * `status="FAIL", explained="false"` at zero.
+       */
+      makeGaugeProvider({
+        name: 'region_quality_findings',
+        help: 'Quality check findings by region, check, status and whether a declared gap explains them',
+        labelNames: ['region', 'check', 'status', 'explained'],
+      }),
       makeGaugeProvider({
         name: 'circuit_breaker_state',
         help: 'Circuit breaker state (0=closed, 0.5=half-open, 1=open)',

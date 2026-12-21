@@ -99,10 +99,18 @@ Each change came from measuring UAT before setting the threshold.
      `thresholds.ts`, `quality-aggregates.service.ts` (one aggregate query per area, by region).
    - Tests: a passing and a failing fixture per check, and a replay fixture for each defect listed
      under "Why".
-2. **Run the checks after each sync** (`region-sync.service.ts`).
+2. **Run the checks after each sync** (`region-sync.processor.ts`, through `QualityRecorderService`).
    - Check the region and data types just synced; write the findings into `pipeline_jobs.result`.
-   - Add a `region_quality_findings{region,check,status}` gauge through `MetricsService`.
+   - Add a `region_quality_findings{region,check,status,explained}` gauge.
    - Logs carry record ids only, and `log-hygiene.spec.ts` stays green.
+   - *As built:* the checks run in the region-worker's processor, which writes the job's result;
+     `region-sync.service.ts` never sees `pipeline_jobs`. `result` is an array of per-region,
+     per-type sync results, so each entry carries its own `qualityFindings`, limited to the areas
+     its type changes. A meetings entry also records `meetingTotal`, which the next meetings sync
+     reads for the drop check (`meetings.count` measures a share, so the total can't be read back
+     from it). A boundaries load draws every enabled region's map, so its one entry holds every
+     region's boundary findings, each naming its region. The gauge gained `explained`, so the
+     rollout gate is one series: `status="FAIL", explained="false"`.
 3. **Scorecard query.**
    - Admin-only `regionQualityScorecard(regionId: String)`; all enabled regions when omitted.
    - Returns, per region and area: status, findings, and whether a `FAIL` is explained.

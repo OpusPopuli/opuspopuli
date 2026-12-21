@@ -8,6 +8,7 @@ import { RegionSyncProcessor, boundaryErrors } from './region-sync.processor';
 import { RegionDomainService } from 'src/apps/region/src/domains/region.service';
 import { PipelineJobService } from 'src/apps/region/src/domains/pipeline-job.service';
 import { BoundaryLoaderService } from 'src/apps/region/src/domains/boundary-loader.service';
+import { QualityRecorderService } from 'src/apps/region/src/domains/quality/quality-recorder.service';
 import {
   QUEUE_CONNECTION,
   QueueService,
@@ -29,6 +30,7 @@ describe('RegionSyncProcessor', () => {
   let pipelineJobService: jest.Mocked<PipelineJobService>;
   let boundaryLoader: jest.Mocked<BoundaryLoaderService>;
   let queueService: jest.Mocked<QueueService>;
+  let quality: { annotate: jest.Mock };
   /** The lock's Redis calls: SET NX answers 'OK' (taken) unless a test says otherwise. */
   let redis: { quit: jest.Mock; set: jest.Mock; eval: jest.Mock };
 
@@ -64,6 +66,7 @@ describe('RegionSyncProcessor', () => {
   }
 
   beforeEach(async () => {
+    quality = { annotate: jest.fn(async (results: unknown[]) => results) };
     redis = {
       quit: jest.fn(),
       set: jest.fn().mockResolvedValue('OK'),
@@ -88,6 +91,7 @@ describe('RegionSyncProcessor', () => {
         { provide: QUEUE_CONNECTION, useValue: redis },
         { provide: ConfigService, useValue: createMock<ConfigService>() },
         { provide: QueueService, useValue: createMock<QueueService>() },
+        { provide: QualityRecorderService, useValue: quality },
       ],
     }).compile();
 
@@ -138,6 +142,25 @@ describe('RegionSyncProcessor', () => {
         expect.any(Array),
       );
       expect(pipelineJobService.markFailed).not.toHaveBeenCalled();
+    });
+
+    it('records the quality findings on the job’s results (#1617)', async () => {
+      const finding = { checkId: 'propositions.text', status: 'FAIL' };
+      quality.annotate.mockImplementation(async (results: unknown[]) =>
+        results.map((r) => ({ ...(r as object), qualityFindings: [finding] })),
+      );
+      await processor.onApplicationBootstrap();
+
+      await getHandler()(buildJob());
+
+      expect(quality.annotate).toHaveBeenCalledWith(
+        mockSyncResults,
+        'pipeline-uuid-1',
+      );
+      expect(pipelineJobService.markSucceeded).toHaveBeenCalledWith(
+        'pipeline-uuid-1',
+        [expect.objectContaining({ qualityFindings: [finding] })],
+      );
     });
 
     it('records a run whose results carry errors as failed, without a retry (B7)', async () => {
