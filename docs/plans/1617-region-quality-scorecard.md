@@ -1,0 +1,148 @@
+# #1617 — Per-county quality scorecard and post-sync plausibility checks
+
+| | |
+|---|---|
+| Issue | [#1617](https://github.com/OpusPopuli/opuspopuli/issues/1617) · relates to #1601 (county rollout), #1600 (data sources) |
+| Plan approved | 2026-12-20, by Rodney Gagnon, D7 included |
+| Author | Rodney Gagnon, with Claude Code |
+| Branch | `feat/1617-region-quality-scorecard` |
+| Data classification | Public civic records only, no personal information (see below) |
+| Compliance profile | `us-state-privacy`, `soc2` (`.sdlc/compliance-profile.yaml`) |
+
+## Why
+
+The issue asks for plausibility checks after each sync. Most defects found in the county rollout
+failed silently, and each sync reported success:
+
+- **#1605:** Napa supervisors were stored with empty contact details.
+- **#1607:** Napa and Solano had no district boundaries.
+- **#1611:** a Sacramento supervisor was dropped.
+- **#1612:** a Sacramento news feed was stored as a supervisor's bio.
+- **#1615:** Alameda measures stored a submission form instead of their text.
+
+Adding San Mateo on 2026-12-20 showed the second half of the need: a bar each county must meet before
+the rollout moves on. Without one, gaps are found by accident. That day, the supervisors' bios were
+page markup, then one line each. A cross-county look then found one-line generated bios in 6 of 10
+counties, and for 104 of the state's 120 legislators.
+
+UAT snapshot, 2026-12-20:
+
+| County | Meetings | With agenda | Real bios | Photos | Measures (analysed) | Districts |
+|---|---|---|---|---|---|---|
+| Alameda | 762 | 760 | 5/5 | 5 | 36 (36) | 5 |
+| Contra Costa | 96 | 94 | 0/5 | 0 | 0 | 5 |
+| Lake | 811 | 777 | 0/5 | 5 | 8 (8) | not checked |
+| Marin | 895 | 607 | 0/5 | 0 | 0 | 5 |
+| Mendocino | 592 | 537 | 0/5 | 5 | 0 | 5 |
+| Napa | 847 | 658 | 0/5 | 0 | 0 | 5 |
+| Sacramento | 16 | 16 | 5/5 | 5 | 10 (10) | 5 |
+| San Mateo | 549 | 299 | 5/5 | 5 | 29 (27) | 5 |
+| Solano | 1,298 | 715 | 5/5 | 5 | 11 (11) | 5 |
+| Sonoma | 522 | 436 | 0/5 | 5 | 15 (15) | 5 |
+
+The generated bios are one line by design. The generator states only facts it finds in the source
+data, and its fact check drops the rest, so with no source biography it can only restate the card.
+
+## Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | One check registry. Each check is a pure function over per-region aggregates, returning a finding: check id, data type, `PASS`/`WARN`/`FAIL`, measured value, threshold, sample record ids | The per-sync warning and the scorecard can never disagree |
+| D2 | All thresholds in one file, each with its reason and the UAT measurement it came from | Issue principle |
+| D3 | Seat count = the number of the county's supervisorial districts with shapes. No new config field | No per-region code or data |
+| D4 | A `FAIL` covered by a declared gap or unavailable source (#1600) is **explained**. The rollout gate is "no unexplained FAIL"; `WARN` never blocks | Honest gaps pass; silent ones don't |
+| D5 | Checks never block a write. Findings go to `pipeline_jobs.result.qualityFindings`, a metric per check, and logs with record ids only | Issue principles; log hygiene (#1510) |
+| D6 | The scorecard is an admin GraphQL query, run from Postman like the syncs. No page | Internal tooling |
+| D7 | **Approved 2026-12-20.** With no readable biography source, store **no** bio rather than a one-line generated one. The card links the official page, and a declared `bio` gap says why. A generated bio is kept only when its surviving claims say more than the card (name, district, chamber, party) | A sentence restating the card is not a biography; saying what is missing matches #1600 |
+
+## The bar (starting thresholds, tuned in subtask 6)
+
+| Area | FAIL | WARN |
+|---|---|---|
+| Representatives | Members ≠ seats; a member with no district, or a district with no shape | Photos on < 80% of members; contact details empty for every member of a source that maps them (#1605) |
+| Bios | — | A member with no real bio (read from a source, passes the junk check, ≥ 400 characters) and no declared `bio` gap |
+| Meetings | No meeting in the last 60 days; count drops > 50% against the previous sync | Agendas on < 80% of the last 12 months' meetings; no upcoming meeting known within 30 days |
+| Measures (source configured) | A measure with no election date, or text under 500 characters (#1615) | A measure with no analysis, or a failed one |
+| Boundaries | A boundary source configured but no districts with shapes (#1607) | — |
+| Campaign finance | — | No data and no declared unavailable source |
+
+## Subtasks
+
+1. **Check registry and thresholds.**
+   - New directory `apps/backend/src/apps/region/src/domains/quality/`: `checks.ts` (pure functions),
+     `thresholds.ts`, `quality-aggregates.service.ts` (one aggregate query per area, by region).
+   - Tests: a passing and a failing fixture per check, and a replay fixture for each defect listed
+     under "Why".
+2. **Run the checks after each sync** (`region-sync.service.ts`).
+   - Check the region and data types just synced; write the findings into `pipeline_jobs.result`.
+   - Add a `region_quality_findings{region,check,status}` gauge through `MetricsService`.
+   - Logs carry record ids only, and `log-hygiene.spec.ts` stays green.
+3. **Scorecard query.**
+   - Admin-only `regionQualityScorecard(regionId: String)`; all enabled regions when omitted.
+   - Returns, per region and area: status, findings, and whether a `FAIL` is explained.
+   - Region subgraph models and resolver; confirm the gateway composes.
+   - Add a Postman request.
+   - Tests: resolver spec, and an integration test on `postgres_test`.
+4. **A `bio` gap.**
+   - Add `bio` to the regions schema's gaps vocabulary.
+   - Add it to the frontend's `KNOWN_GAPS` and the en/es locales.
+5. **Bio fallback (D7).**
+   - The bio generator stores no bio when its surviving claims only repeat card facts.
+   - The representative view shows the official-page link and the gap line instead.
+   - Tests: generator spec, component test, a11y test.
+6. **Backtest and tune.**
+   - Run the checks against UAT (10 counties and the state), tune the thresholds, and record each
+     remaining finding here with its reason.
+   - Confirm every replay fixture still flags its defect (issue acceptance).
+7. **Bio-source audit** (regions repo).
+   - Regions: Lake, Mendocino, Sonoma, Contra Costa, Marin, Napa, and the state's legislators.
+   - Each gets a configured source, as for San Mateo (district page plus linked bio page), or a
+     declared `bio` gap with its reason.
+   - Blocked sites (Contra Costa, Marin, Napa) are declared, never worked around (#1601 decision).
+   - Starts with why most Assembly members' biography pages are not reached.
+8. **Make the bar the rollout gate.**
+   - Add a scorecard step to `docs/guides/region-provider.md`.
+   - Each county PR's "Verified on UAT" section includes its scorecard, with no unexplained `FAIL`.
+
+Order: 1 → 2 → 3, then 4 → 5, then 6, then 7, then 8. The San Mateo branches
+(`fix/empty-detail-plan-1601` and the regions branch `feat/san-mateo-county-sources`) ship first.
+
+## Migrations, GraphQL, data
+
+- **Migrations:** none. Findings live in `pipeline_jobs.result` (JSON).
+- **GraphQL:** one admin query and its models in the region subgraph, so federation composition at
+  the gateway must be checked. The frontend does not call it, so its schema snapshot is unchanged
+  unless the snapshot covers every type.
+- **Data classification:** the checks read public civic records: officials' public profiles,
+  meetings, measures. They read no resident personal information under CCPA.
+  - Findings and logs carry record ids, never names, emails or addresses.
+  - No new data goes to a model; D7 only stops storing a generated output.
+
+## Risk register
+
+| Risk | Severity × likelihood | Mitigation |
+|---|---|---|
+| False positives teach operators to ignore warnings | medium × likely | Thresholds from real data; backtest (subtask 6); every remaining finding explained |
+| D7 visibly removes bios readers see today | medium × likely | Approved 2026-12-20; only card-restating bios go; the official link and gap line replace them |
+| The bio audit tempts working around bot protection | high × possible | #1601 decision holds: declare a gap, never evade |
+| Federation composition breaks | medium × rare | Gateway composition checked on UAT and in CI |
+| Names or emails reach logs or findings | medium × rare | Record ids only; `log-hygiene.spec.ts` enforces it |
+| Aggregate queries slow a sync | low × possible | Region-scoped queries on existing indexes, once per sync |
+| The gate slows the rollout | low × likely | Intended; `WARN` does not block, and declared gaps count as explained |
+| Licence conflict (AGPL-3.0) | low × rare | No new dependencies |
+
+## Effort
+
+About 6–8 focused sessions:
+
+| Subtasks | Sessions |
+|---|---|
+| 1–3 | about 3 |
+| 4–5 | about 1.5 |
+| 6 | about 0.5 |
+| 7 | 2–3 (probing is paced at 3–4 s per request) |
+| 8 | small |
+
+## Backtest results
+
+_Filled in by subtask 6._
