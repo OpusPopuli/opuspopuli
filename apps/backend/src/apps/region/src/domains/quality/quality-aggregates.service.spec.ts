@@ -254,3 +254,36 @@ describe('QualityAggregatesService.factsFor', () => {
     expect(facts!.bioNoisePatterns?.map(String)).toEqual(['/^Home/i']);
   });
 });
+
+describe('QualityAggregatesService.lastMeetingsCheck', () => {
+  function service(rows: unknown[] | undefined) {
+    const db = { $queryRaw: jest.fn().mockResolvedValue(rows) };
+    return new QualityAggregatesService(db as unknown as DbService);
+  }
+
+  const drop = { checkId: 'meetings.count', status: 'FAIL' };
+
+  it('answers null when no meetings sync was recorded', async () => {
+    expect(await service([]).lastMeetingsCheck('county')).toBeNull();
+    expect(await service(undefined).lastMeetingsCheck('county')).toBeNull();
+  });
+
+  it('carries the total and the drop check that sync recorded', async () => {
+    const check = await service([
+      {
+        total: 40,
+        findings: [{ checkId: 'meetings.recent', status: 'PASS' }, drop],
+      },
+    ]).lastMeetingsCheck('county', 'job-1');
+
+    expect(check).toEqual({ meetingTotal: 40, countFinding: drop });
+  });
+
+  it('has no drop check where that sync had nothing to compare with', async () => {
+    expect(
+      await service([{ total: 40, findings: null }]).lastMeetingsCheck(
+        'county',
+      ),
+    ).toEqual({ meetingTotal: 40, countFinding: null });
+  });
+});

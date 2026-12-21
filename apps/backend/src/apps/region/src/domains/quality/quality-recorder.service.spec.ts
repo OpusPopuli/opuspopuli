@@ -8,7 +8,7 @@ import { QualityRecorderService, areasFor } from './quality-recorder.service';
 
 /**
  * Recording the quality checks after a sync (#1617, subtask 2). The
- * previous-total query runs against a real database in
+ * last-meetings-check query runs against a real database in
  * `__tests__/integration/region/region-quality.integration.spec.ts`.
  */
 
@@ -83,13 +83,13 @@ function setup(
     factsFor: jest.fn(async (regionId: string) =>
       (options.facts ?? county)(regionId),
     ),
+    lastMeetingsCheck: jest.fn(async () =>
+      options.previousTotal === undefined
+        ? null
+        : { meetingTotal: options.previousTotal, countFinding: null },
+    ),
   };
   const db = {
-    $queryRaw: jest.fn(async () =>
-      options.previousTotal === undefined
-        ? []
-        : [{ total: options.previousTotal }],
-    ),
     regionPlugin: {
       findMany: jest.fn(async () =>
         (options.enabled ?? []).map((name) => ({ name })),
@@ -181,6 +181,10 @@ describe('QualityRecorderService.annotate', () => {
       'job-2',
     );
 
+    expect(aggregates.lastMeetingsCheck).toHaveBeenCalledWith(
+      'county-a',
+      'job-2',
+    );
     expect(aggregates.factsFor).toHaveBeenCalledWith('county-a', {
       previousMeetingTotal: 100,
     });
@@ -188,11 +192,11 @@ describe('QualityRecorderService.annotate', () => {
   });
 
   it('reads no previous total for a sync that is not of meetings', async () => {
-    const { recorder, db, aggregates } = setup({ previousTotal: 100 });
+    const { recorder, aggregates } = setup({ previousTotal: 100 });
 
     await recorder.annotate([syncResult(DataType.PROPOSITIONS)], 'job-3');
 
-    expect(db.$queryRaw).not.toHaveBeenCalled();
+    expect(aggregates.lastMeetingsCheck).not.toHaveBeenCalled();
     expect(aggregates.factsFor).toHaveBeenCalledWith('county-a', {
       previousMeetingTotal: null,
     });

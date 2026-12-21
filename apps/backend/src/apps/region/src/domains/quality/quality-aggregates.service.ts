@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import type { ContactInfo, DeclarativeRegionConfig } from '@opuspopuli/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
+import { DataType } from '@opuspopuli/common';
 import { inEffectSql } from 'src/common/geocoding/in-effect';
 import {
   declarationsOf,
+  type QualityFinding,
   type BoundaryLayerFacts,
   type DistrictFacts,
   type MeasureFacts,
@@ -24,10 +26,21 @@ const SUPERVISOR_DISTRICT = 'COUNTY_SUPERVISOR_DISTRICT';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The check that compares a sync's meeting total with the one before. */
+export const MEETINGS_COUNT_CHECK = 'meetings.count';
+
 interface PluginRow {
   name: string;
   parentRegionId: string | null;
   config: unknown;
+}
+
+/** What the region's last checked meetings sync recorded (#1617). */
+export interface MeetingsCheck {
+  /** The region's meeting total after that sync. */
+  meetingTotal: number;
+  /** Its drop check, where it had a total before it to compare with. */
+  countFinding: QualityFinding | null;
 }
 
 interface Layer {
@@ -131,6 +144,43 @@ export class QualityAggregatesService {
       boundaryLayers,
       financeItems: finance,
       bioNoisePatterns: noisePatternsOf(root?.config),
+    };
+  }
+
+  /**
+   * The region's last checked meetings sync, read from its job's result,
+   * so the drop check needs no table of its own. Skips the given job: a
+   * sync being checked is not its own previous one.
+   */
+  async lastMeetingsCheck(
+    regionId: string,
+    excludeJobId?: string,
+  ): Promise<MeetingsCheck | null> {
+    const [row] =
+      (await this.db.$queryRaw<
+        { total: number; findings: QualityFinding[] | null }[]
+      >`
+        SELECT (r->>'meetingTotal')::int AS total,
+               r->'qualityFindings' AS findings
+          FROM pipeline_jobs j,
+               jsonb_array_elements(
+                 CASE WHEN jsonb_typeof(j.result) = 'array'
+                      THEN j.result ELSE '[]'::jsonb END) r
+         WHERE j.id <> ${excludeJobId ?? ''}
+           AND ${DataType.MEETINGS} = ANY(j.data_types)
+           AND j.finished_at IS NOT NULL
+           AND r->>'regionId' = ${regionId}
+           AND r->>'dataType' = ${DataType.MEETINGS}
+           AND jsonb_typeof(r->'meetingTotal') = 'number'
+         ORDER BY j.finished_at DESC
+         LIMIT 1
+      `) ?? [];
+    if (!row) return null;
+    const findings = Array.isArray(row.findings) ? row.findings : [];
+    return {
+      meetingTotal: row.total,
+      countFinding:
+        findings.find((f) => f?.checkId === MEETINGS_COUNT_CHECK) ?? null,
     };
   }
 

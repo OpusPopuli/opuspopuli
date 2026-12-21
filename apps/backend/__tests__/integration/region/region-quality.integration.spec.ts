@@ -15,6 +15,7 @@ import {
   runQualityChecks,
 } from '../../../src/apps/region/src/domains/quality/checks';
 import { QualityRecorderService } from '../../../src/apps/region/src/domains/quality/quality-recorder.service';
+import { QualityScorecardService } from '../../../src/apps/region/src/domains/quality/quality-scorecard.service';
 import { DataType } from '@opuspopuli/common';
 import type { Gauge } from 'prom-client';
 import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
@@ -392,7 +393,42 @@ describe('region quality facts (#1617, real DB)', () => {
       expect(
         checked.qualityFindings!.find((f) => f.checkId === 'meetings.count'),
       ).toMatchObject({ status: 'FAIL', measured: 0.4, threshold: 0.5 });
+
+      // The job closes with the checked result, and the scorecard shows the
+      // drop that sync recorded: the two never disagree (D1).
+      await db.pipelineJob.update({
+        where: { id: current },
+        data: { result: [checked] as never, finishedAt: day(0) },
+      });
+      const [card] = await new QualityScorecardService(service, db).scorecards(
+        COUNTY,
+        NOW,
+      );
+
+      expect(card.passesGate).toBe(false);
+      expect(
+        card.areas
+          .find((a) => a.area === 'meetings')
+          ?.findings.find((f) => f.checkId === 'meetings.count'),
+      ).toMatchObject({ status: 'FAIL', measured: 0.4 });
     });
+  });
+
+  it('scores every enabled region when none is named, and none that is disabled', async () => {
+    await plugins({ dataSources: SOURCES, boundarySources: BOUNDARIES });
+    await db.regionPlugin.update({
+      where: { name: STATE },
+      data: { enabled: false },
+    });
+
+    const cards = await new QualityScorecardService(service, db).scorecards(
+      undefined,
+      NOW,
+    );
+
+    expect(cards.map((c) => [c.regionId, c.isCounty])).toEqual([
+      [COUNTY, true],
+    ]);
   });
 
   it('answers null for a region with no plugin', async () => {

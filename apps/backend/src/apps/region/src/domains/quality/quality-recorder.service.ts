@@ -139,7 +139,8 @@ export class QualityRecorderService {
   ): Promise<{ findings: RecordedFinding[]; meetingTotal: number } | null> {
     const previousMeetingTotal =
       result.dataType === DataType.MEETINGS
-        ? await this.previousMeetingTotal(regionId, pipelineJobId)
+        ? ((await this.aggregates.lastMeetingsCheck(regionId, pipelineJobId))
+            ?.meetingTotal ?? null)
         : null;
     const facts = await this.aggregates.factsFor(regionId, {
       previousMeetingTotal,
@@ -157,33 +158,6 @@ export class QualityRecorderService {
           : findings,
       meetingTotal: facts.meetings.total,
     };
-  }
-
-  /**
-   * The meeting total the region's last checked meetings sync left. Read
-   * from its job's result, so the drop check needs no table of its own.
-   */
-  private async previousMeetingTotal(
-    regionId: string,
-    pipelineJobId: string,
-  ): Promise<number | null> {
-    const [row] =
-      (await this.db.$queryRaw<{ total: number }[]>`
-        SELECT (r->>'meetingTotal')::int AS total
-          FROM pipeline_jobs j,
-               jsonb_array_elements(
-                 CASE WHEN jsonb_typeof(j.result) = 'array'
-                      THEN j.result ELSE '[]'::jsonb END) r
-         WHERE j.id <> ${pipelineJobId}
-           AND ${DataType.MEETINGS} = ANY(j.data_types)
-           AND j.finished_at IS NOT NULL
-           AND r->>'regionId' = ${regionId}
-           AND r->>'dataType' = ${DataType.MEETINGS}
-           AND jsonb_typeof(r->'meetingTotal') = 'number'
-         ORDER BY j.finished_at DESC
-         LIMIT 1
-      `) ?? [];
-    return row?.total ?? null;
   }
 
   private async enabledRegions(): Promise<string[]> {

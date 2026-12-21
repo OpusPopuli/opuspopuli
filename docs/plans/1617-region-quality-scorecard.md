@@ -117,6 +117,12 @@ Each change came from measuring UAT before setting the threshold.
    - Region subgraph models and resolver; confirm the gateway composes.
    - Add a Postman request.
    - Tests: resolver spec, and an integration test on `postgres_test`.
+   - *As built:* a separate `RegionQualityResolver` and `QualityScorecardService`. Each scorecard
+     lists all six areas and has a `passesGate` flag (no unexplained `FAIL`). The meeting drop compares
+     one sync with the one before, so the scorecard can't run it on its own; it shows the
+     `meetings.count` finding the region's last meetings sync recorded, so the two never disagree
+     (D1). Composition checked on UAT 2026-12-21: the gateway validates the new type and the region
+     guard rejects a signed-out caller.
 4. **A `bio` gap.**
    - Add `bio` to the regions schema's gaps vocabulary.
    - Add it to the frontend's `KNOWN_GAPS` and the en/es locales.

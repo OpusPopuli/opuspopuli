@@ -65,6 +65,8 @@ import { ClaimBackfillService } from './claim-backfill.service';
 import { ClaimEvidenceMetricsService } from './claim-evidence-metrics.service';
 import { QualityAggregatesService } from './quality/quality-aggregates.service';
 import { QualityRecorderService } from './quality/quality-recorder.service';
+import { QualityScorecardService } from './quality/quality-scorecard.service';
+import { RegionQualityResolver } from './region-quality.resolver';
 import { ClaimSourceResolverService } from './claim-source-resolver.service';
 import { RegionQueryService } from './region-query.service';
 import { RegionSearchService } from './region-search.service';
@@ -328,12 +330,14 @@ const promptClientAsyncConfig = {
     ClaimEvidenceMetricsService,
     QualityAggregatesService,
     QualityRecorderService,
+    QualityScorecardService,
     ClaimSourceResolverService,
     RegionSearchService,
     RegionDomainService,
     RegionResolver,
     BillSummaryService,
     BillSummaryResolver,
+    RegionQualityResolver,
     // Anonymous district lookup (#1456).
     GeocodingService,
     PublicJurisdictionService,
