@@ -346,6 +346,7 @@
       "email": "email addresses",
       "bio": "biographies",
       "districtBoundaries": "district boundaries",
+      "electionDate": "election dates",
       "other": "some details"
     }
   }

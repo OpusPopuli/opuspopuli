@@ -38,6 +38,7 @@ const KNOWN_GAPS = new Set([
   "email",
   "website",
   "bio",
+  "electionDate",
   "districtBoundaries",
 ]);
 

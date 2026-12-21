@@ -170,6 +170,18 @@ describe("DataSourceItem (#1600)", () => {
     expect(row).toHaveTextContent("las biografías");
   });
 
+  it("names missing election dates (#1617)", () => {
+    const row = item({
+      ...read,
+      dataType: "propositions",
+      gaps: [
+        { field: "electionDate", reason: "no-dates", checkedOn: "2026-12-21" },
+      ],
+    });
+
+    expect(row).toHaveTextContent("Missing election dates:");
+  });
+
   it("shows only its own words for anything outside the vocabulary", () => {
     const row = item({
       ...blocked,

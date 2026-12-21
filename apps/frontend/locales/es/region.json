@@ -346,6 +346,7 @@
       "email": "los correos electrónicos",
       "bio": "las biografías",
       "districtBoundaries": "los límites de los distritos",
+      "electionDate": "las fechas de elección",
       "other": "algunos detalles"
     }
   }
