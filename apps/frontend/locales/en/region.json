@@ -275,7 +275,10 @@
   "representative": {
     "source": "Source:",
     "lastSynced": "Last synced: {{date}}",
-    "officialPage": "Their official page"
+    "officialPage": "Their official page",
+    "biography": "Biography",
+    "noBio": "We have no biography of this member from an official source, so we show none rather than write one.",
+    "readOfficialPage": "Read about them on their official page ({{host}})"
   },
   "dataSources": {
     "title": "Where this comes from",

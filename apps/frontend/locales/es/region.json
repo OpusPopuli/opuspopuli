@@ -275,7 +275,10 @@
   "representative": {
     "source": "Fuente:",
     "lastSynced": "Última sincronización: {{date}}",
-    "officialPage": "Su página oficial"
+    "officialPage": "Su página oficial",
+    "biography": "Biografía",
+    "noBio": "No tenemos una biografía de este miembro de una fuente oficial, así que no mostramos ninguna en lugar de escribir una.",
+    "readOfficialPage": "Lea sobre esta persona en su página oficial ({{host}})"
   },
   "dataSources": {
     "title": "De dónde vienen estos datos",

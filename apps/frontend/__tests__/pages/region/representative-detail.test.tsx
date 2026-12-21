@@ -481,6 +481,66 @@ describe("RepresentativeDetailPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("no biography (#1617, D7)", () => {
+    const withoutBio = (over: Record<string, unknown> = {}) => {
+      mockQueryResult = {
+        data: {
+          representative: {
+            ...mockRepresentative,
+            bio: undefined as unknown as string,
+            sourceUrl: "https://board.example.gov/supervisors",
+            ...over,
+          },
+        },
+        loading: false,
+        error: undefined,
+      };
+    };
+
+    afterEach(async () => {
+      await i18n.changeLanguage("en");
+    });
+
+    it("says there is none and links the member's own page", () => {
+      withoutBio();
+      render(<RepresentativeDetailPage />);
+      expect(
+        screen.getByText(/We have no biography of this member/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", {
+          name: "Read about them on their official page (example.gov)",
+        }),
+      ).toHaveAttribute("href", "https://example.gov/jane");
+      // The card restated is not a biography, so it is not written as one.
+      expect(
+        screen.queryByText(/represents District 5 in the/),
+      ).not.toBeInTheDocument();
+    });
+
+    it("links the roster when the member has no page of their own", () => {
+      withoutBio({
+        contactInfo: { ...mockRepresentative.contactInfo, website: undefined },
+      });
+      render(<RepresentativeDetailPage />);
+      expect(
+        screen.getByRole("link", {
+          name: "Read about them on their official page (board.example.gov)",
+        }),
+      ).toHaveAttribute("href", "https://board.example.gov/supervisors");
+    });
+
+    it("says it in Spanish", async () => {
+      withoutBio();
+      await i18n.changeLanguage("es");
+      render(<RepresentativeDetailPage />);
+      expect(screen.getByText("Biografía")).toBeInTheDocument();
+      expect(
+        screen.getByText(/No tenemos una biografía de este miembro/),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe("when it was last synced (#1547)", () => {
     beforeEach(() => {
       mockQueryResult = {
