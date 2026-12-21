@@ -1278,6 +1278,11 @@ describe('BioGeneratorService', () => {
       regionId: 'california',
       bio: 'Jane Smith represents District 5.',
       bioSource: 'ai-generated',
+      // Says more than the card, so only its key decides whether it is
+      // current; the card-only case has its own tests (D7).
+      bioClaims: [
+        { sentence: 'Jane Smith is a physician.', origin: 'training' },
+      ],
       bioPromptHash: 'hash',
       bioLlmDigest: 'stub-digest',
       ...over,
@@ -1600,6 +1605,52 @@ describe('BioGeneratorService', () => {
           expect.anything(),
           expect.objectContaining({ subjectId: 'rep-1', claims: [] }),
         );
+      });
+
+      it('is never current while its stored claims only restate the card', async () => {
+        // Current on every axis, and still regenerated: the version bump
+        // does not reach a bio stamped current, and its claims are evidence.
+        seedCandidates(built.db, [
+          stored({
+            bioClaims: [
+              {
+                sentence: 'Jane Smith represents District 5.',
+                origin: 'source',
+              },
+            ],
+            bioSourceHash: inputHash(INPUT),
+            bioConfigHash: bioConfigHash(800),
+          }),
+        ]);
+
+        const { pending, current } = await built.service.selectStale(
+          'California',
+          'california',
+        );
+        expect([pending.length, current]).toEqual([1, 0]);
+      });
+
+      it('regenerates a legacy card-only bio rather than stamp it (Sonoma, 2026-12-21)', async () => {
+        seedCandidates(built.db, [
+          stored({
+            bioClaims: [
+              {
+                sentence: 'Jane Smith represents District 5.',
+                origin: 'source',
+              },
+            ],
+            bioSourceHash: null,
+            bioConfigHash: null,
+          }),
+        ]);
+
+        await expect(
+          built.service.generateOne('rep-1', 'California'),
+        ).resolves.toBe('skipped');
+        expect(built.db.representative.update).toHaveBeenCalledWith({
+          where: { id: 'rep-1' },
+          data: expect.objectContaining({ bio: null, bioSource: null }),
+        });
       });
 
       it('keeps a bio with a claim the card could not supply', async () => {

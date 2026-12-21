@@ -62,6 +62,19 @@ export function saysMoreThanCard(
   return (claims ?? []).some((claim) => claim.origin === 'training');
 }
 
+/** A stored AI bio whose claims only restate the card (D7). */
+function isCardOnlyAiBio(row: {
+  bio: string | null;
+  bioSource: string | null;
+  bioClaims: Prisma.JsonValue | null;
+}): boolean {
+  if (row.bioSource !== 'ai-generated' || !row.bio) return false;
+  const claims = Array.isArray(row.bioClaims)
+    ? (row.bioClaims as unknown as BioClaim[])
+    : undefined;
+  return !saysMoreThanCard(claims);
+}
+
 /** What a bio's key and input are read from. */
 const BIO_SELECT = {
   id: true,
@@ -77,6 +90,7 @@ const BIO_SELECT = {
   bioLlmDigest: true,
   bioSourceHash: true,
   bioConfigHash: true,
+  bioClaims: true,
 } as const;
 
 interface BioRow {
@@ -93,6 +107,7 @@ interface BioRow {
   bioLlmDigest: string | null;
   bioSourceHash: string | null;
   bioConfigHash: string | null;
+  bioClaims: Prisma.JsonValue | null;
 }
 
 /**
@@ -389,7 +404,7 @@ export class BioGeneratorService extends LlmGeneratorBase {
       this.formatRepData(toRepresentative(row), regionName),
       bioConfigHash(this.maxTokens),
     );
-    const currency = outputCurrency(
+    const keyed = outputCurrency(
       {
         promptHash: row.bioPromptHash,
         llmDigest: row.bioLlmDigest,
@@ -398,6 +413,13 @@ export class BioGeneratorService extends LlmGeneratorBase {
       },
       live,
     );
+    // A stored AI bio that only restates the card is never current (D7),
+    // whatever its key says. The version bump reaches only bios with a key;
+    // a legacy one (no input or config hash) would otherwise be stamped
+    // current and kept — Sonoma's two were, on UAT, 2026-12-21. Its stored
+    // claims are the evidence, so no model call decides this.
+    const currency: OutputCurrency =
+      keyed !== 'stale' && isCardOnlyAiBio(row) ? 'stale' : keyed;
     return { live, currency };
   }
 
