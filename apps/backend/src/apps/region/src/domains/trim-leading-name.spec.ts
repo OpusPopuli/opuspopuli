@@ -93,6 +93,16 @@ describe('trimLeadingName', () => {
       expect(trimLeadingName(bio, 'Lisa Gauthier')).toBe(bio);
     });
 
+    it('keeps a name followed by post-nominal letters (Assembly District 60)', () => {
+      // A comma carries the sentence on: stripping up to "DSW" published
+      // "DSW, MSW, was elected…".
+      const bio =
+        'Dr. Corey A. Jackson, DSW, MSW, was elected to the California State ' +
+        'Assembly in November 2022.';
+
+      expect(trimLeadingName(bio, 'Dr. Corey A. Jackson')).toBe(bio);
+    });
+
     it('keeps the opening that killed the previous heuristic', () => {
       // The surname-anchored trim turned this into "was elected in 2022…".
       // A lower-case verb after the surname is what tells prose from chrome.

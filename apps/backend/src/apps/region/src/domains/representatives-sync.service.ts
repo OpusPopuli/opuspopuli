@@ -273,7 +273,11 @@ export function trimLeadingName(bio: string, name: string): string {
       // that belongs to the sentence. "Supervisor Lisa Gauthier (Go-shay) was
       // elected…" read the "G" of the pronunciation as a new sentence and
       // published "Go-shay) was elected…".
-      '[^\\p{L}([{]+(?=\\p{Lu})',
+      //
+      // Nor does a comma: it carries the sentence on, into the post-nominal
+      // letters a member signs with. "Dr. Corey A. Jackson, DSW, MSW, was
+      // elected…" published "DSW, MSW, was elected…" (#1617).
+      '[^\\p{L}([{,]+(?=\\p{Lu})',
     'u',
   );
 
