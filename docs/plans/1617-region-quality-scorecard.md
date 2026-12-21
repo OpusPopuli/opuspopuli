@@ -193,6 +193,26 @@ Each change came from measuring UAT before setting the threshold.
      declared `bio` gap with its reason.
    - Blocked sites (Contra Costa, Marin, Napa) are declared, never worked around (#1601 decision).
    - Starts with why most Assembly members' biography pages are not reached.
+   - *As built (2026-12-21; regions `feat/bio-sources-and-gaps-1617`, 071d735 and 6af3d19):* each
+     source was checked from this machine with Node's default user agent, paced 4 s apart, and
+     each new plan was trialled with the real `DetailCrawlerService` and the sync's own bio filter
+     before it was written.
+
+     | Region | Before | Now | How |
+     |---|---|---|---|
+     | Senate | 16 of 40 | 38 of 40 (trial) | Home pages hold no bio. Read each site's linked biography page instead; three theme selectors and three narrow chrome trims. Misses: sd13 (an empty body field comes first), sr04 (a new page layout) |
+     | Assembly | 0 of 80 | 58 of 80 expected | The configured plan works today for the Democratic caucus sites (trial: Seo, Cerros). The Republican caucus sites (22) answer a Cloudflare challenge: `bio` gap, `browser-check`. Why the October syncs stored none is not reconstructable; the next sync shows it |
+     | Sonoma | 0 of 5 | 3 of 5 (trial) | District page → its "Biography" link → `#content .body-copy`. Districts 3 and 4 link no biography page; their URLs are not guessed. The district link is now mapped as `contactInfo.website`, which was silently dropped as `website` |
+     | Contra Costa, Marin, Napa, Mendocino | 0 | gap | Sites behind a browser check (#1601): `bio`, plus Marin's photos, email, phone and website and Napa's photos |
+     | Lake | 0 | gap | The directory entry describes the district, not the supervisor: `bio`, `not-found` |
+
+     - The state's proposed initiatives declare `electionDate`, `no-dates` (subtask 6). The
+       frontend names it "election dates" (b80a7d57).
+     - **The state roster on UAT predates the 2027–28 session** (last synced 2026-10-28; the
+       Legislature reconvened 2026-12-07). District sites already redirect to the new members' (a66
+       → Seo), so the next sync replaces each seat's member; records are keyed by seat, and D7
+       judges the old AI bios once more because their input changed.
+     - Read-only scorecard after the change: every enabled region passes the gate.
 8. **Make the bar the rollout gate.**
    - Add a scorecard step to `docs/guides/region-provider.md`.
    - Each county PR's "Verified on UAT" section includes its scorecard, with no unexplained `FAIL`.
