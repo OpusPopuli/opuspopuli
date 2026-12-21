@@ -429,8 +429,8 @@ export class DetailCrawlerService {
    * detail pages hold nothing to read. Without this, an item's
    * `contactInfo.website` still becomes its detail page, the empty plan falls
    * through to the main-content text dump, and the page body is stored as the
-   * bio: San Mateo's district pages, whose biography sits in a web
-   * component's JSON attribute, stored that markup for every supervisor.
+   * bio. Tried for San Mateo's district pages, which then stored page markup
+   * as every supervisor's bio (they now read the bio via `secondaryDetail`).
    */
   private static readsNothing(source: DataSourceConfig): boolean {
     return (

@@ -1080,9 +1080,8 @@ describe("DetailCrawlerService secondaryDetail", () => {
     expect(result.items[0].bio).not.toContain("Constituent cases");
   });
 
-  // San Mateo: the district pages keep the bio in a web component's JSON
-  // attribute. An empty declared plan fell through to the text dump and
-  // stored that markup as every supervisor's bio.
+  // An empty declared plan fell through to the main-content text dump, which
+  // stored San Mateo's district page markup as every supervisor's bio.
   it("fetches no detail page when the source declares an empty plan", async () => {
     const extraction = routingExtraction({ [PRIMARY]: primaryHtml });
     const crawler = new DetailCrawlerService(extraction as any);
