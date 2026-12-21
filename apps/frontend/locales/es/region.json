@@ -340,6 +340,8 @@
       "photos": "las fotos",
       "phone": "los números de teléfono",
       "website": "los sitios web",
+      "email": "los correos electrónicos",
+      "bio": "las biografías",
       "districtBoundaries": "los límites de los distritos",
       "other": "algunos detalles"
     }

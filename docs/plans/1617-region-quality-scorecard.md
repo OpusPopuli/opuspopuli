@@ -126,6 +126,11 @@ Each change came from measuring UAT before setting the threshold.
 4. **A `bio` gap.**
    - Add `bio` to the regions schema's gaps vocabulary.
    - Add it to the frontend's `KNOWN_GAPS` and the en/es locales.
+   - *As built:* frontend only. The regions schema has no gap vocabulary: a gap's `field` is free text,
+     and only the frontend turns known fields into reader text, so `bio` gaps need no schema change
+     and are declared in subtask 7. `email` was added too: `representatives.contact` accepts
+     email, phone and website gaps as its explanation, and a declared email gap read as "some
+     details".
 5. **Bio fallback (D7).**
    - The bio generator stores no bio when its surviving claims only repeat card facts.
    - The representative view shows the official-page link and the gap line instead.

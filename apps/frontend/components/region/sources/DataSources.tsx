@@ -35,7 +35,9 @@ const KNOWN_GAPS = new Set([
   "upcomingMeetings",
   "photos",
   "phone",
+  "email",
   "website",
+  "bio",
   "districtBoundaries",
 ]);
 

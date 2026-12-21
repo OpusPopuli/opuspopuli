@@ -143,6 +143,33 @@ describe("DataSourceItem (#1600)", () => {
     expect(within(row).getAllByText(/^Missing/)).toHaveLength(1);
   });
 
+  it("names a missing biography and email address (#1617)", () => {
+    const gap = (field: string) => ({
+      field,
+      reason: "not-found",
+      checkedOn: "2026-12-21",
+    });
+    const row = item({
+      ...read,
+      dataType: "representatives",
+      gaps: [gap("bio"), gap("email")],
+    });
+
+    expect(row).toHaveTextContent("Missing biographies and email addresses:");
+    expect(row).not.toHaveTextContent("some details");
+  });
+
+  it("names a missing biography in Spanish", async () => {
+    await i18n.changeLanguage("es");
+    const row = item({
+      ...read,
+      dataType: "representatives",
+      gaps: [{ field: "bio", reason: "not-found", checkedOn: "2026-12-21" }],
+    });
+
+    expect(row).toHaveTextContent("las biografías");
+  });
+
   it("shows only its own words for anything outside the vocabulary", () => {
     const row = item({
       ...blocked,

@@ -340,6 +340,8 @@
       "photos": "photos",
       "phone": "phone numbers",
       "website": "websites",
+      "email": "email addresses",
+      "bio": "biographies",
       "districtBoundaries": "district boundaries",
       "other": "some details"
     }
