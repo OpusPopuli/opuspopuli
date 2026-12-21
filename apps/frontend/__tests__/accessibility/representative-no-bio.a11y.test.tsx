@@ -45,7 +45,7 @@ describe("Representative with no biography — WCAG 2.2 AA", () => {
     // heading-order is off for this page only: its section titles are h3s
     // directly under the h1, with h4s beneath them, on all four detail pages
     // and before #1617. Fixing it means restructuring those pages, so it is
-    // tracked on its own rather than folded into the bio fallback.
+    // tracked on its own (#1623) rather than folded into the bio fallback.
     expect(
       await axe(container, { rules: { "heading-order": { enabled: false } } }),
     ).toHaveNoViolations();

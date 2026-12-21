@@ -76,13 +76,16 @@ export const THRESHOLDS = {
     measured: 'San Mateo 299 of 549 overall, all since mid-2017.',
   },
 
-  /** Meetings: no meeting known within this many days ahead, WARN. */
-  upcomingWithinDays: {
-    value: 30,
+  /**
+   * Meetings: nothing posted ahead and no meeting for this many days, WARN.
+   * The early warning before `meetingRecencyDays` fails.
+   */
+  upcomingGraceDays: {
+    value: 42,
     reason:
-      'A reader looks for the next meeting; clerks post it weeks ahead, some (Alameda) only days ahead.',
+      'Between meetings, nothing posted ahead is normal: agendas go up days before (the Brown Act asks 72 hours). Past the longest normal gap plus a week, the next one should be posted.',
     measured:
-      'On 2026-12-20, in the winter recess, only Napa and Sonoma had one posted; to backtest.',
+      'Backtest 2026-12-21: longest gap between meetings in the last year 20–36 days per county (Mendocino 36); 8 of 10 counties had nothing posted ahead, every one with a meeting in the last 14 days. Measured as "next within 30 days" it warned in all 8.',
   },
 
   /** Measures: text shorter than this, FAIL: nothing was read. */

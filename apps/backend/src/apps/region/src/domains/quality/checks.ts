@@ -353,12 +353,18 @@ function checkAgendas(facts: RegionQualityFacts): Measured[] {
   return [result(ratio < bar, 'WARN', ratio, bar)];
 }
 
+/**
+ * Nothing posted ahead, and no meeting for longer than a board's normal gap:
+ * the next one should be up by now. Measured as days since the last meeting;
+ * a meeting posted ahead passes whatever its date.
+ */
 function checkUpcoming(facts: RegionQualityFacts): Measured[] {
   if (!holdsMeetings(facts)) return [];
-  const { nextAt } = facts.meetings;
-  const bar = THRESHOLDS.upcomingWithinDays.value;
-  const days = nextAt ? daysBetween(facts.now, nextAt) : null;
-  return [result(days === null || days > bar, 'WARN', days, bar)];
+  const { nextAt, lastPastAt } = facts.meetings;
+  const bar = THRESHOLDS.upcomingGraceDays.value;
+  if (nextAt) return [result(false, 'WARN', 0, bar)];
+  const since = lastPastAt ? daysBetween(lastPastAt, facts.now) : null;
+  return [result(since === null || since > bar, 'WARN', since, bar)];
 }
 
 function holdsMeasures(facts: RegionQualityFacts): boolean {
@@ -514,7 +520,13 @@ export const QUALITY_CHECKS: readonly QualityCheck[] = [
   {
     id: 'propositions.election-date',
     area: 'propositions',
-    explainers: [MEASURES],
+    // A proposed initiative has no election until it qualifies, and the
+    // data cannot yet tell it from a qualified measure (#1040), so a region
+    // that lists them declares the gap.
+    explainers: [
+      MEASURES,
+      { dataType: 'propositions', fields: ['electionDate'] },
+    ],
     run: checkElectionDates,
   },
   {

@@ -302,14 +302,31 @@ describe('runQualityChecks', () => {
       });
     });
 
-    it('warns when no meeting is known within 30 days', () => {
+    it('passes a meeting posted ahead, however far', () => {
       const facts = healthyCounty();
       facts.meetings.nextAt = daysFromNow(45);
+
+      expect(notPassing(facts)).toEqual([]);
+    });
+
+    it('passes nothing posted ahead between meetings (backtest, 2026-12-21)', () => {
+      const facts = healthyCounty();
+      facts.meetings.nextAt = null;
+      facts.meetings.lastPastAt = daysFromNow(-14);
+
+      expect(notPassing(facts)).toEqual([]);
+    });
+
+    it('warns when nothing is posted ahead past the longest normal gap', () => {
+      const facts = healthyCounty();
+      facts.meetings.nextAt = null;
+      facts.meetings.lastPastAt = daysFromNow(-50);
 
       expect(only(facts)).toMatchObject({
         checkId: 'meetings.upcoming',
         status: 'WARN',
-        measured: 45,
+        measured: 50,
+        threshold: 42,
       });
     });
   });
@@ -323,6 +340,21 @@ describe('runQualityChecks', () => {
         checkId: 'propositions.election-date',
         status: 'FAIL',
         sampleIds: ['measure-b'],
+      });
+    });
+
+    it('takes a declared election-date gap as the explanation (#1040)', () => {
+      const facts = healthyCounty();
+      facts.measures[1].hasElectionDate = false;
+      facts.declarations = {
+        ...facts.declarations,
+        gaps: new Set(['propositions:electionDate']),
+      };
+
+      expect(only(facts)).toMatchObject({
+        checkId: 'propositions.election-date',
+        status: 'FAIL',
+        explainedBy: 'propositions:electionDate',
       });
     });
 

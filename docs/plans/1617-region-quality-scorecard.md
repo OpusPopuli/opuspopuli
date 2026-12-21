@@ -149,11 +149,44 @@ Each change came from measuring UAT before setting the threshold.
        else the roster `sourceUrl`). Strings are in `locales/{en,es}/region.json`.
      - The new page a11y test turns off `heading-order` for that page only. The four detail pages
        put h3 section titles straight under the h1, with h4s beneath; this predates #1617 and needs
-       its own restructuring (follow-up).
+       its own restructuring (#1623).
 6. **Backtest and tune.**
    - Run the checks against UAT (10 counties and the state), tune the thresholds, and record each
      remaining finding here with its reason.
    - Confirm every replay fixture still flags its defect (issue acceptance).
+   - *As built (backtest 2026-12-21, UAT, read-only):* every county passes the gate; the state
+     stops on one finding, which subtask 7 declares. All six replay fixtures still flag their
+     defect.
+     - **Tuned — `meetings.upcoming`.** As "a meeting within 30 days" it warned in 8 of 10
+       counties, each of which had met in the last 14 days. Boards meet every 2–5 weeks (longest
+       gap in the last year 20–36 days per county) and post agendas days ahead, so nothing posted
+       ahead is normal between meetings. It now warns only when nothing is posted ahead and the last
+       meeting is over 42 days old (`upcomingGraceDays`): the early warning before
+       `meetings.recent` fails at 60.
+     - **Explainer added — `propositions.election-date`.** The state's 48 undated measures are the
+       Attorney General's proposed initiatives (`oag.ca.gov`), which have no election until they
+       qualify. The data cannot yet tell them from qualified measures (#1040, criterion 2), so the
+       check accepts a declared `propositions:electionDate` gap; the state declares it in
+       subtask 7.
+     - The remaining findings, recorded as they stand:
+
+       | Region | Check | Status | Reason |
+       |---|---|---|---|
+       | State | `bios.real` 16 of 120 | WARN | Subtask 7 (Assembly biography pages not reached) |
+       | Contra Costa, Lake, Marin, Mendocino, Napa, Sonoma | `bios.real` 0 of 5 | WARN | Subtask 7: a source or a declared `bio` gap each |
+       | Marin, Napa | `representatives.photos` 0 | WARN | Sites block us (#1601); subtask 7 declares |
+       | Marin, Sonoma | `representatives.contact` 0 | WARN | Subtask 7: declare email/phone/website gaps or configure |
+       | Solano | `meetings.agendas` 0.49 | WARN | Real. Planning Commission (0 of 19) and Airport Land Use Commission (0 of 9) publish no agenda through Legistar; the board is at 23 of 31 |
+       | State, Lake, Sacramento | `propositions.text-partial` 6, 2, 1 | WARN | Mixed, as a WARN should be. Real: Sacramento Measure F holds only its ballot question; 25-0012A2 read only the AG cover letter (pages 2–9 empty, likely unOCR'd scans). Complete but short: Lake Measure T, ACA 21 |
+       | San Mateo | `propositions.analysis` 2 | WARN | Measures D (no_json) and CC (parse_error), known |
+       | Lake | `boundaries.district-map` | FAIL, explained | Declared `districtBoundaries` gap |
+       | Every county | `campaign_finance.data` | WARN, explained | Declared `unavailable` |
+
+     - **Checked and not a defect:** Solano stores 506 meetings with a UTC date a day after its
+       title. Every one is a 5–7 PM Pacific meeting; in Pacific time all match.
+     - **Found, outside the checks:** all 117 measures on the platform are from the 3 Nov 2026
+       election and all are still `pending`; no outcome is recorded anywhere. Not a quality check
+       today; raised separately.
 7. **Bio-source audit** (regions repo).
    - Regions: Lake, Mendocino, Sonoma, Contra Costa, Marin, Napa, and the state's legislators.
    - Each gets a configured source, as for San Mateo (district page plus linked bio page), or a
