@@ -40,6 +40,7 @@ import { AiGeneratedBadge } from "@/components/ai/AiGeneratedBadge";
 import { AiReceipt } from "@/components/ai/AiReceipt";
 import { CivicTerm } from "@/components/civics/CivicTerm";
 import { BillsList } from "@/components/region/BillListItem";
+import { isBioSubheading } from "@/lib/region/bio";
 
 const LAYERS = [
   { n: 1, label: "Who They Are" },
@@ -218,8 +219,17 @@ function Bio({ rep }: { readonly rep: Representative }) {
           .split(/\n\n+/)
           .map((p) => p.trim())
           .filter(Boolean)
-          .map((p) => (
-            <p key={p}>{p}</p>
+          .map((p, i) => (
+            <p
+              // A page can repeat a line ("Learn more"), so the text alone
+              // is not a unique key.
+              key={`${i}-${p.slice(0, 24)}`}
+              className={
+                isBioSubheading(p) ? "font-semibold text-content" : undefined
+              }
+            >
+              {p}
+            </p>
           ))}
       </div>
       {isAi && (

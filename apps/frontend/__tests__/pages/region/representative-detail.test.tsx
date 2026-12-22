@@ -481,6 +481,30 @@ describe("RepresentativeDetailPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("a biography in paragraphs (#1617)", () => {
+    it("shows each paragraph, with the page's subheadings emphasised", () => {
+      mockQueryResult = {
+        data: {
+          representative: {
+            ...mockRepresentative,
+            bio: "Community Leadership\n\nShe chaired the farm trust.\n\nShe was elected in 2020.",
+          },
+        },
+        loading: false,
+        error: undefined,
+      };
+      render(<RepresentativeDetailPage />);
+
+      expect(screen.getByText("Community Leadership")).toHaveClass(
+        "font-semibold",
+      );
+      expect(screen.getByText("She chaired the farm trust.")).not.toHaveClass(
+        "font-semibold",
+      );
+      expect(screen.getByText("She was elected in 2020.").tagName).toBe("P");
+    });
+  });
+
   describe("no biography (#1617, D7)", () => {
     const withoutBio = (over: Record<string, unknown> = {}) => {
       mockQueryResult = {
