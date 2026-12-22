@@ -1,10 +1,12 @@
 import { extractLastName } from './region.service';
 import {
+  cleanScrapedBio,
   collapseKeepingParagraphs,
   trimBioChrome,
   trimLeadingName,
   trimTitleBlock,
 } from './representatives-sync.service';
+import { compileBioPattern } from './bio-pattern';
 
 /**
  * Fixtures are the REAL text, taken 2026-10-20 from the nine
@@ -346,6 +348,41 @@ describe('a bio keeps its paragraphs (#1617)', () => {
       const bio =
         'She has served since 2016.\n\nAna Ruiz\n\nAna Ruiz chairs it.';
       expect(trimTitleBlock(bio, 'Ruiz')).toBe(bio);
+    });
+  });
+
+  describe('cleanScrapedBio (#1617)', () => {
+    const patterns = [
+      '^Ver en Español\\s+',
+      '^English Spanish Chinese\\s+',
+    ].map(compileBioPattern);
+
+    it('meets chrome set under the title block', () => {
+      expect(
+        cleanScrapedBio(
+          'Biography\n\nSenator\n\nSabrina Cervantes\n\nVer en Español\n\n' +
+            'Senator Sabrina Cervantes was elected in 2016.',
+          'Sabrina Cervantes',
+          patterns,
+        ),
+      ).toBe('Senator Sabrina Cervantes was elected in 2016.');
+    });
+
+    it('drops a title block that chrome stood in front of', () => {
+      expect(
+        cleanScrapedBio(
+          'English\n\nSpanish\n\nChinese\n\nBiography\n\nSasha Renée Pérez\n\n' +
+            'Senator Pérez was elected in 2024.',
+          'Sasha Renée Pérez',
+          patterns,
+        ),
+      ).toBe('Senator Pérez was elected in 2024.');
+    });
+
+    it('leaves a bio with no name alone', () => {
+      expect(cleanScrapedBio('Biography\n\nANA\n\nShe serves.', '', [])).toBe(
+        'Biography\n\nANA\n\nShe serves.',
+      );
     });
   });
 });

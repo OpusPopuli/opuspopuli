@@ -298,6 +298,26 @@ export function trimLeadingName(bio: string, name: string): string {
   return bio.replace(heading, '').trim();
 }
 
+/**
+ * A scraped bio without the page's chrome and headings, as the sync stores
+ * it.
+ *
+ * The title block goes first, so a pattern anchored at the start meets what
+ * follows it: sd31 sets "Ver en Español" under "Biography / Senator /
+ * Sabrina Cervantes" (#1617). The leading-name trim comes after the
+ * patterns, because the name is what they leave behind — they strip a
+ * heading's fixed prefix, not its variable part — and it strips a title
+ * block that chrome stood in front of.
+ */
+export function cleanScrapedBio(
+  bio: string,
+  name: string,
+  trimPatterns: RegExp[],
+): string {
+  const withoutTitle = trimTitleBlock(bio, extractLastName(name));
+  return trimLeadingName(trimBioChrome(withoutTitle, trimPatterns), name);
+}
+
 /** The most heading lines a page's title block sets above the name. */
 const MAX_TITLE_LINES = 4;
 
@@ -320,6 +340,7 @@ const MAX_TITLE_LENGTH = 60;
  * such line after it, and stays.
  */
 export function trimTitleBlock(bio: string, surname: string): string {
+  if (!surname) return bio;
   const paragraphs = bio.split('\n\n');
   const nameAt = paragraphs
     .slice(0, MAX_TITLE_LINES + 1)
@@ -1027,10 +1048,7 @@ export class RepresentativesSyncService {
     // will actually store. A bio that is only chrome then fails the length
     // floor below and is discarded, which is the correct outcome.
     if (r.bio) {
-      r.bio = trimBioChrome(r.bio, pluginContext.bioTrimPatterns);
-      // After the patterns, because the name is what the patterns leave
-      // behind — they strip the heading's fixed prefix, not its variable part.
-      r.bio = trimLeadingName(r.bio, r.name);
+      r.bio = cleanScrapedBio(r.bio, r.name, pluginContext.bioTrimPatterns);
     }
     if (r.bio && !isLikelyValidBio(r.bio, pluginContext.bioNoisePatterns)) {
       this.logger.warn(
