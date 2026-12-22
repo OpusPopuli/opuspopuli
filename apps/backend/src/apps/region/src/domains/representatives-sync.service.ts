@@ -270,6 +270,7 @@ const MAX_TOKENS_BEFORE_SURNAME = 3;
 export function trimLeadingName(bio: string, name: string): string {
   const surname = extractLastName(name);
   if (!surname) return bio;
+  bio = trimTitleBlock(bio, surname);
 
   const heading = new RegExp(
     `^(?:\\S+\\s+){0,${MAX_TOKENS_BEFORE_SURNAME}}?` +
@@ -295,6 +296,50 @@ export function trimLeadingName(bio: string, name: string): string {
   );
 
   return bio.replace(heading, '').trim();
+}
+
+/** The most heading lines a page's title block sets above the name. */
+const MAX_TITLE_LINES = 4;
+
+/** A title line's longest length, as {@link isBioSubheading} on the page. */
+const MAX_TITLE_LENGTH = 60;
+
+/**
+ * Strip a page's title block from a bio that keeps its paragraphs (#1617).
+ *
+ * Senators' biography pages open with a block of heading lines ending in the
+ * member's name — "Biography / Senator / Sasha Renée Pérez", "about
+ * california state senator / Bob J. Archuleta" — and then the prose. On one
+ * line that was four words before the surname, past what
+ * {@link trimLeadingName} reaches; as paragraphs it is unmistakable.
+ *
+ * The block is stripped only when it ends in a line that is the name and
+ * nothing else: short, naming the surname, and with no word in lower case.
+ * Prose names its subject and then a verb ("State Senator Melissa Hurtado
+ * is…"), so a tagline above prose — Hurtado's, Stern's, Hopkins's — has no
+ * such line after it, and stays.
+ */
+export function trimTitleBlock(bio: string, surname: string): string {
+  const paragraphs = bio.split('\n\n');
+  const nameAt = paragraphs
+    .slice(0, MAX_TITLE_LINES + 1)
+    .findIndex((p) => isNameLine(p, surname));
+  if (nameAt === -1 || nameAt === paragraphs.length - 1) return bio;
+  const above = paragraphs.slice(0, nameAt);
+  if (!above.every(isTitleLine)) return bio;
+  return paragraphs.slice(nameAt + 1).join('\n\n');
+}
+
+function isTitleLine(paragraph: string): boolean {
+  return paragraph.length <= MAX_TITLE_LENGTH && !/[.!?:;,)]$/.test(paragraph);
+}
+
+function isNameLine(paragraph: string, surname: string): boolean {
+  return (
+    paragraph.length <= MAX_TITLE_LENGTH &&
+    paragraph.toLowerCase().includes(surname.toLowerCase()) &&
+    !/(?:^|\s)\p{Ll}/u.test(paragraph)
+  );
 }
 
 @Injectable()

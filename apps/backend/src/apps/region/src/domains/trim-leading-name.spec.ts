@@ -3,6 +3,7 @@ import {
   collapseKeepingParagraphs,
   trimBioChrome,
   trimLeadingName,
+  trimTitleBlock,
 } from './representatives-sync.service';
 
 /**
@@ -288,5 +289,63 @@ describe('a bio keeps its paragraphs (#1617)', () => {
         'Lynda Hopkins',
       ),
     ).toBe('After graduating from Stanford, Lynda moved here.');
+  });
+
+  describe("drops a page's title block (#1617)", () => {
+    it.each([
+      [
+        'Biography\n\nSenator\n\nSasha Renée Pérez\n\nSenator Sasha Renée Pérez was elected in 2024.',
+        'Sasha Renée Pérez',
+        'Senator Sasha Renée Pérez was elected in 2024.',
+      ],
+      [
+        'about california state senator\n\nBob J. Archuleta\n\nSenator Bob Archuleta, a former mayor, serves.',
+        'Bob Archuleta',
+        'Senator Bob Archuleta, a former mayor, serves.',
+      ],
+      [
+        'Biography\n\nSenator\n\nAkilah Weber Pierson, M.D.\n\nDr. Akilah Weber Pierson is a medical doctor.',
+        'Akilah Weber Pierson M.D.',
+        'Dr. Akilah Weber Pierson is a medical doctor.',
+      ],
+      [
+        'Biography\n\nSenator Lena A. Gonzalez\n\nSenator Lena Gonzalez proudly represents the district.',
+        'Lena A. Gonzalez',
+        'Senator Lena Gonzalez proudly represents the district.',
+      ],
+    ])('%#', (bio, name, expected) => {
+      expect(trimLeadingName(bio, name)).toBe(expected);
+    });
+
+    it.each([
+      [
+        'Representing a new generation of Latina political leaders\n\n' +
+          'State Senator Melissa Hurtado is the youngest woman ever elected.',
+        'Melissa Hurtado',
+      ],
+      [
+        'Organic Farmer & Small Business Owner\n\nAfter graduating from Stanford, Lynda moved here.',
+        'Lynda Hopkins',
+      ],
+      [
+        'Building a Safer, Healthier and More Resilient California\n\n' +
+          'Senator Henry Stern is a sixth-generation Californian.',
+        'Henry I. Stern',
+      ],
+    ])('keeps a tagline above prose: %#', (bio, name) => {
+      expect(trimLeadingName(bio, name)).toBe(bio);
+    });
+
+    it('keeps a bio that is nothing but the name', () => {
+      expect(trimTitleBlock('Biography\n\nAna Ruiz', 'Ruiz')).toBe(
+        'Biography\n\nAna Ruiz',
+      );
+    });
+
+    it('keeps a block whose lines above the name are prose', () => {
+      const bio =
+        'She has served since 2016.\n\nAna Ruiz\n\nAna Ruiz chairs it.';
+      expect(trimTitleBlock(bio, 'Ruiz')).toBe(bio);
+    });
   });
 });
