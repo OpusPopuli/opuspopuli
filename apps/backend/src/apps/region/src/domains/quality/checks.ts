@@ -154,11 +154,12 @@ const MARKUP = /<\/?[a-z][^>]*>|\{\s*"[^"]+"\s*:/i;
 /**
  * The share of a text's words that sit in runs longer than
  * `bioRunWords` without a sentence end. Prose ends sentences; a page dump
- * (#1612) is nearly all one run.
+ * (#1612) is nearly all one run. A paragraph break ends a run too: a
+ * heading kept on its own line is not run into the sentence after it.
  */
 export function longRunShare(text: string): number {
   const runs = text
-    .split(/[.!?;](?:\s|$)/)
+    .split(/[.!?;](?:\s|$)|\n\s*\n/)
     .map((s) => s.trim().split(/\s+/).filter(Boolean).length);
   const words = runs.reduce((a, n) => a + n, 0);
   if (words === 0) return 1;

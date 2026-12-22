@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import { compileBioPattern } from './bio-pattern';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import {
   isReadableSource,
@@ -428,10 +429,12 @@ export class RegionPluginService implements OnModuleInit, OnModuleDestroy {
     this.pluginNormalizeDistrict =
       pluginCfg?.normalizeExternalIdDistrict ?? false;
     this.pluginBioNoisePatterns = (pluginCfg?.bioNoisePatterns ?? []).map(
-      (p) => new RegExp(p, 'i'),
+      compileBioPattern,
     );
+    // Compiled for a bio that keeps its paragraphs (#1617): see
+    // compileBioPattern.
     this.pluginBioTrimPatterns = (pluginCfg?.bioTrimPatterns ?? []).map(
-      (p) => new RegExp(p, 'i'),
+      compileBioPattern,
     );
     this.logger.log(
       `RegionPluginService active plugin: ${this.regionService.getProviderName()} (${info.name}), ` +

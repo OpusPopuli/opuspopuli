@@ -78,7 +78,7 @@ describe('noisePatternsOf', () => {
   it('skips a pattern that does not compile', () => {
     expect(
       noisePatternsOf({ bioNoisePatterns: ['(', 'Latest News'] })?.map(String),
-    ).toEqual(['/Latest News/i']);
+    ).toEqual(['/Latest\\s+News/is']);
   });
 
   it('falls back to the defaults when none are configured', () => {
@@ -175,7 +175,7 @@ describe('QualityAggregatesService.factsFor', () => {
         },
       ],
     });
-    expect(facts!.bioNoisePatterns?.map(String)).toEqual(['/^Home/i']);
+    expect(facts!.bioNoisePatterns?.map(String)).toEqual(['/^Home/is']);
   });
 
   it('keys a county’s districts by its layer prefix and takes the state’s noise patterns', async () => {
@@ -251,7 +251,7 @@ describe('QualityAggregatesService.factsFor', () => {
       ],
       financeItems: 4,
     });
-    expect(facts!.bioNoisePatterns?.map(String)).toEqual(['/^Home/i']);
+    expect(facts!.bioNoisePatterns?.map(String)).toEqual(['/^Home/is']);
   });
 });
 

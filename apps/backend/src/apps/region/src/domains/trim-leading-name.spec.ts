@@ -1,5 +1,9 @@
 import { extractLastName } from './region.service';
-import { trimLeadingName } from './representatives-sync.service';
+import {
+  collapseKeepingParagraphs,
+  trimBioChrome,
+  trimLeadingName,
+} from './representatives-sync.service';
 
 /**
  * Fixtures are the REAL text, taken 2026-10-20 from the nine
@@ -251,5 +255,38 @@ describe('extractLastName — credential suffixes (#1381)', () => {
       'Previously representing California’s 79th Assembly District, she now ' +
         'serves the 39th Senate District.',
     );
+  });
+});
+
+describe('a bio keeps its paragraphs (#1617)', () => {
+  it('collapses spaces within a paragraph and keeps one blank line between', () => {
+    expect(
+      collapseKeepingParagraphs(
+        '  Ana grew up\n here.\n\n\n\nShe was   elected.  ',
+      ),
+    ).toBe('Ana grew up here.\n\nShe was elected.');
+  });
+
+  it('trims chrome without joining the paragraphs it leaves', () => {
+    const bio =
+      'Download a high resolution photo.\n\nBuffy Wicks\n\nAssemblymember, District 14\n\n' +
+      'Assemblymember Buffy Wicks represents the East Bay.\n\nShe was first elected in 2016.';
+    const patterns = [
+      '^Download a high resolution photo\\s*\\.\\s*',
+      '^.{0,80}?\\bAssemblymember, District \\d+\\s+',
+    ].map((p) => new RegExp(p, 'is'));
+
+    expect(trimBioChrome(bio, patterns)).toBe(
+      'Assemblymember Buffy Wicks represents the East Bay.\n\nShe was first elected in 2016.',
+    );
+  });
+
+  it('drops a heading paragraph that ends in the name', () => {
+    expect(
+      trimLeadingName(
+        'Biography of Lynda Hopkins\n\nAfter graduating from Stanford, Lynda moved here.',
+        'Lynda Hopkins',
+      ),
+    ).toBe('After graduating from Stanford, Lynda moved here.');
   });
 });

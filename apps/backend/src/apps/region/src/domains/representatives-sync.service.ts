@@ -190,9 +190,22 @@ export function trimBioChrome(
     // "Body Meet Senator Steve Padilla…" left " Meet Senator…", and
     // `^Meet Senator\s+` then missed it. Measured — it was the one page of 16
     // that kept its chrome.
-    out = out.replace(pattern, ' ').replaceAll(/\s+/g, ' ').trim();
+    out = collapseKeepingParagraphs(out.replace(pattern, ' '));
   }
   return out;
+}
+
+/**
+ * Collapse whitespace, keeping a bio's paragraph breaks (#1617): spaces
+ * and stray single line breaks become one space, and a blank line stays one
+ * blank line. A bio stored as one line read as a wall of text.
+ */
+export function collapseKeepingParagraphs(text: string): string {
+  return text
+    .split(/\n\s*\n/)
+    .map((p) => p.replaceAll(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /**

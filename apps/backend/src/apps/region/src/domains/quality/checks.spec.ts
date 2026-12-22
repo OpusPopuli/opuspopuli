@@ -594,6 +594,13 @@ describe('isRealBio', () => {
     expect(isRealBio(bio, 'scraped')).toBe(true);
   });
 
+  it('ends a run at a paragraph break, so a kept heading is not run on', () => {
+    const heading = Array.from({ length: 30 }, () => 'Word').join(' ');
+    expect(longRunShare(`${heading}\n\n${REAL_BIO}`)).toBe(
+      longRunShare(`${heading}.\n\n${REAL_BIO}`),
+    );
+  });
+
   it('rejects a generated biography', () => {
     expect(isRealBio(REAL_BIO, 'ai-generated')).toBe(false);
   });
