@@ -172,10 +172,10 @@ describe("htmlToReadableText with paragraphs (#1617)", () => {
     expect(htmlToReadableText(page, { paragraphs: true })).toBe(
       [
         "Biography of Lynda Hopkins",
-        "Organic farmer. After graduating from Stanford , she moved here.",
+        "Organic farmer. After graduating from Stanford, she moved here.",
         "She has served since 2016.",
-        "Farm Trails",
-        "Sonoma West",
+        "\u2022 Farm Trails",
+        "\u2022 Sonoma West",
         "Line one",
         "Line two",
       ].join("\n\n"),
@@ -195,5 +195,25 @@ describe("htmlToReadableText with paragraphs (#1617)", () => {
 
   it("leaves the default output as it was", () => {
     expect(htmlToReadableText("<p>A.</p>\n<p>B.</p>")).toBe("A.\nB.");
+  });
+
+  it("drops an empty list item rather than leaving a bare marker", () => {
+    expect(
+      htmlToReadableText(
+        "<p>Lynda brings:</p><ul><li></li><li>Foresight</li></ul>",
+        {
+          paragraphs: true,
+        },
+      ),
+    ).toBe("Lynda brings:\n\n\u2022 Foresight");
+  });
+
+  it("closes the gap an inline tag leaves before punctuation", () => {
+    expect(
+      htmlToReadableText(
+        "<p>Director of <a>Farm Trails</a> , then <b>Farm to Pantry</b>.</p>",
+        { paragraphs: true },
+      ),
+    ).toBe("Director of Farm Trails, then Farm to Pantry.");
   });
 });
