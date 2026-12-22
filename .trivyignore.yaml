@@ -67,3 +67,25 @@ vulnerabilities:
   # Remove this entry when deck.gl supports maplibre 6 and we take 6.4.1+.
   - id: CVE-2026-85061
 
+  # parse5 DoS through incorrect low-surrogate pairing, CVE-2026-133245
+  # (HIGH, CVSS 7.5). pnpm audit knows it as GHSA-wp8c-jm64-5g84, suppressed
+  # in `auditConfig.ignoreGhsas`; Trivy needs its own entry because a fix
+  # exists, so --ignore-unfixed does not hide it. Accepted 2026-12-21 by the
+  # repository owner.
+  #
+  # Unfixable for us: the one patched release, parse5 8.1.1, is ESM-only.
+  # cheerio 1.2.0 (latest) still requires parse5 ^7, and an override to 8
+  # leaves Jest unable to load any suite that imports cheerio — tried in
+  # opuspopuli-regions, where three CLI suites stopped running.
+  #
+  # Reachable, but only from the region sync: cheerio parses HTML in
+  # extraction-provider and scraping-pipeline, which the region service and
+  # its workers use to read the government sources declared in region
+  # config. No user-supplied URL or upload reaches it — the documents
+  # service uses extraction-provider for PDF text only. The worst case is a
+  # hostile or compromised source page stalling that one scrape job; no data
+  # is exposed.
+  #
+  # Remove this entry, and the GHSA from `ignoreGhsas`, when cheerio moves
+  # to parse5 8.
+  - id: CVE-2026-133245

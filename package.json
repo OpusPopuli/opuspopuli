@@ -97,7 +97,7 @@
       "nanoid@<3.3.17": ">=3.3.17 <4.0.0",
       "deepmerge-ts": ">=8.0.0",
       "browserslist": ">=4.28.7",
-      "mysql2": ">=3.22.0",
+      "mysql2": ">=3.25.0",
       "nodemailer": ">=10.0.6 <11.0.0",
       "valibot": ">=1.4.2 <2.0.0",
       "@opentelemetry/core": ">=2.8.0 <3.0.0",
@@ -121,7 +121,8 @@
         "GHSA-mh99-v99m-4gvg",
         "GHSA-jrc7-96c5-q579",
         "GHSA-vfj7-8cjw-p6xm",
-        "GHSA-fc5q-39xc-vjpf"
+        "GHSA-fc5q-39xc-vjpf",
+        "GHSA-wp8c-jm64-5g84"
       ]
     }
   }
