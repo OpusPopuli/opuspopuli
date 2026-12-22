@@ -160,3 +160,40 @@ describe("htmlToReadableText", () => {
     expect(htmlToReadableText("")).toBe("");
   });
 });
+
+describe("htmlToReadableText with paragraphs (#1617)", () => {
+  const page =
+    "<h1>Biography of Lynda Hopkins</h1>\n" +
+    "<p>Organic farmer.\n   After graduating from <a href='/x'>Stanford</a>, she\n moved here.</p>" +
+    "<div><div><p>She has served\nsince 2016.</p></div></div>" +
+    "<ul><li>Farm Trails</li><li>Sonoma West</li></ul>Line one<br/>Line two";
+
+  it("keeps each block as a paragraph, separated by one blank line", () => {
+    expect(htmlToReadableText(page, { paragraphs: true })).toBe(
+      [
+        "Biography of Lynda Hopkins",
+        "Organic farmer. After graduating from Stanford , she moved here.",
+        "She has served since 2016.",
+        "Farm Trails",
+        "Sonoma West",
+        "Line one",
+        "Line two",
+      ].join("\n\n"),
+    );
+  });
+
+  it("collapses nested block edges to one break, with none at either end", () => {
+    expect(
+      htmlToReadableText(
+        "<div><div><p>A.</p></div></div><div><p>B.</p></div>",
+        {
+          paragraphs: true,
+        },
+      ),
+    ).toBe("A.\n\nB.");
+  });
+
+  it("leaves the default output as it was", () => {
+    expect(htmlToReadableText("<p>A.</p>\n<p>B.</p>")).toBe("A.\nB.");
+  });
+});
