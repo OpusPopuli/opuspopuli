@@ -503,6 +503,25 @@ describe("RepresentativeDetailPage", () => {
       );
       expect(screen.getByText("She was elected in 2020.").tagName).toBe("P");
     });
+
+    it("shows the page's list as a list, not as subheadings", () => {
+      mockQueryResult = {
+        data: {
+          representative: {
+            ...mockRepresentative,
+            bio: "She brings:\n\n• Governmental transparency\n\n• Foresight\n\nShe farms.",
+          },
+        },
+        loading: false,
+        error: undefined,
+      };
+      render(<RepresentativeDetailPage />);
+
+      const item = screen.getByText("Governmental transparency");
+      expect(item.tagName).toBe("LI");
+      expect(item).not.toHaveClass("font-semibold");
+      expect(item.parentElement?.children).toHaveLength(2);
+    });
   });
 
   describe("no biography (#1617, D7)", () => {

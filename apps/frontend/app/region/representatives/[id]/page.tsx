@@ -40,7 +40,7 @@ import { AiGeneratedBadge } from "@/components/ai/AiGeneratedBadge";
 import { AiReceipt } from "@/components/ai/AiReceipt";
 import { CivicTerm } from "@/components/civics/CivicTerm";
 import { BillsList } from "@/components/region/BillListItem";
-import { isBioSubheading } from "@/lib/region/bio";
+import { bioBlocks } from "@/lib/region/bio";
 
 const LAYERS = [
   { n: 1, label: "Who They Are" },
@@ -215,22 +215,26 @@ function Bio({ rep }: { readonly rep: Representative }) {
         )}
       </div>
       <div className="text-content-dim leading-relaxed space-y-3">
-        {rep.bio
-          .split(/\n\n+/)
-          .map((p) => p.trim())
-          .filter(Boolean)
-          .map((p, i) => (
+        {bioBlocks(rep.bio).map((block, i) =>
+          // A page can repeat a line ("Learn more"), so the text alone is
+          // not a unique key; the index is stable for a given bio.
+          block.kind === "list" ? (
+            <ul key={`${i}-list`} className="list-disc pl-5 space-y-1">
+              {block.items.map((item, j) => (
+                <li key={`${j}-${item.slice(0, 24)}`}>{item}</li>
+              ))}
+            </ul>
+          ) : (
             <p
-              // A page can repeat a line ("Learn more"), so the text alone
-              // is not a unique key.
-              key={`${i}-${p.slice(0, 24)}`}
+              key={`${i}-${block.text.slice(0, 24)}`}
               className={
-                isBioSubheading(p) ? "font-semibold text-content" : undefined
+                block.subheading ? "font-semibold text-content" : undefined
               }
             >
-              {p}
+              {block.text}
             </p>
-          ))}
+          ),
+        )}
       </div>
       {isAi && (
         <div className="mt-3 flex items-baseline gap-3 text-[11px]">
