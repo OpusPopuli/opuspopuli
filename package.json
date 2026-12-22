@@ -81,7 +81,7 @@
       "path-to-regexp": ">=8.4.0",
       "@opennextjs/aws>path-to-regexp": "^6.3.0",
       "defu": ">=6.1.5",
-      "axios": ">=1.18.0",
+      "axios": ">=1.21.0",
       "zod@>=4.0.0 <4.6.6": ">=4.6.6 <5.0.0",
       "form-data": ">=4.0.6",
       "multer": ">=2.5.0",
@@ -122,7 +122,9 @@
         "GHSA-jrc7-96c5-q579",
         "GHSA-vfj7-8cjw-p6xm",
         "GHSA-fc5q-39xc-vjpf",
-        "GHSA-wp8c-jm64-5g84"
+        "GHSA-wp8c-jm64-5g84",
+        "GHSA-42h4-gpjh-8xhf",
+        "GHSA-67qx-9g9r-35qr"
       ]
     }
   }
