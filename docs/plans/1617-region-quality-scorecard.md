@@ -213,9 +213,28 @@ Each change came from measuring UAT before setting the threshold.
        → Seo), so the next sync replaces each seat's member; records are keyed by seat, and D7
        judges the old AI bios once more because their input changed.
      - Read-only scorecard after the change: every enabled region passes the gate.
+   - *Added (2026-12-22): bios keep the page's formatting.* With real bios stored, each read as
+     one block of text (the Senate's ran to 6,000+ characters). Not in the approved plan; done
+     because a stored official bio is what D7 leaves a reader with.
+     - The bio field is read in paragraphs: block tags become blank lines, list items keep a
+       `• ` mark, and the gap a link leaves before punctuation is closed. Every other field, and
+       the one-line text prompts hash, is unchanged.
+     - The sync keeps the paragraphs. Region trim and noise patterns are compiled so a literal
+       space matches any whitespace (`compileBioPattern`). A page's title block ("Biography /
+       Senator / Sasha Renée Pérez") is dropped before and after the patterns, only when it ends
+       in a line that is the name alone (`cleanScrapedBio`); taglines above prose stay.
+     - The page shows paragraphs, short unpunctuated lines as bold subheadings (text, not
+       heading elements, #1623), and list items as a list.
+     - UAT, after the syncs: the state's 107 bios and Sonoma's 3 all open with their text; 108
+       are in paragraphs and 8 have lists. Two Senate openings needed region trims (regions
+       `fix/senate-bio-language-link-1617`).
 8. **Make the bar the rollout gate.**
    - Add a scorecard step to `docs/guides/region-provider.md`.
    - Each county PR's "Verified on UAT" section includes its scorecard, with no unexplained `FAIL`.
+   - *As built:* "Step 4: Check the Quality Scorecard" in the guide covers:
+     - running the query, reading `passesGate` and `explainedBy`, and the per-sync `qualityFindings`;
+     - which declaration explains each check;
+     - what the regions PR must show.
 
 Order: 1 → 2 → 3, then 4 → 5, then 6, then 7, then 8. The San Mateo branches
 (`fix/empty-detail-plan-1601` and the regions branch `feat/san-mateo-county-sources`) ship first.

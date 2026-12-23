@@ -229,6 +229,64 @@ mutation {
 }
 ```
 
+### Step 4: Check the Quality Scorecard
+
+A sync that succeeds can still leave a region's data wrong: a dropped supervisor, a news feed stored as a bio, meetings without agendas. The quality scorecard (#1617) measures what a sync stored against one bar. **A region joins the rollout only when its scorecard passes the gate.**
+
+Run it once the region's syncs have finished. It's an admin-only query; in Postman it's **Region → Quality Scorecard (Admin)**:
+
+```graphql
+query RegionQualityScorecard($regionId: String) {
+  regionQualityScorecard(regionId: $regionId) {
+    regionId
+    passesGate
+    areas {
+      area
+      status
+      findings { checkId status measured threshold explainedBy sampleIds }
+    }
+  }
+}
+```
+
+Pass the plugin name, such as `"california-san-mateo"`, or `null` for every enabled region. The query only reads data: it never syncs, and it never blocks a sync.
+
+**Reading it**
+
+- Each finding is `PASS`, `WARN` or `FAIL`, against the threshold in [`quality/thresholds.ts`](../../apps/backend/src/apps/region/src/domains/quality/thresholds.ts). That file also gives each threshold's reason and the UAT figure it came from. Some checks apply only to counties, such as seats counted against the districts that have shapes.
+- `explainedBy` names the config declaration that accounts for a finding, such as `representatives:bio` or `campaign_finance:unavailable`. An explained finding still appears, so a reader can see what is missing and why.
+- `sampleIds` lists record ids, never names, so a scorecard can be pasted into a PR.
+- **The gate:** `passesGate` is `true` when no `FAIL` is left unexplained. A `WARN` never blocks, but say in the PR why it's there.
+- Each sync also runs the checks for the areas it changed and records them on its job, as `qualityFindings` in `pipeline_jobs.result`. A sync that loses data says so on the job that lost it. The meetings-count drop compares one sync with the one before it, so it comes only from there; the scorecard shows the last meetings sync's finding.
+
+**Clearing a `FAIL`**
+
+Fix the config if the data can be read. If it can't, declare why, rather than deleting the source. A source that can't be read at all gets `"unavailable": { "reason", "checkedOn" }`. A field missing from a source that otherwise works gets an entry in that source's `gaps`, `{ "field", "reason", "checkedOn" }`. Each `reason` is one of `browser-check`, `scanned-behind-form`, `no-dates`, `login-required` or `not-found`. Pages show declarations to readers, so a missing field reads as "election dates", not as nothing.
+
+A finding is explained only by these declarations:
+
+| Check | Explained by |
+|---|---|
+| `representatives.members` | every representatives source `unavailable` |
+| `representatives.districts` | every representatives source `unavailable`, or a `districtBoundaries` gap |
+| `boundaries.district-map`, `boundaries.district-shapes` | a `districtBoundaries` gap on a representatives source |
+| `representatives.photos` | `unavailable`, or a `photos` gap |
+| `representatives.contact` | `unavailable`, or gaps for all of `email`, `phone` and `website` |
+| `bios.real` | `unavailable`, or a `bio` gap |
+| `meetings.recent`, `meetings.count` | every meetings source `unavailable` |
+| `meetings.agendas` | `unavailable`, or an `agendas` gap |
+| `meetings.upcoming` | `unavailable`, or an `upcomingMeetings` gap |
+| `propositions.election-date` | `unavailable`, or an `electionDate` gap |
+| `propositions.text`, `propositions.text-partial`, `propositions.analysis` | every propositions source `unavailable` |
+| `campaign_finance.data` | every campaign finance source `unavailable` |
+| `boundaries.loaded` | nothing: load the region's boundary layers |
+
+`unavailable` counts only when **every** source of that data type declares it. A gap counts when any source of that data type declares it. A bio is stored only when an official source is readable; a generated bio that just restates the card is not stored (D7). So a region with no readable bio source declares a `bio` gap rather than relying on generated bios.
+
+**In the region's PR**
+
+The opuspopuli-regions PR's **Verified on UAT** section includes the region's scorecard, run after the syncs: `passesGate`, then each finding that isn't `PASS`, with its `explainedBy`. A PR with an unexplained `FAIL` isn't ready to merge.
+
 ### Updating Config
 
 Edit the JSON file and restart the service. Config changes propagate automatically on every restart (the `enabled` flag and sync tracking fields are preserved).
