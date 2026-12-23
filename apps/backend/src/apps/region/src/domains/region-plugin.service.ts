@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { compileBioPattern } from './bio-pattern';
+import { compileBioPatterns } from './bio-pattern';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import {
   isReadableSource,
@@ -428,13 +428,19 @@ export class RegionPluginService implements OnModuleInit, OnModuleDestroy {
       | undefined;
     this.pluginNormalizeDistrict =
       pluginCfg?.normalizeExternalIdDistrict ?? false;
-    this.pluginBioNoisePatterns = (pluginCfg?.bioNoisePatterns ?? []).map(
-      compileBioPattern,
-    );
     // Compiled for a bio that keeps its paragraphs (#1617): see
-    // compileBioPattern.
-    this.pluginBioTrimPatterns = (pluginCfg?.bioTrimPatterns ?? []).map(
-      compileBioPattern,
+    // compileBioPattern. One the config gets wrong is skipped, not fatal.
+    const skipInvalid = (source: string, error: unknown) =>
+      this.logger.warn(
+        `Skipping a bio pattern that does not compile: ${JSON.stringify(source)} (${(error as Error).message})`,
+      );
+    this.pluginBioNoisePatterns = compileBioPatterns(
+      pluginCfg?.bioNoisePatterns,
+      skipInvalid,
+    );
+    this.pluginBioTrimPatterns = compileBioPatterns(
+      pluginCfg?.bioTrimPatterns,
+      skipInvalid,
     );
     this.logger.log(
       `RegionPluginService active plugin: ${this.regionService.getProviderName()} (${info.name}), ` +

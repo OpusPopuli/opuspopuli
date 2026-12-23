@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { compileBioPattern } from '../bio-pattern';
+import { compileBioPatterns } from '../bio-pattern';
 import type { ContactInfo, DeclarativeRegionConfig } from '@opuspopuli/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import { DataType } from '@opuspopuli/common';
@@ -90,13 +90,7 @@ export function hasContact(contactInfo: unknown): boolean {
  * is never looser than a write.
  */
 export function noisePatternsOf(config: unknown): RegExp[] | undefined {
-  const patterns = (asConfig(config)?.bioNoisePatterns ?? []).flatMap((p) => {
-    try {
-      return [compileBioPattern(p)];
-    } catch {
-      return [];
-    }
-  });
+  const patterns = compileBioPatterns(asConfig(config)?.bioNoisePatterns);
   return patterns.length > 0 ? patterns : undefined;
 }
 
