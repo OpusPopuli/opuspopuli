@@ -190,9 +190,22 @@ export function trimBioChrome(
     // "Body Meet Senator Steve Padilla…" left " Meet Senator…", and
     // `^Meet Senator\s+` then missed it. Measured — it was the one page of 16
     // that kept its chrome.
-    out = out.replace(pattern, ' ').replaceAll(/\s+/g, ' ').trim();
+    out = collapseKeepingParagraphs(out.replace(pattern, ' '));
   }
   return out;
+}
+
+/**
+ * Collapse whitespace, keeping a bio's paragraph breaks (#1617): spaces
+ * and stray single line breaks become one space, and a blank line stays one
+ * blank line. A bio stored as one line read as a wall of text.
+ */
+export function collapseKeepingParagraphs(text: string): string {
+  return text
+    .split(/\n\s*\n/)
+    .map((p) => p.replaceAll(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /**
@@ -257,6 +270,7 @@ const MAX_TOKENS_BEFORE_SURNAME = 3;
 export function trimLeadingName(bio: string, name: string): string {
   const surname = extractLastName(name);
   if (!surname) return bio;
+  bio = trimTitleBlock(bio, surname);
 
   const heading = new RegExp(
     `^(?:\\S+\\s+){0,${MAX_TOKENS_BEFORE_SURNAME}}?` +
@@ -273,11 +287,80 @@ export function trimLeadingName(bio: string, name: string): string {
       // that belongs to the sentence. "Supervisor Lisa Gauthier (Go-shay) was
       // elected…" read the "G" of the pronunciation as a new sentence and
       // published "Go-shay) was elected…".
-      '[^\\p{L}([{]+(?=\\p{Lu})',
+      //
+      // Nor does a comma: it carries the sentence on, into the post-nominal
+      // letters a member signs with. "Dr. Corey A. Jackson, DSW, MSW, was
+      // elected…" published "DSW, MSW, was elected…" (#1617).
+      '[^\\p{L}([{,]+(?=\\p{Lu})',
     'u',
   );
 
   return bio.replace(heading, '').trim();
+}
+
+/**
+ * A scraped bio without the page's chrome and headings, as the sync stores
+ * it.
+ *
+ * The title block goes first, so a pattern anchored at the start meets what
+ * follows it: sd31 sets "Ver en Español" under "Biography / Senator /
+ * Sabrina Cervantes" (#1617). The leading-name trim comes after the
+ * patterns, because the name is what they leave behind — they strip a
+ * heading's fixed prefix, not its variable part — and it strips a title
+ * block that chrome stood in front of.
+ */
+export function cleanScrapedBio(
+  bio: string,
+  name: string,
+  trimPatterns: RegExp[],
+): string {
+  const withoutTitle = trimTitleBlock(bio, extractLastName(name));
+  return trimLeadingName(trimBioChrome(withoutTitle, trimPatterns), name);
+}
+
+/** The most heading lines a page's title block sets above the name. */
+const MAX_TITLE_LINES = 4;
+
+/** A title line's longest length, as {@link isBioSubheading} on the page. */
+const MAX_TITLE_LENGTH = 60;
+
+/**
+ * Strip a page's title block from a bio that keeps its paragraphs (#1617).
+ *
+ * Senators' biography pages open with a block of heading lines ending in the
+ * member's name — "Biography / Senator / Sasha Renée Pérez", "about
+ * california state senator / Bob J. Archuleta" — and then the prose. On one
+ * line that was four words before the surname, past what
+ * {@link trimLeadingName} reaches; as paragraphs it is unmistakable.
+ *
+ * The block is stripped only when it ends in a line that is the name and
+ * nothing else: short, naming the surname, and with no word in lower case.
+ * Prose names its subject and then a verb ("State Senator Melissa Hurtado
+ * is…"), so a tagline above prose — Hurtado's, Stern's, Hopkins's — has no
+ * such line after it, and stays.
+ */
+export function trimTitleBlock(bio: string, surname: string): string {
+  if (!surname) return bio;
+  const paragraphs = bio.split('\n\n');
+  const nameAt = paragraphs
+    .slice(0, MAX_TITLE_LINES + 1)
+    .findIndex((p) => isNameLine(p, surname));
+  if (nameAt === -1 || nameAt === paragraphs.length - 1) return bio;
+  const above = paragraphs.slice(0, nameAt);
+  if (!above.every(isTitleLine)) return bio;
+  return paragraphs.slice(nameAt + 1).join('\n\n');
+}
+
+function isTitleLine(paragraph: string): boolean {
+  return paragraph.length <= MAX_TITLE_LENGTH && !/[.!?:;,)]$/.test(paragraph);
+}
+
+function isNameLine(paragraph: string, surname: string): boolean {
+  return (
+    paragraph.length <= MAX_TITLE_LENGTH &&
+    paragraph.toLowerCase().includes(surname.toLowerCase()) &&
+    !/(?:^|\s)\p{Ll}/u.test(paragraph)
+  );
 }
 
 @Injectable()
@@ -965,10 +1048,7 @@ export class RepresentativesSyncService {
     // will actually store. A bio that is only chrome then fails the length
     // floor below and is discarded, which is the correct outcome.
     if (r.bio) {
-      r.bio = trimBioChrome(r.bio, pluginContext.bioTrimPatterns);
-      // After the patterns, because the name is what the patterns leave
-      // behind — they strip the heading's fixed prefix, not its variable part.
-      r.bio = trimLeadingName(r.bio, r.name);
+      r.bio = cleanScrapedBio(r.bio, r.name, pluginContext.bioTrimPatterns);
     }
     if (r.bio && !isLikelyValidBio(r.bio, pluginContext.bioNoisePatterns)) {
       this.logger.warn(

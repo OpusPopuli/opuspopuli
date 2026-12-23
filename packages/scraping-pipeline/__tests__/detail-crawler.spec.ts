@@ -893,6 +893,34 @@ describe("DetailCrawlerService secondaryDetail", () => {
     expect(result.items[0].bio).toBe("Jackie Speier represents District 1.");
   });
 
+  // A bio set in paragraphs on the page was stored as one line, which the
+  // representative page showed as a wall of text (#1617).
+  it("keeps a bio's paragraphs, and keeps other fields on one line", async () => {
+    const page = "https://example.gov/member";
+    const extraction = routingExtraction({
+      [page]:
+        "<html><body><h2 class='role'>Supervisor,\n District 1</h2>" +
+        "<div class='bio'><h3>About Ana</h3><p>Ana grew up\n here.</p>" +
+        "<p>She was elected in 2020.</p></div></body></html>",
+    });
+    const crawler = new DetailCrawlerService(extraction as any);
+
+    const result = await crawler.enrichItems(
+      createRawResult([{ externalId: "a", detailUrl: page }]),
+      createSource({
+        url: "https://example.gov/board",
+        dataType: DataType.REPRESENTATIVES,
+        detailFields: { bio: ".bio", title: ".role" },
+      }),
+      createMockLlm(),
+    );
+
+    expect(result.items[0].bio).toBe(
+      "About Ana\n\nAna grew up here.\n\nShe was elected in 2020.",
+    );
+    expect(result.items[0].title).toBe("Supervisor, District 1");
+  });
+
   it("fetches the secondary page and fills the field the primary lacked", async () => {
     const extraction = routingExtraction({
       [PRIMARY]: primaryHtml,

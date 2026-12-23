@@ -29,6 +29,7 @@ import {
 } from 'src/apps/region/src/domains/boundary-loader.service';
 import { DataTypeGQL } from 'src/apps/region/src/domains/models/region-info.model';
 import { DataType, type SyncResult } from '@opuspopuli/common';
+import { QualityRecorderService } from 'src/apps/region/src/domains/quality/quality-recorder.service';
 import { DataTypeLock, type HeldLock } from './data-type-lock';
 
 /**
@@ -127,6 +128,7 @@ export class RegionSyncProcessor
     @Inject(QUEUE_CONNECTION) private readonly connection: IORedis,
     private readonly config: ConfigService,
     private readonly queueService: QueueService,
+    private readonly quality: QualityRecorderService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -417,7 +419,12 @@ export class RegionSyncProcessor
         archiveOptions,
       );
 
-      const gqlResults = results.map((r) => ({
+      // After the writes, before the job closes: the findings ride on its
+      // result (#1617). Never throws — a check that cannot run leaves the
+      // results as they were.
+      const checked = await this.quality.annotate(results, effectiveJobId);
+
+      const gqlResults = checked.map((r) => ({
         ...r,
         dataType: r.dataType as unknown as DataTypeGQL,
       }));

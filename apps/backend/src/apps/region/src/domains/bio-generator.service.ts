@@ -20,8 +20,12 @@ import {
   type OutputTarget,
 } from './generated-output-key';
 
-/** Bumped when what this generator stores changes shape (the source-year guard included). */
-const BIO_GENERATOR_VERSION = 'bio-1';
+/**
+ * Bumped when what this generator stores changes shape (the source-year guard
+ * included). bio-2: a bio that only restates the card is no longer stored
+ * (#1617, D7), so every stored AI bio is judged once more under that rule.
+ */
+const BIO_GENERATOR_VERSION = 'bio-2';
 
 /** The config axis of the skip key: everything that shapes what is stored. */
 export function bioConfigHash(maxTokens: number): string {
@@ -42,6 +46,35 @@ export function isVacantSeat(name: string | null | undefined): boolean {
   return /\bvacant\b/i.test(name ?? '');
 }
 
+/**
+ * Whether a generated bio says more than the representative's card (#1617,
+ * D7). The prompt's only input is the card itself — name, jurisdiction,
+ * district, party — so a claim of `origin: 'source'` can only restate it,
+ * and only a `training` claim adds anything. Measured on UAT, 2026-12-21:
+ * 135 of 136 AI bios were card-only ("Juan Alanis is a Republican member of
+ * the California State Assembly representing District 22."), which tells a
+ * reader nothing the card above it does not. A bio salvaged without its
+ * claims (tier 2) shows nothing more, so it is not kept either.
+ */
+export function saysMoreThanCard(
+  claims: readonly BioClaim[] | undefined,
+): boolean {
+  return (claims ?? []).some((claim) => claim.origin === 'training');
+}
+
+/** A stored AI bio whose claims only restate the card (D7). */
+function isCardOnlyAiBio(row: {
+  bio: string | null;
+  bioSource: string | null;
+  bioClaims: Prisma.JsonValue | null;
+}): boolean {
+  if (row.bioSource !== 'ai-generated' || !row.bio) return false;
+  const claims = Array.isArray(row.bioClaims)
+    ? (row.bioClaims as unknown as BioClaim[])
+    : undefined;
+  return !saysMoreThanCard(claims);
+}
+
 /** What a bio's key and input are read from. */
 const BIO_SELECT = {
   id: true,
@@ -57,6 +90,7 @@ const BIO_SELECT = {
   bioLlmDigest: true,
   bioSourceHash: true,
   bioConfigHash: true,
+  bioClaims: true,
 } as const;
 
 interface BioRow {
@@ -73,6 +107,7 @@ interface BioRow {
   bioLlmDigest: string | null;
   bioSourceHash: string | null;
   bioConfigHash: string | null;
+  bioClaims: Prisma.JsonValue | null;
 }
 
 /**
@@ -330,6 +365,25 @@ export class BioGeneratorService extends LlmGeneratorBase {
       // Nothing stored and no key recorded, so the next sync asks again.
       return { outcome: 'failed' };
     }
+    if (generated.parsed.parseTier === 'bio-only') {
+      // Salvaged without its claims, so whether it says more than the card
+      // cannot be told (D7). Not a decline — unknown is not card-only —
+      // so nothing is recorded and the next sync asks again.
+      return { outcome: 'failed' };
+    }
+    if (!saysMoreThanCard(generated.parsed.claims)) {
+      // Only the card, restated (D7): no bio, rather than a sentence that
+      // reads like one. Recorded as a decline, so the rep is not asked about
+      // again until its input changes, and a card-only bio stored by an
+      // earlier generator is cleared. The view links the official page and
+      // a declared `bio` gap says why there is none.
+      this.logger.debug(
+        { representativeId: row.id },
+        'Generated bio only restates the card; storing no bio',
+      );
+      await this.recordDecline(row, generated.provenance, live);
+      return { outcome: 'skipped' };
+    }
     rep.bio = generated.parsed.bio;
     rep.bioSource = 'ai-generated';
     // The full claims array (#602); undefined on tier-2 salvage, where only
@@ -350,7 +404,7 @@ export class BioGeneratorService extends LlmGeneratorBase {
       this.formatRepData(toRepresentative(row), regionName),
       bioConfigHash(this.maxTokens),
     );
-    const currency = outputCurrency(
+    const keyed = outputCurrency(
       {
         promptHash: row.bioPromptHash,
         llmDigest: row.bioLlmDigest,
@@ -359,6 +413,13 @@ export class BioGeneratorService extends LlmGeneratorBase {
       },
       live,
     );
+    // A stored AI bio that only restates the card is never current (D7),
+    // whatever its key says. The version bump reaches only bios with a key;
+    // a legacy one (no input or config hash) would otherwise be stamped
+    // current and kept — Sonoma's two were, on UAT, 2026-12-21. Its stored
+    // claims are the evidence, so no model call decides this.
+    const currency: OutputCurrency =
+      keyed !== 'stale' && isCardOnlyAiBio(row) ? 'stale' : keyed;
     return { live, currency };
   }
 
@@ -482,9 +543,10 @@ export class BioGeneratorService extends LlmGeneratorBase {
 
   /**
    * A declined bio: the key and attribution of the answer "nothing", and no
-   * bio. A seat that falls vacant still carries its last member's AI bio, so
-   * that bio is cleared and its claims superseded — the generator just said
-   * there is no one to describe.
+   * bio. Two answers are "nothing": a vacant seat, and a bio that only
+   * restates the card (D7). Either way an AI bio already stored — the last
+   * member's, or an earlier card-only one — is cleared and its claims
+   * superseded.
    */
   private async recordDecline(
     row: BioRow,

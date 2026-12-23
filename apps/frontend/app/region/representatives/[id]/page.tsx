@@ -39,8 +39,8 @@ import { ActivitySummary } from "@/components/region/ActivitySummary";
 import { AiGeneratedBadge } from "@/components/ai/AiGeneratedBadge";
 import { AiReceipt } from "@/components/ai/AiReceipt";
 import { CivicTerm } from "@/components/civics/CivicTerm";
-import { useCivics } from "@/components/civics/CivicsContext";
 import { BillsList } from "@/components/region/BillListItem";
+import { bioBlocks } from "@/lib/region/bio";
 
 const LAYERS = [
   { n: 1, label: "Who They Are" },
@@ -168,38 +168,73 @@ function CommitteeRow({ c }: { readonly c: CommitteeAssignment }) {
   );
 }
 
+/**
+ * No biography (#1617, D7): said plainly, with the member's own official
+ * page to read instead. A sentence restating the card above is not a
+ * biography, so none is written in its place. The member's page comes
+ * first; the roster the record was read from stands in when there is none.
+ */
+function NoBio({ rep }: { readonly rep: Representative }) {
+  const { t } = useTranslation("region");
+  const page = [rep.contactInfo?.website, rep.sourceUrl].find(
+    (url): url is string => !!url && !!hostOf(url),
+  );
+  return (
+    <div className="mb-8">
+      <SectionTitle>{t("representative.biography")}</SectionTitle>
+      <p className="text-sm text-content-dim">{t("representative.noBio")}</p>
+      {page && (
+        <p className="mt-2 text-sm">
+          <a
+            href={page}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-info font-semibold hover:underline"
+          >
+            {t("representative.readOfficialPage", { host: hostOf(page) })}
+          </a>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Bio({ rep }: { readonly rep: Representative }) {
   const { t } = useTranslation("common");
-  // The region's own name, never a state's written in (#1499).
-  const { regionName } = useCivics();
+  const { t: tRegion } = useTranslation("region");
   const [showAttribution, setShowAttribution] = useState(false);
 
-  if (!rep.bio) {
-    return (
-      <p className="text-sm text-content-dim italic mb-8">
-        No biography on file. {rep.name} represents District {rep.district} in
-        the {regionName ? `${regionName} ` : ""}
-        {rep.chamber}.
-      </p>
-    );
-  }
+  if (!rep.bio) return <NoBio rep={rep} />;
   const isAi = rep.bioSource === "ai-generated";
   return (
     <div className="mb-8">
       <div className="flex items-center justify-between mb-3">
-        <SectionTitle>Biography</SectionTitle>
+        <SectionTitle>{tRegion("representative.biography")}</SectionTitle>
         {(isAi || rep.bioProvenance) && (
           <AiGeneratedBadge kind={rep.bioProvenance?.kind ?? "AI"} />
         )}
       </div>
       <div className="text-content-dim leading-relaxed space-y-3">
-        {rep.bio
-          .split(/\n\n+/)
-          .map((p) => p.trim())
-          .filter(Boolean)
-          .map((p) => (
-            <p key={p}>{p}</p>
-          ))}
+        {bioBlocks(rep.bio).map((block, i) =>
+          // A page can repeat a line ("Learn more"), so the text alone is
+          // not a unique key; the index is stable for a given bio.
+          block.kind === "list" ? (
+            <ul key={`${i}-list`} className="list-disc pl-5 space-y-1">
+              {block.items.map((item, j) => (
+                <li key={`${j}-${item.slice(0, 24)}`}>{item}</li>
+              ))}
+            </ul>
+          ) : (
+            <p
+              key={`${i}-${block.text.slice(0, 24)}`}
+              className={
+                block.subheading ? "font-semibold text-content" : undefined
+              }
+            >
+              {block.text}
+            </p>
+          ),
+        )}
       </div>
       {isAi && (
         <div className="mt-3 flex items-baseline gap-3 text-[11px]">

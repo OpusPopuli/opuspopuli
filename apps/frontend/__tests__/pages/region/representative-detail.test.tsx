@@ -481,6 +481,109 @@ describe("RepresentativeDetailPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("a biography in paragraphs (#1617)", () => {
+    it("shows each paragraph, with the page's subheadings emphasised", () => {
+      mockQueryResult = {
+        data: {
+          representative: {
+            ...mockRepresentative,
+            bio: "Community Leadership\n\nShe chaired the farm trust.\n\nShe was elected in 2020.",
+          },
+        },
+        loading: false,
+        error: undefined,
+      };
+      render(<RepresentativeDetailPage />);
+
+      expect(screen.getByText("Community Leadership")).toHaveClass(
+        "font-semibold",
+      );
+      expect(screen.getByText("She chaired the farm trust.")).not.toHaveClass(
+        "font-semibold",
+      );
+      expect(screen.getByText("She was elected in 2020.").tagName).toBe("P");
+    });
+
+    it("shows the page's list as a list, not as subheadings", () => {
+      mockQueryResult = {
+        data: {
+          representative: {
+            ...mockRepresentative,
+            bio: "She brings:\n\n• Governmental transparency\n\n• Foresight\n\nShe farms.",
+          },
+        },
+        loading: false,
+        error: undefined,
+      };
+      render(<RepresentativeDetailPage />);
+
+      const item = screen.getByText("Governmental transparency");
+      expect(item.tagName).toBe("LI");
+      expect(item).not.toHaveClass("font-semibold");
+      expect(item.parentElement?.children).toHaveLength(2);
+    });
+  });
+
+  describe("no biography (#1617, D7)", () => {
+    const withoutBio = (over: Record<string, unknown> = {}) => {
+      mockQueryResult = {
+        data: {
+          representative: {
+            ...mockRepresentative,
+            bio: undefined as unknown as string,
+            sourceUrl: "https://board.example.gov/supervisors",
+            ...over,
+          },
+        },
+        loading: false,
+        error: undefined,
+      };
+    };
+
+    afterEach(async () => {
+      await i18n.changeLanguage("en");
+    });
+
+    it("says there is none and links the member's own page", () => {
+      withoutBio();
+      render(<RepresentativeDetailPage />);
+      expect(
+        screen.getByText(/We have no biography of this member/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", {
+          name: "Read about them on their official page (example.gov)",
+        }),
+      ).toHaveAttribute("href", "https://example.gov/jane");
+      // The card restated is not a biography, so it is not written as one.
+      expect(
+        screen.queryByText(/represents District 5 in the/),
+      ).not.toBeInTheDocument();
+    });
+
+    it("links the roster when the member has no page of their own", () => {
+      withoutBio({
+        contactInfo: { ...mockRepresentative.contactInfo, website: undefined },
+      });
+      render(<RepresentativeDetailPage />);
+      expect(
+        screen.getByRole("link", {
+          name: "Read about them on their official page (board.example.gov)",
+        }),
+      ).toHaveAttribute("href", "https://board.example.gov/supervisors");
+    });
+
+    it("says it in Spanish", async () => {
+      withoutBio();
+      await i18n.changeLanguage("es");
+      render(<RepresentativeDetailPage />);
+      expect(screen.getByText("Biografía")).toBeInTheDocument();
+      expect(
+        screen.getByText(/No tenemos una biografía de este miembro/),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe("when it was last synced (#1547)", () => {
     beforeEach(() => {
       mockQueryResult = {

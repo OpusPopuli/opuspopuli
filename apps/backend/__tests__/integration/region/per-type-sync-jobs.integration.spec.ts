@@ -465,6 +465,8 @@ describe('two region workers on one queue (S2)', () => {
       connection,
       config,
       queue,
+      // Quality checks (#1617) have their own integration test.
+      { annotate: async (results: unknown[]) => results } as never,
     );
     processors.push(processor);
     await processor.onApplicationBootstrap();

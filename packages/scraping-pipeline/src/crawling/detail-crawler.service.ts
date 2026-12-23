@@ -82,14 +82,29 @@ const ZERO_WIDTH_RE = /[\u200B-\u200D\u2060]/g;
  * @param el - Anything cheerio-shaped enough to yield html and text
  * @returns Whitespace-collapsed readable text
  */
-export function elementText(el: {
-  html(): string | null;
-  text(): string;
-}): string {
+export function elementText(
+  el: {
+    html(): string | null;
+    text(): string;
+  },
+  options: { paragraphs?: boolean } = {},
+): string {
   const inner = el.html();
+  if (options.paragraphs && inner) {
+    return htmlToReadableText(inner, { paragraphs: true })
+      .replaceAll(ZERO_WIDTH_RE, "")
+      .trim();
+  }
   const text = inner ? htmlToReadableText(inner) : el.text();
   return text.replaceAll(ZERO_WIDTH_RE, "").replaceAll(/\s+/g, " ").trim();
 }
+
+/**
+ * Fields read with their paragraphs kept (#1617). A biography is prose a
+ * reader reads, set in paragraphs on the page; every other field is a value
+ * — a name, a phone number, a link — and stays on one line.
+ */
+const PARAGRAPH_FIELDS = new Set(["bio"]);
 
 @Injectable()
 export class DetailCrawlerService {
@@ -833,7 +848,10 @@ Respond with ONLY valid JSON, no explanation. Example:
     if (field.includes("website") || field.includes("url")) {
       return el.first().attr("href") ?? elementText(el.first());
     }
-    return elementText(el.first()) || undefined;
+    return (
+      elementText(el.first(), { paragraphs: PARAGRAPH_FIELDS.has(field) }) ||
+      undefined
+    );
   }
 
   /**

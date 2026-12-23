@@ -66,7 +66,17 @@ describe('generator provenance write-through (#1149)', () => {
       // #1281: providers report the digest of the weights behind the tag.
       getModelDigest: jest.fn().mockResolvedValue('it-digest'),
       generate: jest.fn().mockResolvedValue({
-        text: '{"bio":"Jane Smith represents District 5.","claims":[]}',
+        // D7 (#1617): a bio is kept only when it says more than the card.
+        text: JSON.stringify({
+          bio: 'Jane Smith represents District 5. She chairs the budget committee.',
+          claims: [
+            { sentence: 'Jane Smith represents District 5.', origin: 'source' },
+            {
+              sentence: 'She chairs the budget committee.',
+              origin: 'training',
+            },
+          ],
+        }),
       }),
     } as unknown as ILLMProvider;
 
@@ -100,7 +110,9 @@ describe('generator provenance write-through (#1149)', () => {
       },
     });
 
-    expect(row?.bio).toBe('Jane Smith represents District 5.');
+    expect(row?.bio).toBe(
+      'Jane Smith represents District 5. She chairs the budget committee.',
+    );
     expect(row?.bioSource).toBe('ai-generated');
     // The acceptance criterion, verbatim: non-null hash + model on the row.
     expect(row?.bioPromptHash).toBe('sha256-of-the-published-prompt');

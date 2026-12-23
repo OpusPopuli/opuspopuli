@@ -160,3 +160,69 @@ describe("htmlToReadableText", () => {
     expect(htmlToReadableText("")).toBe("");
   });
 });
+
+describe("htmlToReadableText with paragraphs (#1617)", () => {
+  const page =
+    "<h1>Biography of Lynda Hopkins</h1>\n" +
+    "<p>Organic farmer.\n   After graduating from <a href='/x'>Stanford</a>, she\n moved here.</p>" +
+    "<div><div><p>She has served\nsince 2016.</p></div></div>" +
+    "<ul><li>Farm Trails</li><li>Sonoma West</li></ul>Line one<br/>Line two";
+
+  it("keeps each block as a paragraph, separated by one blank line", () => {
+    expect(htmlToReadableText(page, { paragraphs: true })).toBe(
+      [
+        "Biography of Lynda Hopkins",
+        "Organic farmer. After graduating from Stanford, she moved here.",
+        "She has served since 2016.",
+        "\u2022 Farm Trails",
+        "\u2022 Sonoma West",
+        "Line one",
+        "Line two",
+      ].join("\n\n"),
+    );
+  });
+
+  it("collapses nested block edges to one break, with none at either end", () => {
+    expect(
+      htmlToReadableText(
+        "<div><div><p>A.</p></div></div><div><p>B.</p></div>",
+        {
+          paragraphs: true,
+        },
+      ),
+    ).toBe("A.\n\nB.");
+  });
+
+  it("leaves the default output as it was", () => {
+    expect(htmlToReadableText("<p>A.</p>\n<p>B.</p>")).toBe("A.\nB.");
+  });
+
+  it("drops an empty list item rather than leaving a bare marker", () => {
+    expect(
+      htmlToReadableText(
+        "<p>Lynda brings:</p><ul><li></li><li>Foresight</li></ul>",
+        {
+          paragraphs: true,
+        },
+      ),
+    ).toBe("Lynda brings:\n\n\u2022 Foresight");
+  });
+
+  it("keeps a list item whose text sits in its own block an item", () => {
+    expect(
+      htmlToReadableText(
+        "<ul><li><p>Chair, Budget</p></li><li><div><p>Member</p></div></li><li></li></ul><p>She farms.</p>",
+        { paragraphs: true },
+      ),
+    ).toBe("\u2022 Chair, Budget\n\n\u2022 Member\n\nShe farms.");
+  });
+
+  it("closes the gap an inline tag leaves before punctuation", () => {
+    expect(
+      htmlToReadableText(
+        "<p>Director of <a>Farm Trails</a> , then <b>Farm to Pantry</b>.</p>",
+        { paragraphs: true },
+      ),
+    ).toBe("Director of Farm Trails, then Farm to Pantry.");
+  });
+});
