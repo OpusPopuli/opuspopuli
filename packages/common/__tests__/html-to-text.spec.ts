@@ -208,6 +208,15 @@ describe("htmlToReadableText with paragraphs (#1617)", () => {
     ).toBe("Lynda brings:\n\n\u2022 Foresight");
   });
 
+  it("keeps a list item whose text sits in its own block an item", () => {
+    expect(
+      htmlToReadableText(
+        "<ul><li><p>Chair, Budget</p></li><li><div><p>Member</p></div></li><li></li></ul><p>She farms.</p>",
+        { paragraphs: true },
+      ),
+    ).toBe("\u2022 Chair, Budget\n\n\u2022 Member\n\nShe farms.");
+  });
+
   it("closes the gap an inline tag leaves before punctuation", () => {
     expect(
       htmlToReadableText(

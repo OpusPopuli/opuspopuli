@@ -87,8 +87,13 @@ const BLOCK_EDGE_RE =
 /** Marks a paragraph edge until whitespace is collapsed. */
 const PARAGRAPH_MARK = "\u2029";
 
-/** A list item's opening tag, for {@link HtmlToTextOptions.paragraphs}. */
-const LIST_ITEM_RE = /<li\b[^>]*>/gi;
+/**
+ * A list item's opening tag, for {@link HtmlToTextOptions.paragraphs}, with
+ * any block tags that open with it: in `<li><p>Chair</p></li>` the `<p>` is
+ * the item's own text, not a paragraph after an empty item.
+ */
+const LIST_ITEM_RE =
+  /<li\b[^>]*>(?:\s*<(?:p|div|h[1-6]|section|article|blockquote|figure|aside)\b[^>]*>)*/gi;
 
 /**
  * Opens each list item's paragraph, so a list stays a list: without it,
