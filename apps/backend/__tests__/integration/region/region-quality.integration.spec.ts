@@ -327,11 +327,13 @@ describe('region quality facts (#1617, real DB)', () => {
       finishedAt: Date,
       entries: Record<string, unknown>[],
       dataTypes = ['meetings'],
+      regionId: string | null = null,
     ) {
       const row = await db.pipelineJob.create({
         data: {
-          bullmqJobId: `job-${finishedAt.getTime()}`,
+          bullmqJobId: `job-${finishedAt.getTime()}-${regionId ?? 'all'}`,
           triggerSource: 'cron',
+          regionId,
           dataTypes,
           status: 'succeeded',
           finishedAt,
@@ -352,13 +354,22 @@ describe('region quality facts (#1617, real DB)', () => {
       for (const n of [1, 2, 3, 4]) {
         await meeting(`m-${n}`, day(-n * 7), true);
       }
-      // The newest earlier total for this county is 10; the older 4, the
-      // other county's 99 and this job's own entry are not it.
+      // The newest earlier total for this county is 10, from its own cron
+      // job; the older 4, the other county's 99, a job run for another
+      // region and this job's own entry are not it.
       await finishedJob(day(-30), [meetingsEntry(COUNTY, 4)]);
-      await finishedJob(day(-2), [
-        meetingsEntry('other-county', 99),
-        meetingsEntry(COUNTY, 10),
-      ]);
+      await finishedJob(
+        day(-1),
+        [meetingsEntry(COUNTY, 77)],
+        ['meetings'],
+        'other-county',
+      );
+      await finishedJob(
+        day(-2),
+        [meetingsEntry('other-county', 99), meetingsEntry(COUNTY, 10)],
+        ['meetings'],
+        COUNTY,
+      );
       await finishedJob(day(-1), [meetingsEntry(COUNTY)]);
       await finishedJob(
         day(-1),

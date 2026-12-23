@@ -147,7 +147,9 @@ export class QualityAggregatesService {
   /**
    * The region's last checked meetings sync, read from its job's result,
    * so the drop check needs no table of its own. Skips the given job: a
-   * sync being checked is not its own previous one.
+   * sync being checked is not its own previous one. Only the region's own
+   * jobs and all-region ones are read, on the region_id index, so the
+   * lookup does not grow with every other region's history.
    */
   async lastMeetingsCheck(
     regionId: string,
@@ -164,6 +166,7 @@ export class QualityAggregatesService {
                  CASE WHEN jsonb_typeof(j.result) = 'array'
                       THEN j.result ELSE '[]'::jsonb END) r
          WHERE j.id <> ${excludeJobId ?? ''}
+           AND (j.region_id = ${regionId} OR j.region_id IS NULL)
            AND ${DataType.MEETINGS} = ANY(j.data_types)
            AND j.finished_at IS NOT NULL
            AND r->>'regionId' = ${regionId}
