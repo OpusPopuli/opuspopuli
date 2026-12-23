@@ -39,6 +39,13 @@ describe('RegionQualityResolver', () => {
     expect(scorecards.scorecards).toHaveBeenCalledWith(undefined);
   });
 
+  it('answers every enabled region’s when the id is sent as null', async () => {
+    const { resolver: r, scorecards } = resolver();
+
+    expect(await r.regionQualityScorecard(null)).toEqual([card]);
+    expect(scorecards.scorecards).toHaveBeenCalledWith(undefined);
+  });
+
   it('answers none for an id longer than any region’s, without a query', async () => {
     const { resolver: r, scorecards } = resolver();
 

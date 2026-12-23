@@ -27,9 +27,10 @@ export class RegionQualityResolver {
   @Extensions({ complexity: 100 })
   async regionQualityScorecard(
     @Args('regionId', { type: () => String, nullable: true })
-    regionId?: string,
+    regionId?: string | null,
   ): Promise<RegionQualityScorecardModel[]> {
-    if (regionId !== undefined && regionId.length > MAX_REGION_ID_LENGTH) {
+    // An explicit null, as the guide's all-regions call sends, means omitted.
+    if (regionId != null && regionId.length > MAX_REGION_ID_LENGTH) {
       return [];
     }
     return (await this.scorecards.scorecards(
