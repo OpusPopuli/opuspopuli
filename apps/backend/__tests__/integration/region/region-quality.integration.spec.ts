@@ -258,8 +258,9 @@ describe('region quality facts (#1617, real DB)', () => {
       false,
     );
     expect([...facts!.declarations.gaps]).toEqual(['representatives:photos']);
+    // Compiled as the sync compiles them, for a bio that keeps paragraphs.
     expect(facts!.bioNoisePatterns?.map(String)).toEqual([
-      '/^Latest Updates/i',
+      String.raw`/^Latest\s+Updates/is`,
     ]);
   });
 
