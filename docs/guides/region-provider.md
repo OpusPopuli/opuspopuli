@@ -240,6 +240,7 @@ query RegionQualityScorecard($regionId: String) {
   regionQualityScorecard(regionId: $regionId) {
     regionId
     passesGate
+    error
     areas {
       area
       status
@@ -256,7 +257,7 @@ Pass the plugin name, such as `"california-san-mateo"`, or `null` for every enab
 - Each finding is `PASS`, `WARN` or `FAIL`, against the threshold in [`quality/thresholds.ts`](../../apps/backend/src/apps/region/src/domains/quality/thresholds.ts). That file also gives each threshold's reason and the UAT figure it came from. Some checks apply only to counties, such as seats counted against the districts that have shapes.
 - `explainedBy` names the config declaration that accounts for a finding, such as `representatives:bio` or `campaign_finance:unavailable`. An explained finding still appears, so a reader can see what is missing and why.
 - `sampleIds` lists record ids, never names, so a scorecard can be pasted into a PR.
-- **The gate:** `passesGate` is `true` when no `FAIL` is left unexplained. A `WARN` never blocks, but say in the PR why it's there.
+- **The gate:** `passesGate` is `true` when no `FAIL` is left unexplained. A `WARN` never blocks, but say in the PR why it's there. A region the scorecard could not compute has an `error`, no areas, and does not pass; the region service log names the cause.
 - Each sync also runs the checks for the areas it changed and records them on its job, as `qualityFindings` in `pipeline_jobs.result`. A sync that loses data says so on the job that lost it. The meetings-count drop compares one sync with the one before it, so it comes only from there; the scorecard shows the last meetings sync's finding.
 
 **Clearing a `FAIL`**

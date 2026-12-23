@@ -63,6 +63,7 @@ describe('hasContact', () => {
     [{ email: '  ' }, false],
     [{}, false],
     [null, false],
+    [{ offices: { phone: '555-0100' } }, false],
   ])('%j → %p', (contactInfo, expected) => {
     expect(hasContact(contactInfo)).toBe(expected);
   });

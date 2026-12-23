@@ -1,5 +1,5 @@
 $kind: http-request
-description: "A region's data against the quality bar (#1617): every enabled region when regionId is null, or one region by plugin name. passesGate is the rollout gate: no FAIL left unexplained by a declared gap or unavailable source. WARN never blocks. Findings carry record ids only. Admin only."
+description: "A region's data against the quality bar (#1617): every enabled region when regionId is null, or one region by plugin name. passesGate is the rollout gate: no FAIL left unexplained by a declared gap or unavailable source. WARN never blocks. A region that could not be scored carries an error and does not pass. Findings carry record ids only. Admin only."
 url: "{{gateway_url}}/api"
 method: POST
 headers:
@@ -15,6 +15,7 @@ body:
           isCounty
           checkedAt
           passesGate
+          error
           areas {
             area
             status

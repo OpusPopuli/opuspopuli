@@ -1,9 +1,11 @@
+import { Logger } from '@nestjs/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import type { QualityFinding, RegionQualityFacts } from './checks';
 import { QualityAggregatesService } from './quality-aggregates.service';
 import {
   AREAS,
   QualityScorecardService,
+  UNSCORED_ERROR,
   byArea,
   worstStatus,
 } from './quality-scorecard.service';
@@ -97,9 +99,10 @@ describe('QualityScorecardService.scorecards', () => {
   ) {
     const db = { regionPlugin: { findMany: jest.fn(async () => plugins) } };
     const aggregates = {
-      factsFor: jest.fn(async (regionId: string) =>
-        regionId === 'gone' ? null : emptyState(regionId),
-      ),
+      factsFor: jest.fn(async (regionId: string) => {
+        if (regionId === 'broken') throw new Error('bad row');
+        return regionId === 'gone' ? null : emptyState(regionId);
+      }),
       lastMeetingsCheck: jest.fn(async () =>
         countFinding ? { meetingTotal: 3, countFinding } : null,
       ),
@@ -157,5 +160,32 @@ describe('QualityScorecardService.scorecards', () => {
     const { service } = setup([{ name: 'gone', displayName: 'Gone' }]);
 
     expect(await service.scorecards(undefined, NOW)).toEqual([]);
+  });
+
+  it('lists a region it cannot score as failing, and still scores the rest', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    const { service } = setup([
+      { name: 'broken', displayName: 'Broken' },
+      { name: 'state', displayName: 'State' },
+    ]);
+
+    const cards = await service.scorecards(undefined, NOW);
+
+    expect(cards.map((c) => c.regionId)).toEqual(['broken', 'state']);
+    expect(cards[0]).toEqual({
+      regionId: 'broken',
+      regionName: 'Broken',
+      isCounty: false,
+      checkedAt: NOW,
+      passesGate: false,
+      areas: [],
+      error: UNSCORED_ERROR,
+    });
+    expect(cards[1].error).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      { regionId: 'broken', err: 'bad row' },
+      expect.any(String),
+    );
+    warn.mockRestore();
   });
 });

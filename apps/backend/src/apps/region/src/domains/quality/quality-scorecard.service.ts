@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { DbService } from '@opuspopuli/relationaldb-provider';
 import {
   isUnexplainedFail,
@@ -44,7 +44,13 @@ export interface Scorecard {
   checkedAt: Date;
   passesGate: boolean;
   areas: ScorecardArea[];
+  /** Set when the region could not be scored; it then never passes. */
+  error?: string;
 }
+
+/** What an operator sees for a region that could not be scored. */
+export const UNSCORED_ERROR =
+  'The scorecard could not be computed for this region; the region service log names the cause.';
 
 /** The worst status among the findings; PASS when there are none. */
 export function worstStatus(
@@ -71,6 +77,8 @@ export function byArea(findings: readonly QualityFinding[]): ScorecardArea[] {
 
 @Injectable()
 export class QualityScorecardService {
+  private readonly logger = new Logger(QualityScorecardService.name);
+
   constructor(
     private readonly aggregates: QualityAggregatesService,
     private readonly db: DbService,
@@ -78,7 +86,9 @@ export class QualityScorecardService {
 
   /**
    * One region's scorecard, or every enabled region's when none is named.
-   * A region with no plugin has none.
+   * A region with no plugin has none. A region that cannot be scored is
+   * listed as failing the gate, so it neither passes unseen nor hides the
+   * others.
    */
   async scorecards(regionId?: string, now = new Date()): Promise<Scorecard[]> {
     const plugins = await this.db.regionPlugin.findMany({
@@ -88,7 +98,13 @@ export class QualityScorecardService {
     });
     const cards: Scorecard[] = [];
     for (const plugin of plugins) {
-      const card = await this.scorecard(plugin.name, plugin.displayName, now);
+      const card = await this.scorecard(
+        plugin.name,
+        plugin.displayName,
+        now,
+      ).catch((error: unknown) =>
+        this.unscored(plugin.name, plugin.displayName, now, error),
+      );
       if (card) cards.push(card);
     }
     return cards;
@@ -115,6 +131,27 @@ export class QualityScorecardService {
       checkedAt: now,
       passesGate: !findings.some(isUnexplainedFail),
       areas: byArea(findings),
+    };
+  }
+
+  private unscored(
+    regionId: string,
+    regionName: string,
+    now: Date,
+    error: unknown,
+  ): Scorecard {
+    this.logger.warn(
+      { regionId, err: (error as Error)?.message },
+      'Region scorecard could not be computed',
+    );
+    return {
+      regionId,
+      regionName,
+      isCounty: false,
+      checkedAt: now,
+      passesGate: false,
+      areas: [],
+      error: UNSCORED_ERROR,
     };
   }
 }

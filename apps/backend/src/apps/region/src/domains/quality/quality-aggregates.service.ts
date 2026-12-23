@@ -80,7 +80,9 @@ export function hasContact(contactInfo: unknown): boolean {
   return (
     filled(info.email) ||
     filled(info.website) ||
-    (info.offices ?? []).some((o) => filled(o?.phone))
+    (Array.isArray(info.offices) ? info.offices : []).some((o) =>
+      filled(o?.phone),
+    )
   );
 }
 

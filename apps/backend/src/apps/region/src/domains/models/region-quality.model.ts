@@ -98,4 +98,11 @@ export class RegionQualityScorecardModel {
 
   @Field(() => [QualityAreaModel])
   areas!: QualityAreaModel[];
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'Set when the region could not be scored. It then has no areas and does not pass the gate.',
+  })
+  error?: string | null;
 }
