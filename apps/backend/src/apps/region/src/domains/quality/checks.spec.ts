@@ -491,6 +491,20 @@ describe('explanations (D4)', () => {
     expect(isUnexplainedFail(finding)).toBe(false);
   });
 
+  it('explains a held district with no shape once, by its districtBoundaries gap', () => {
+    const facts = healthyCounty({
+      declarations: gaps('representatives:districtBoundaries'),
+    });
+    facts.districts![4].hasShape = false;
+
+    const finding = only(facts);
+    expect(finding).toMatchObject({
+      checkId: 'boundaries.district-shapes',
+      explainedBy: 'representatives:districtBoundaries',
+    });
+    expect(isUnexplainedFail(finding)).toBe(false);
+  });
+
   it('explains missing photos by a declared photos gap', () => {
     const facts = healthyCounty({
       declarations: gaps('representatives:photos'),

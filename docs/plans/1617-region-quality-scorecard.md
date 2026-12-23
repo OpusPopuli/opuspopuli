@@ -49,7 +49,7 @@ data, and its fact check drops the rest, so with no source biography it can only
 |---|---|---|
 | D1 | One check registry. Each check is a pure function over per-region aggregates, returning a finding: check id, data type, `PASS`/`WARN`/`FAIL`, measured value, threshold, sample record ids | The per-sync warning and the scorecard can never disagree |
 | D2 | All thresholds in one file, each with its reason and the UAT measurement it came from | Issue principle |
-| D3 | Seat count = the number of the county's supervisorial districts with shapes. No new config field | No per-region code or data |
+| D3 | Seat count = the number of the county's supervisorial districts with shapes. No new config field. *Refined 2026-12-22 (review):* members are counted on those seats only, so a held district with no shape fails `boundaries.district-shapes` alone, which its `districtBoundaries` gap explains | No per-region code or data |
 | D4 | A `FAIL` covered by a declared gap or unavailable source (#1600) is **explained**. The rollout gate is "no unexplained FAIL"; `WARN` never blocks | Honest gaps pass; silent ones don't |
 | D5 | Checks never block a write. Findings go to `pipeline_jobs.result.qualityFindings`, a metric per check, and logs with record ids only | Issue principles; log hygiene (#1510) |
 | D6 | The scorecard is an admin GraphQL query, run from Postman like the syncs. No page | Internal tooling |

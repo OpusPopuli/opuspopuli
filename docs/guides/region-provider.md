@@ -268,7 +268,7 @@ A finding is explained only by these declarations:
 
 | Check | Explained by |
 |---|---|
-| `representatives.members` | every representatives source `unavailable` |
+| `representatives.members` | every representatives source `unavailable`. It counts members on districts that have a shape, so a district with no shape is `boundaries.district-shapes`' finding alone |
 | `representatives.districts` | every representatives source `unavailable`, or a `districtBoundaries` gap |
 | `boundaries.district-map`, `boundaries.district-shapes` | a `districtBoundaries` gap on a representatives source |
 | `representatives.photos` | `unavailable`, or a `photos` gap |

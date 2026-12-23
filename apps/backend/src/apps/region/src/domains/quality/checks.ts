@@ -241,24 +241,39 @@ export function districtKey(value: string | null): string | null {
   return digits ? String(Number(digits[1])) : text.toLowerCase();
 }
 
-function seatsWithShape(facts: RegionQualityFacts): number {
-  return (facts.districts ?? []).filter((d) => d.hasShape).length;
-}
-
-/** Members against seats: the county map's districts, or at least one. */
+/**
+ * Members against seats: the county map's districts, or at least one.
+ *
+ * Seats are the districts with a shape (D3), and members are counted the
+ * same way, on those seats only: a district with no shape is
+ * district-shapes' finding, explained by a districtBoundaries gap, and
+ * must not fail this check too where no gap can explain it.
+ */
 function checkMembers(facts: RegionQualityFacts): Measured[] {
-  const members = facts.members.length;
   if (!facts.districts) {
+    const members = facts.members.length;
     if (!facts.isCounty && !facts.readable.has('representatives')) return [];
     return [result(members === 0, 'FAIL', members, 1)];
   }
-  const seats = seatsWithShape(facts);
-  if (seats === 0) return []; // boundaries.loaded reports an empty map
-  const seated = new Set(facts.members.map((m) => districtKey(m.district)));
-  const empty = facts.districts
+  const shaped = facts.districts.filter((d) => d.hasShape);
+  if (shaped.length === 0) return []; // boundaries.loaded reports an empty map
+  const seatKeys = new Set(shaped.map((d) => districtKey(d.district)));
+  const onSeats = facts.members.filter((m) =>
+    seatKeys.has(districtKey(m.district)),
+  );
+  const seated = new Set(onSeats.map((m) => districtKey(m.district)));
+  const empty = shaped
     .filter((d) => !seated.has(districtKey(d.district)))
     .map((d) => d.id);
-  return [result(members !== seats, 'FAIL', members, seats, empty)];
+  return [
+    result(
+      onSeats.length !== shaped.length,
+      'FAIL',
+      onSeats.length,
+      shaped.length,
+      empty,
+    ),
+  ];
 }
 
 /** Every member holds a district the county's map has (#1611, #1136). */
