@@ -213,8 +213,14 @@ describe('representatives Phase B (real database)', () => {
     it('stamps a legacy bio through the real columns, after which nothing is stale', async () => {
       await create({
         name: 'Jane Smith',
-        bio: 'Jane Smith represents District 3.',
+        bio: 'Jane Smith represents District 3. She chairs the budget committee.',
         bioSource: 'ai-generated',
+        // D7 (#1617): one that says more than the card; a card-only one is
+        // stale however it is stamped (below).
+        bioClaims: [
+          { sentence: 'Jane Smith represents District 3.', origin: 'source' },
+          { sentence: 'She chairs the budget committee.', origin: 'training' },
+        ],
         bioPromptHash: PROMPT_HASH,
         bioLlmDigest: DIGEST,
       });
@@ -238,6 +244,28 @@ describe('representatives Phase B (real database)', () => {
       const second = await service.selectStale('California', 'california');
       expect([second.pending.length, second.current]).toEqual([0, 1]);
       expect(model.generate).not.toHaveBeenCalled();
+    });
+
+    it('never counts a legacy card-only bio as current (D7, #1617)', async () => {
+      await create({
+        name: 'Jane Smith',
+        bio: 'Jane Smith represents District 3.',
+        bioSource: 'ai-generated',
+        bioClaims: [
+          { sentence: 'Jane Smith represents District 3.', origin: 'source' },
+        ],
+        bioPromptHash: PROMPT_HASH,
+        bioLlmDigest: DIGEST,
+      });
+      const service = new BioGeneratorService(
+        undefined,
+        promptClient(),
+        llm('unused'),
+        db,
+      );
+
+      const stale = await service.selectStale('California', 'california');
+      expect([stale.pending.length, stale.current]).toEqual([1, 0]);
     });
   });
 
@@ -336,7 +364,21 @@ describe('representatives Phase B (real database)', () => {
       const { cache, query } = fresh();
 
       const during = await syncWithReadBetween(
-        '{ "bio": "Test Member represents Assembly District 5.", "wordCount": 6, "claims": [] }',
+        JSON.stringify({
+          bio: 'Test Member represents Assembly District 5. She chairs the budget committee.',
+          wordCount: 11,
+          // D7 (#1617): kept only because it says more than the card.
+          claims: [
+            {
+              sentence: 'Test Member represents Assembly District 5.',
+              origin: 'source',
+            },
+            {
+              sentence: 'She chairs the budget committee.',
+              origin: 'training',
+            },
+          ],
+        }),
         query,
         cache,
       );
@@ -344,7 +386,7 @@ describe('representatives Phase B (real database)', () => {
       expect(during ?? null).toBeNull();
       const after = await query.getRepresentatives(0, 10);
       expect(after.items[0].bio).toBe(
-        'Test Member represents Assembly District 5.',
+        'Test Member represents Assembly District 5. She chairs the budget committee.',
       );
     });
 
