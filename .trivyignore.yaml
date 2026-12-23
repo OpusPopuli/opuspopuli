@@ -89,3 +89,27 @@ vulnerabilities:
   # Remove this entry, and the GHSA from `ignoreGhsas`, when cheerio moves
   # to parse5 8.
   - id: CVE-2026-133245
+
+  # domutils, two advisories published 2026-12-22, both HIGH, fixed only in
+  # domutils 4.1.0. pnpm audit knows them as GHSA-42h4-gpjh-8xhf and
+  # GHSA-67qx-9g9r-35qr, suppressed in `auditConfig.ignoreGhsas`. Accepted
+  # 2026-12-22 by the repository owner.
+  #
+  # Unfixable for us, as parse5 above: domutils 4 is ESM-only, cheerio 1.2.0
+  # (latest) and css-select require domutils ^3, and no patched 3.x exists.
+  #
+  # CVE-2026-145165, excessive CPU in removeSubsets() on a deeply nested or
+  # wide document: reachable, through css-select when cheerio runs a
+  # selector over several elements, which the region sync's scrapes do. The
+  # same exposure as parse5: only the government sources declared in region
+  # config reach it, and the worst case is a hostile or compromised page
+  # stalling that one scrape job. No data exposure.
+  #
+  # CVE-2026-145164, media objects multiplied in getFeed(): not reachable.
+  # Only htmlparser2's feed parsing calls it, and nothing here parses feeds
+  # with htmlparser2 (the personalized feed's getFeed is our own method).
+  #
+  # Remove both entries, and the GHSAs from `ignoreGhsas`, when cheerio moves
+  # to domutils 4.
+  - id: CVE-2026-145165
+  - id: CVE-2026-145164
