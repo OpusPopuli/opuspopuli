@@ -1,5 +1,5 @@
 $kind: http-request
-description: Sync Board of Supervisors for all 58 enabled CA county sub-regions. Saves sync_job_id.
+description: Sync the Board of Supervisors for every enabled county sub-region. Leave regionId out; a regionId here names one county (see Single County), and "california" names none, so the job succeeds having synced nothing. Saves sync_job_id.
 url: "{{gateway_url}}/api"
 method: POST
 headers:
@@ -21,7 +21,6 @@ body:
     variables: |-
       {
         "dataTypes": ["REPRESENTATIVES"],
-        "regionId": "california",
         "depth": "COUNTY",
         "maxReps": 3
       }
