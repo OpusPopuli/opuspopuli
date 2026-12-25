@@ -35,6 +35,11 @@ import {
   deleteNestedValue,
   setNestedValue,
 } from "../extraction/nested-path.js";
+import {
+  applyExclusions,
+  compileExclusions,
+  resolveCalendarPlaceholders,
+} from "./api-source-rules.js";
 
 /** Maximum pages to fetch in a single pipeline run (safety limit) */
 const MAX_PAGES = 10;
@@ -107,6 +112,11 @@ export class ApiIngestHandler {
 
     try {
       const apiKey = this.resolveApiKey(api);
+      // Compiled and resolved inside the try: an invalid pattern or a missing
+      // timezone fails this source with its message, not the whole sync.
+      const exclusions = compileExclusions(api.excludeRecords);
+      const { baseUrl, requestApi } = this.resolveRequest(source.url, api);
+      let excludedTotal = 0;
 
       if (onBatch) {
         // Streaming mode: map and flush each page via callback.
@@ -115,11 +125,16 @@ export class ApiIngestHandler {
 
         try {
           await this.fetchAllPages(
-            source.url,
-            api,
+            baseUrl,
+            requestApi,
             apiKey,
             warnings,
-            async (rawPageItems, pageIndex) => {
+            async (fetchedPageItems, pageIndex) => {
+              const { kept: rawPageItems, excluded } = applyExclusions(
+                fetchedPageItems,
+                exclusions,
+              );
+              excludedTotal += excluded;
               // Apply per-page transformations before domain mapping.
               for (const item of rawPageItems) {
                 this.applyFieldTransforms(item, api, warnings);
@@ -169,6 +184,7 @@ export class ApiIngestHandler {
           });
         }
 
+        this.reportExclusions(excludedTotal, warnings);
         this.logger.log(`Streamed ${totalItems} items from API ${source.url}`);
 
         return {
@@ -183,12 +199,18 @@ export class ApiIngestHandler {
       }
 
       // Non-streaming (accumulation) mode — original behavior preserved.
-      const allItems = await this.fetchAllPages(
-        source.url,
-        api,
+      const fetchedItems = await this.fetchAllPages(
+        baseUrl,
+        requestApi,
         apiKey,
         warnings,
       );
+      const { kept: allItems, excluded } = applyExclusions(
+        fetchedItems,
+        exclusions,
+      );
+      excludedTotal += excluded;
+      this.reportExclusions(excludedTotal, warnings);
 
       this.logger.log(
         `Fetched ${allItems.length} items from API ${source.url}`,
@@ -238,6 +260,41 @@ export class ApiIngestHandler {
       });
       return buildFailureResult<T>(error, warnings, errors, pipelineStart);
     }
+  }
+
+  /**
+   * Resolve `${year}`/`${previousYear}` in the URL and query values (#1630).
+   *
+   * Once per run, on the run's own clock, so every page of one run asks for
+   * the same year, and the next run, after New Year, asks for the new one.
+   * `${stateCode}` was resolved at plugin load and is not touched here.
+   */
+  private resolveRequest(
+    url: string,
+    api: ApiSourceConfig,
+  ): { baseUrl: string; requestApi: ApiSourceConfig } {
+    const now = new Date();
+    const baseUrl = resolveCalendarPlaceholders(url, api.timezone, now);
+    if (!api.queryParams) return { baseUrl, requestApi: api };
+    const queryParams = Object.fromEntries(
+      Object.entries(api.queryParams).map(([key, value]) => [
+        key,
+        resolveCalendarPlaceholders(value, api.timezone, now),
+      ]),
+    );
+    return { baseUrl, requestApi: { ...api, queryParams } };
+  }
+
+  /**
+   * Report how many records `excludeRecords` dropped, as a count only: the
+   * total is what shows an over-broad pattern, and record content stays out
+   * of the log.
+   */
+  private reportExclusions(excluded: number, warnings: string[]): void {
+    if (excluded === 0) return;
+    const message = `Excluded ${excluded} record(s) matching excludeRecords`;
+    this.logger.log(message);
+    warnings.push(message);
   }
 
   /**

@@ -467,6 +467,8 @@ Otherwise the load runs and the per-row tally lives on `counts` (`existing`, `up
 | `pagination` | `ApiPaginationConfig` | No | Pagination strategy |
 | `resultsPath` | `string` | No | JSON path to items array (e.g., `"results"`, `"data.items"`) |
 | `queryParams` | `Record<string, string>` | No | Static query parameters appended to every request |
+| `excludeRecords` | `Record<string, string>` | No | Raw response field → regex; matching records are dropped before mapping, and the run reports how many (e.g. `{ "title": "^Test " }`) |
+| `timezone` | `string` | No | IANA zone that decides `${year}` / `${previousYear}`; required when either is used |
 
 ### ApiPaginationConfig Fields
 
@@ -754,6 +756,14 @@ Paginated REST API ingestion. Use for structured JSON APIs (e.g., FEC API).
 - API keys are resolved from environment variables at runtime
 - Extracts items from JSON responses using configurable `resultsPath`
 - No AI needed — the response schema is defined in the config
+- `${year}` and `${previousYear}` in `url` or `queryParams` resolve on every
+  run from the region's wall clock (`api.timezone`), so a per-year archive such
+  as PrimeGov's `ListArchivedMeetingsByCommitteeId?year=` stays current
+  across New Year without a config edit
+- `excludeRecords` drops records the API publishes but are not data, such as
+  PrimeGov's "Test … Meeting" placeholders. The count of skipped records is a
+  run warning, so a pattern that starts matching real records shows. An
+  invalid pattern fails the source.
 
 ### bulk_download
 
