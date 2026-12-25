@@ -1039,4 +1039,139 @@ describe("ApiIngestHandler", () => {
       expect(firstUrl).toContain("%24skip=0");
     });
   });
+
+  describe("excludeRecords (#1630)", () => {
+    const meetings = [
+      { id: 1, title: "Board of Supervisors - Regular Meeting" },
+      { id: 2, title: "Test Board of Supervisors Meeting" },
+    ];
+
+    it("drops matching records before mapping and reports the count", async () => {
+      (global.fetch as jest.Mock).mockResolvedValue(
+        mockFetchResponse({ results: meetings }),
+      );
+
+      const result = await handler.execute(
+        createSource({
+          api: { resultsPath: "results", excludeRecords: { title: "^Test " } },
+        }),
+        "california-santa-cruz",
+      );
+
+      expect(result.items).toEqual([meetings[0]]);
+      expect(result.warnings).toContain(
+        "Excluded 1 record(s) matching excludeRecords",
+      );
+    });
+
+    it("keeps paging past a page whose records are all excluded", async () => {
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce(
+          mockFetchResponse({
+            results: [
+              { id: 10, title: "Test one" },
+              { id: 11, title: "Test two" },
+            ],
+          }),
+        )
+        .mockResolvedValueOnce(
+          mockFetchResponse({ results: [{ id: 12, title: "Regular" }] }),
+        );
+      const batches: unknown[][] = [];
+
+      const result = await handler.execute(
+        createSource({
+          api: {
+            resultsPath: "results",
+            pagination: { type: "page", limit: 2 },
+            excludeRecords: { title: "^Test " },
+          },
+        }),
+        "california-santa-cruz",
+        async (items) => {
+          batches.push(items);
+        },
+      );
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(batches).toEqual([
+        [{ id: 12, title: "Regular", pipelineExecutionId: null }],
+      ]);
+      expect(result.itemCount).toBe(1);
+      expect(result.warnings).toContain(
+        "Excluded 2 record(s) matching excludeRecords",
+      );
+    });
+
+    it("fails the source on an invalid pattern without fetching", async () => {
+      const result = await handler.execute(
+        createSource({
+          api: { resultsPath: "results", excludeRecords: { title: "(" } },
+        }),
+        "california-santa-cruz",
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.errors.join(" ")).toContain("excludeRecords.title");
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("adds no warning when nothing is excluded", async () => {
+      (global.fetch as jest.Mock).mockResolvedValue(
+        mockFetchResponse({ results: [meetings[0]] }),
+      );
+
+      const result = await handler.execute(
+        createSource({
+          api: { resultsPath: "results", excludeRecords: { title: "^Test " } },
+        }),
+        "california-santa-cruz",
+      );
+
+      expect(result.warnings).toEqual([]);
+    });
+  });
+
+  describe("calendar placeholders (#1630)", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("resolves ${year} in the URL and ${previousYear} in a query value on the region's clock", async () => {
+      // 23:30 Pacific on New Year's Eve; UTC has already reached 2027.
+      jest.useFakeTimers({ now: new Date("2027-01-01T07:30:00Z") });
+      (global.fetch as jest.Mock).mockResolvedValue(
+        mockFetchResponse({ results: [] }),
+      );
+
+      await handler.execute(
+        createSource({
+          url: "https://example.primegov.com/api/v2/PublicPortal/ListArchivedMeetings?year=${year}",
+          api: {
+            resultsPath: "$",
+            timezone: "America/Los_Angeles",
+            queryParams: { since: "${previousYear}" },
+          },
+        }),
+        "california-santa-cruz",
+      );
+
+      const url = new URL((global.fetch as jest.Mock).mock.calls[0][0]);
+      expect(url.searchParams.get("year")).toBe("2026");
+      expect(url.searchParams.get("since")).toBe("2025");
+    });
+
+    it("fails the source when a placeholder has no timezone", async () => {
+      const result = await handler.execute(
+        createSource({
+          url: "https://example.primegov.com/meetings?year=${year}",
+        }),
+        "california-santa-cruz",
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.errors.join(" ")).toContain("api.timezone is required");
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
 });

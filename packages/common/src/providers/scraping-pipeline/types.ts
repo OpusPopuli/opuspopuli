@@ -1315,6 +1315,30 @@ export interface ApiSourceConfig {
    * reference an earlier one. Reordering keys changes behaviour.
    */
   compositeFields?: Record<string, string | CompositeFieldConfig>;
+  /**
+   * Records to drop before mapping: raw response field → regular expression.
+   * A record whose field matches is not mapped or stored (#1630).
+   *
+   * Patterns name the API's own fields, as the response has them: this runs
+   * before `fieldMappings`. A missing field does not match. Numbers and
+   * booleans are matched as their string form; objects and arrays never match.
+   *
+   *   { title: "^Test " }   // PrimeGov's placeholder meetings
+   *
+   * The run's total is reported as a warning so an over-broad pattern shows,
+   * and an invalid pattern fails the source rather than matching nothing.
+   */
+  excludeRecords?: Record<string, string>;
+  /**
+   * IANA zone (e.g. "America/Los_Angeles") whose wall-clock date decides
+   * `${year}` and `${previousYear}` in `url` and `queryParams` (#1630).
+   *
+   * Those placeholders are resolved on each request, not at plugin load,
+   * so a service that runs across New Year moves on with the calendar.
+   * Required when either is used: our containers run UTC, which reaches
+   * January 1 at 4 PM Pacific on December 31.
+   */
+  timezone?: string;
 }
 
 /**
