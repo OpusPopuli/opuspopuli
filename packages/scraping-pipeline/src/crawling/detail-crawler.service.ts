@@ -33,6 +33,7 @@ import {
 } from "@opuspopuli/common";
 import { ExtractionProvider } from "@opuspopuli/extraction-provider";
 import { extractStructuredArray } from "../extraction/structured-extractor.js";
+import { resolveDocumentUrl } from "../extraction/document-url.js";
 import { extractAgSummary } from "./ag-summary.js";
 import { titleAndSummaryMarkersOf } from "./document-markers.js";
 
@@ -318,6 +319,7 @@ export class DetailCrawlerService {
         source.dataType,
         failures,
         Boolean(source.detailFields),
+        detailUrl,
       );
       this.mergeContent(item, content);
     } catch (error) {
@@ -418,7 +420,7 @@ export class DetailCrawlerService {
       // leave the field silently unset.
       const extracted = Object.fromEntries(
         Object.entries(
-          this.extractContent(content, config.fields, failures),
+          this.extractContent(content, config.fields, failures, url),
         ).filter(
           ([, v]) => v !== undefined && v !== null && String(v).trim() !== "",
         ),
@@ -521,9 +523,10 @@ export class DetailCrawlerService {
     dataType: string,
     failures?: Map<string, SelectorFailure>,
     declared = false,
+    pageUrl?: string,
   ): Record<string, unknown> {
     if (Object.keys(plan).length > 0 && isHtml) {
-      const content = this.extractContent(pageContent, plan, failures);
+      const content = this.extractContent(pageContent, plan, failures, pageUrl);
       if (Object.keys(content).length > 0) {
         this.logger.debug(
           `Extracted fields: ${Object.keys(content).join(", ")}`,
@@ -769,6 +772,8 @@ Respond with ONLY valid JSON, no explanation. Example:
     html: string,
     plan: Record<string, string | StructuredFieldConfig>,
     failures?: Map<string, SelectorFailure>,
+    /** The page `html` came from, so a relative link it carries resolves (#1632). */
+    pageUrl?: string,
   ): Record<string, unknown> {
     const $ = cheerio.load(html);
     $("script, style, noscript, svg, iframe").remove();
@@ -781,7 +786,7 @@ Respond with ONLY valid JSON, no explanation. Example:
           // Structured array extraction
           result[field] = this.extractStructuredField($, config);
         } else if (typeof config === "string") {
-          const value = this.extractSimpleField($, field, config);
+          const value = this.extractSimpleField($, field, config, pageUrl);
           if (value) result[field] = value;
         }
       } catch (error) {
@@ -837,16 +842,26 @@ Respond with ONLY valid JSON, no explanation. Example:
     $: cheerio.CheerioAPI,
     field: string,
     rawSelector: string,
+    pageUrl?: string,
   ): string | undefined {
     const [selector, attrSpec] = rawSelector.split("|attr:");
     const el = $(selector);
     if (el.length === 0) return undefined;
 
+    // A link is stored absolute, resolved as the page means it (#1632): these
+    // fields have no url_resolve transform, so a site-relative portrait was
+    // stored relative and resolved against our own site.
     if (attrSpec) {
-      return el.first().attr(attrSpec);
+      const value = el.first().attr(attrSpec);
+      return value === undefined
+        ? undefined
+        : resolveDocumentUrl(value, attrSpec, $, pageUrl);
     }
     if (field.includes("website") || field.includes("url")) {
-      return el.first().attr("href") ?? elementText(el.first());
+      const href = el.first().attr("href");
+      return href === undefined
+        ? elementText(el.first())
+        : resolveDocumentUrl(href, "href", $, pageUrl);
     }
     return (
       elementText(el.first(), { paragraphs: PARAGRAPH_FIELDS.has(field) }) ||

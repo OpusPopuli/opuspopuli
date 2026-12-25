@@ -1163,4 +1163,69 @@ describe("DetailCrawlerService secondaryDetail", () => {
 
     expect(extraction.fetchWithRetry).toHaveBeenCalledTimes(1);
   });
+
+  // Santa Cruz County: each district page sets the portrait as
+  // src="/portals/0/County/BDS/…", which was stored relative and so resolved
+  // against our own site (#1632).
+  describe("relative links in detail fields (#1632)", () => {
+    const page =
+      "https://www.example-county.gov/Government/Board/District3.aspx";
+    const enrich = async (
+      html: string,
+      detailFields: Record<string, string>,
+    ) => {
+      const crawler = new DetailCrawlerService(
+        routingExtraction({ [page]: html }) as any,
+      );
+      const result = await crawler.enrichItems(
+        createRawResult([{ externalId: "sup-3", detailUrl: page }]),
+        createSource({
+          url: "https://www.example-county.gov/Government/Board/ContactUs.aspx",
+          dataType: DataType.REPRESENTATIVES,
+          detailFields,
+        }),
+        createMockLlm(),
+      );
+      return result.items[0];
+    };
+
+    it("stores a site-relative src absolute, against the page it came from", async () => {
+      const item = await enrich(
+        '<html><body><img class="bdmemberpic" src="/portals/0/County/BDS/Cummings.jpg"></body></html>',
+        { photoUrl: "img.bdmemberpic|attr:src" },
+      );
+      expect(item.photoUrl).toBe(
+        "https://www.example-county.gov/portals/0/County/BDS/Cummings.jpg",
+      );
+    });
+
+    it("resolves a page-relative href, and honours the page's <base href>", async () => {
+      const item = await enrich(
+        '<html><head><base href="https://cdn.example-county.gov/media/"></head>' +
+          '<body><img src="d3.png"><a class="site" href="about.aspx">About</a></body></html>',
+        { photoUrl: "img|attr:src", "contactInfo.website": "a.site|attr:href" },
+      );
+      expect(item.photoUrl).toBe("https://cdn.example-county.gov/media/d3.png");
+      expect((item.contactInfo as Record<string, unknown>).website).toBe(
+        "https://cdn.example-county.gov/media/about.aspx",
+      );
+    });
+
+    it("leaves absolute links, other schemes and non-URL attributes as written", async () => {
+      const item = await enrich(
+        '<html><body><img src="https://photos.example.org/a.jpg" alt="/not/a/link">' +
+          '<a class="mail" href="mailto:d3@example-county.gov">Email</a></body></html>',
+        {
+          photoUrl: "img|attr:src",
+          photoAlt: "img|attr:alt",
+          "contactInfo.email": "a.mail|attr:href",
+        },
+      );
+      expect(item.photoUrl).toBe("https://photos.example.org/a.jpg");
+      expect(item.photoAlt).toBe("/not/a/link");
+      expect((item.contactInfo as Record<string, unknown>).email).toBe(
+        "mailto:d3@example-county.gov",
+      );
+    });
+  });
 });
