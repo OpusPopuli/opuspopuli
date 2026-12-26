@@ -1,10 +1,12 @@
 import 'src/common/tracing'; // Must be first — OTel patches modules before they load
-import { setGlobalHttpPool } from '@opuspopuli/common';
+import { setGlobalHttpPool, installCrawlerIdentity } from '@opuspopuli/common';
 import { runService } from 'src/common/preflight';
 import { installStructuredLogger } from 'src/common/logging/logging-config';
 
 // First, before preflight: every line this process writes is redacted (#1510).
 installStructuredLogger('region-service');
+// Every outbound request names us, so a site can tell who we are (#1601).
+installCrawlerIdentity();
 
 // Configure the global undici dispatcher BEFORE any fetch calls fire.
 // Default undici headersTimeout is 300_000ms (5 min); civics-extraction

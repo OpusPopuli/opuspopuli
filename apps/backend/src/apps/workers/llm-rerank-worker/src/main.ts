@@ -1,5 +1,5 @@
 import 'src/common/tracing';
-import { setGlobalHttpPool } from '@opuspopuli/common';
+import { setGlobalHttpPool, installCrawlerIdentity } from '@opuspopuli/common';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { preflightAndLoad } from 'src/common/preflight';
@@ -7,6 +7,8 @@ import { installStructuredLogger } from 'src/common/logging/logging-config';
 
 // First, before preflight: every line this process writes is redacted (#1510).
 installStructuredLogger('llm-rerank-worker');
+// Every outbound request names us, so a site can tell who we are (#1601).
+installCrawlerIdentity();
 
 // Match region-worker: raise undici headersTimeout so slow Ollama
 // responses on large bill contexts don't cut off before our LLMError fires.

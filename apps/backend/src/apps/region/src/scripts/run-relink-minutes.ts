@@ -20,12 +20,15 @@
 
 import { NestFactory } from '@nestjs/core';
 import { installStructuredLogger } from '../../../../common/logging/logging-config';
+import { installCrawlerIdentity } from '@opuspopuli/common';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { LegislativeActionLinkerService } from '../domains/legislative-action-linker.service';
 
 async function main(): Promise<void> {
   installStructuredLogger('run-relink-minutes');
+  // Every outbound request names us, so a site can tell who we are (#1601).
+  installCrawlerIdentity();
   const logger = new Logger('run-relink-minutes');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['log', 'warn', 'error'],

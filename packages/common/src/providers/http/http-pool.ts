@@ -15,6 +15,7 @@ import {
   PooledFetch,
   DEFAULT_HTTP_POOL_CONFIG,
 } from "./types.js";
+import { identifyDispatcher } from "./crawler-identity.js";
 
 /**
  * HTTP Pool Manager
@@ -62,7 +63,10 @@ export class HttpPoolManager implements IHttpPoolManager {
       // Cast to avoid type conflict between different undici type packages
       const response = await fetch(url, {
         ...options,
-        dispatcher: this.agent as unknown as RequestInit["dispatcher"],
+        // With the crawler identity, once installed (#1601).
+        dispatcher: identifyDispatcher(
+          this.agent,
+        ) as unknown as RequestInit["dispatcher"],
       });
 
       return response;
@@ -253,7 +257,8 @@ export async function destroySharedHttpPool(): Promise<void> {
  */
 export function setGlobalHttpPool(config?: HttpPoolConfig): Agent {
   const pool = getSharedHttpPool(config);
-  setGlobalDispatcher(pool.getAgent());
+  // Keeps the crawler identity if it was installed first (#1601).
+  setGlobalDispatcher(identifyDispatcher(pool.getAgent()));
   return pool.getAgent();
 }
 

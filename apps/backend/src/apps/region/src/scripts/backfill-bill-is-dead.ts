@@ -20,6 +20,7 @@
 
 import { NestFactory } from '@nestjs/core';
 import { installStructuredLogger } from '../../../../common/logging/logging-config';
+import { installCrawlerIdentity } from '@opuspopuli/common';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { DbService } from '@opuspopuli/relationaldb-provider';
@@ -28,6 +29,8 @@ import { computeActiveCaSessionYears } from '../domains/bill-lifecycle';
 
 async function main(): Promise<void> {
   installStructuredLogger('backfill-bill-is-dead');
+  // Every outbound request names us, so a site can tell who we are (#1601).
+  installCrawlerIdentity();
   const logger = new Logger('backfill-bill-is-dead');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['log', 'warn', 'error'],

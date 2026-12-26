@@ -13,6 +13,9 @@
  *    scan finds exactly that (a personal-data field passed to a log, error or
  *    prompt), but reports it as medium, which the pre-push gate lets through.
  *    Here, any such finding outside tests and docs fails the suite.
+ *
+ * The same walk over entry points also pins #1601: each installs the crawler
+ * identity, so no process fetches the public web as an anonymous `node`.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -71,14 +74,22 @@ describe('log hygiene (#1510)', () => {
         const install = text.indexOf('installStructuredLogger(');
         expect(install).toBeGreaterThan(-1);
 
-        // Before preflight and Nest, or their lines go out raw.
+        // #1601: before anything fetches, every request names us.
+        const identity = text.indexOf('installCrawlerIdentity(');
+        expect(identity).toBeGreaterThan(-1);
+
+        // Before preflight and Nest, or their lines go out raw (and their
+        // fetches anonymous).
         for (const start of [
           'runService(',
           'preflightAndLoad(',
           'NestFactory.',
         ]) {
           const at = text.indexOf(start);
-          if (at > -1) expect(install).toBeLessThan(at);
+          if (at > -1) {
+            expect(install).toBeLessThan(at);
+            expect(identity).toBeLessThan(at);
+          }
         }
       },
     );

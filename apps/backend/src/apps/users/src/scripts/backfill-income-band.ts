@@ -55,6 +55,7 @@
 
 import { NestFactory } from '@nestjs/core';
 import { installStructuredLogger } from '../../../../common/logging/logging-config';
+import { installCrawlerIdentity } from '@opuspopuli/common';
 import { Logger } from '@nestjs/common';
 import { AppModule } from '../app.module';
 import { DbService } from '@opuspopuli/relationaldb-provider';
@@ -103,6 +104,8 @@ async function fetchBatch(
 
 async function main(): Promise<void> {
   installStructuredLogger('backfill-income-band');
+  // Every outbound request names us, so a site can tell who we are (#1601).
+  installCrawlerIdentity();
   const logger = new Logger('BackfillIncomeBand');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['log', 'warn', 'error'],

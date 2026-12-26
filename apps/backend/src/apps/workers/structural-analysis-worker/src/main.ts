@@ -3,9 +3,12 @@ import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { preflightAndLoad } from 'src/common/preflight';
 import { installStructuredLogger } from 'src/common/logging/logging-config';
+import { installCrawlerIdentity } from '@opuspopuli/common';
 
 // First, before preflight: every line this process writes is redacted (#1510).
 installStructuredLogger('structural-analysis-worker');
+// Every outbound request names us, so a site can tell who we are (#1601).
+installCrawlerIdentity();
 
 const logger = new Logger('StructuralAnalysisWorker');
 
