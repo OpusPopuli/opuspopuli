@@ -232,3 +232,35 @@ Date: April 5`;
     });
   });
 });
+
+describe("TextExtractorService date_parse misses (#1647)", () => {
+  it("keeps unreadable dates as text and reports them", () => {
+    const result = new TextExtractorService().extract(
+      "Hearing: A\nDate: April 5, 2026\n\nHearing: B\nDate: postponed",
+      {
+        itemDelimiter: "\\n\\n",
+        fieldMappings: [
+          { fieldName: "title", pattern: "Hearing:\\s*(.+)", required: true },
+          {
+            fieldName: "date",
+            pattern: "Date:\\s*(.+)",
+            transform: { type: "date_parse" },
+            required: false,
+          },
+        ],
+      },
+    );
+
+    expect(result.items).toEqual([
+      { title: "A", date: "2026-04-05T00:00:00.000Z" },
+      { title: "B", date: "postponed" },
+    ]);
+    expect(result.selectorFailures).toEqual([
+      expect.objectContaining({
+        kind: "date_parse_miss",
+        field: "date",
+        missRatio: 0.5,
+      }),
+    ]);
+  });
+});

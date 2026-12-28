@@ -275,6 +275,31 @@ describe("field selector failures (#966 W1)", () => {
       result.issues.filter((i) => i.message.includes("matched nothing")),
     ).toHaveLength(0);
   });
+
+  it("surfaces date_parse misses as warnings without failing validation (#1647)", () => {
+    const result = validator.validate(
+      createResult({
+        selectorFailures: [
+          {
+            kind: "date_parse_miss",
+            field: "meetingDate",
+            missRatio: 0.25,
+            message:
+              'Field "meetingDate" date_parse found no calendar date in 1/4 values; the text was kept as-is',
+          },
+        ],
+      }),
+      createManifest(),
+    );
+
+    expect(result.valid).toBe(true);
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        severity: "warning",
+        message: expect.stringContaining('"meetingDate" date_parse'),
+      }),
+    ]);
+  });
 });
 
 describe("field contract on a cached manifest (meetings-phase-b.md M1)", () => {

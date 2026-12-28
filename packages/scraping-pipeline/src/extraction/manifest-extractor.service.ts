@@ -19,7 +19,15 @@ import type {
 } from "@opuspopuli/common";
 import { FieldTransformer } from "./field-transformer.js";
 import { safeRegex } from "./safe-regex.js";
-import { extractStructuredArray } from "./structured-extractor.js";
+import {
+  extractStructuredArray,
+  type ChildDateParseCallback,
+} from "./structured-extractor.js";
+import {
+  countDateParse,
+  dateParseFailures,
+  type DateParseTally,
+} from "./date-parse-tally.js";
 import { resolveCompositeTemplate } from "./composite-template.js";
 import { setNestedValue } from "./nested-path.js";
 import { resolveAgainstBaseHref } from "./document-url.js";
@@ -37,6 +45,14 @@ function fieldScope(
     return element.closest(mapping.closest) as Cheerio<Element>;
   }
   return mapping.scope === "container" ? container : element;
+}
+
+/** What one extraction run counts while it walks the items. */
+interface ExtractionTally {
+  /** Per field: items whose selector matched nothing (#966 W1) */
+  fieldMisses: Map<string, number>;
+  /** Per field: values date_parse could and couldn't read (#1647) */
+  dateParse: DateParseTally;
 }
 
 @Injectable()
@@ -148,16 +164,20 @@ export class ManifestExtractorService {
     }
 
     // Extract each item, counting per-field selector misses across all
-    // attempted items (dropped items included — their misses are the signal).
+    // attempted items (dropped items included — their misses are the signal)
+    // and the values date_parse couldn't read.
     const items: Record<string, unknown>[] = [];
-    const fieldMissCounts = new Map<string, number>();
+    const tally: ExtractionTally = {
+      fieldMisses: new Map(),
+      dateParse: new Map(),
+    };
     itemElements.each((_i, el) => {
       const result = this.extractItem(
         $,
         $(el as Element),
         firstContainer,
         rules.fieldMappings,
-        fieldMissCounts,
+        tally,
         baseUrl,
       );
 
@@ -167,12 +187,15 @@ export class ManifestExtractorService {
       }
     });
 
-    const selectorFailures = this.collectFieldMissFailures(
-      rules.fieldMappings,
-      fieldMissCounts,
-      itemElements.length,
-      warnings,
-    );
+    const selectorFailures = [
+      ...this.collectFieldMissFailures(
+        rules.fieldMappings,
+        tally.fieldMisses,
+        itemElements.length,
+        warnings,
+      ),
+      ...dateParseFailures(tally.dateParse, warnings),
+    ];
 
     const duration = Date.now() - startTime;
     this.logger.debug(
@@ -258,7 +281,7 @@ export class ManifestExtractorService {
     element: Cheerio<Element>,
     container: Cheerio<Element>,
     mappings: FieldMapping[],
-    fieldMissCounts: Map<string, number>,
+    tally: ExtractionTally,
     baseUrl?: string,
   ): { data: Record<string, unknown>; warnings: string[] } | null {
     const data: Record<string, unknown> = {};
@@ -276,6 +299,7 @@ export class ManifestExtractorService {
         $,
         scope,
         mapping,
+        tally.dateParse,
         baseUrl,
         data,
       );
@@ -283,9 +307,9 @@ export class ManifestExtractorService {
       // Selector-level miss, counted before defaults/transforms so a
       // defaultValue can't mask a drifted selector (#966 W1).
       if (selectorMiss) {
-        fieldMissCounts.set(
+        tally.fieldMisses.set(
           mapping.fieldName,
-          (fieldMissCounts.get(mapping.fieldName) ?? 0) + 1,
+          (tally.fieldMisses.get(mapping.fieldName) ?? 0) + 1,
         );
       }
 
@@ -323,6 +347,7 @@ export class ManifestExtractorService {
     $: CheerioAPI,
     element: Cheerio<Element>,
     mapping: FieldMapping,
+    dateParse: DateParseTally,
     baseUrl?: string,
     itemData?: Record<string, unknown>,
   ): { value: unknown; selectorMiss: boolean } {
@@ -336,7 +361,14 @@ export class ManifestExtractorService {
 
     // Structured extraction produces an array — transforms/defaults don't apply
     if (mapping.extractionMethod === "structured") {
-      const value = this.extractStructuredArray($, element, mapping, baseUrl);
+      const value = this.extractStructuredArray(
+        $,
+        element,
+        mapping,
+        baseUrl,
+        (child, parsed) =>
+          countDateParse(dateParse, `${mapping.fieldName}.${child}`)(parsed),
+      );
       return {
         value,
         selectorMiss: Boolean(mapping.selector) && value.length === 0,
@@ -359,6 +391,7 @@ export class ManifestExtractorService {
         value as string,
         mapping.transform,
         baseUrl,
+        countDateParse(dateParse, mapping.fieldName),
       );
     }
 
@@ -422,6 +455,7 @@ export class ManifestExtractorService {
     element: Cheerio<Element>,
     mapping: FieldMapping,
     baseUrl?: string,
+    onDateParse?: ChildDateParseCallback,
   ): Record<string, string>[] {
     if (!mapping.selector || !mapping.children) return [];
     return extractStructuredArray(
@@ -430,6 +464,7 @@ export class ManifestExtractorService {
       mapping.selector,
       mapping.children,
       baseUrl,
+      onDateParse,
     );
   }
 

@@ -64,33 +64,18 @@ function readPath(data: Record<string, unknown>, path: string): unknown {
   return current;
 }
 
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
 /**
- * Reduce a date to its calendar day.
+ * Reduce a date to its calendar day: the leading `YYYY-MM-DD`.
  *
- * `date_parse` builds `new Date(year, month, day)` — LOCAL midnight — and
- * serialises with `toISOString()`, so on a host at a positive UTC offset the
- * UTC string is the previous day and a naive `slice(0, 10)` shifts the key by
- * one day ("2026-11-03" → "2026-11-02" in Berlin). Read a full timestamp back
- * through local components so it round-trips whatever `date_parse` produced;
- * a bare `YYYY-MM-DD` has no offset to undo and is taken as-is.
+ * `date_parse` returns UTC midnight of the day written in the source
+ * (#1647), so its output's first ten characters are that day on any host.
+ * A timestamp a source supplies directly is likewise taken as written, with
+ * no time-zone arithmetic that would make the key depend on the host's `TZ`.
+ * Before #1647 date_parse built LOCAL midnight, and this function read the
+ * timestamp back through local components to undo it.
  */
 function toCalendarDay(value: string): string {
-  // Already a bare calendar day, or an instant that is exactly UTC midnight
-  // (what date_parse yields on a UTC host, and what a UTC-anchored source
-  // gives directly): the leading 10 characters are the answer.
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(value)) return value.slice(0, 10);
-  if (value.startsWith(value.slice(0, 10) + "T00:00:00.000Z")) {
-    return value.slice(0, 10);
-  }
-  // Otherwise the offset came from date_parse's local-midnight construction;
-  // read it back through local components to undo exactly that.
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value.slice(0, 10);
-  return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}`;
+  return value.slice(0, 10);
 }
 
 function toSlug(value: string): string {

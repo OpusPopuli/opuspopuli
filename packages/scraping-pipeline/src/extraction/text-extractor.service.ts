@@ -15,6 +15,11 @@ import type {
 } from "@opuspopuli/common";
 import { FieldTransformer } from "./field-transformer.js";
 import { safeRegex } from "./safe-regex.js";
+import {
+  countDateParse,
+  dateParseFailures,
+  type DateParseTally,
+} from "./date-parse-tally.js";
 
 @Injectable()
 export class TextExtractorService {
@@ -75,13 +80,19 @@ export class TextExtractorService {
       `Split text into ${blocks.length} blocks using delimiter: ${rules.itemDelimiter}`,
     );
 
-    // 4. Extract fields from each block
+    // 4. Extract fields from each block, counting values date_parse
+    // couldn't read (#1647)
     const items: Record<string, unknown>[] = [];
+    const dateParse: DateParseTally = new Map();
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i].trim();
       if (!block) continue;
 
-      const item = this.extractItemFromBlock(block, rules.fieldMappings);
+      const item = this.extractItemFromBlock(
+        block,
+        rules.fieldMappings,
+        dateParse,
+      );
       if (item) {
         items.push(item);
       } else {
@@ -94,11 +105,14 @@ export class TextExtractorService {
       `Extracted ${items.length} items from ${sourceUrl ?? "text"} in ${duration}ms`,
     );
 
+    const selectorFailures = dateParseFailures(dateParse, warnings);
+
     return {
       items,
       success: items.length > 0,
       warnings,
       errors,
+      ...(selectorFailures.length > 0 && { selectorFailures }),
     };
   }
 
@@ -122,12 +136,13 @@ export class TextExtractorService {
   private extractItemFromBlock(
     block: string,
     fieldMappings: TextFieldMapping[],
+    dateParse: DateParseTally,
   ): Record<string, unknown> | null {
     const item: Record<string, unknown> = {};
     let hasRequiredFields = true;
 
     for (const mapping of fieldMappings) {
-      const value = this.extractField(block, mapping);
+      const value = this.extractField(block, mapping, dateParse);
 
       if (value !== undefined && value !== "") {
         item[mapping.fieldName] = value;
@@ -151,6 +166,7 @@ export class TextExtractorService {
   private extractField(
     block: string,
     mapping: TextFieldMapping,
+    dateParse: DateParseTally,
   ): string | undefined {
     const regex = safeRegex(mapping.pattern, "i");
     if (!regex) return undefined;
@@ -163,7 +179,12 @@ export class TextExtractorService {
 
     // Apply transform if specified
     if (value && mapping.transform) {
-      value = FieldTransformer.apply(value, mapping.transform);
+      value = FieldTransformer.apply(
+        value,
+        mapping.transform,
+        undefined,
+        countDateParse(dateParse, mapping.fieldName),
+      );
     }
 
     return value || undefined;

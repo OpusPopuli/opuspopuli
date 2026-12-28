@@ -1709,6 +1709,7 @@ export interface SelectorFailure {
     | "container_miss"
     | "item_miss"
     | "field_miss"
+    | "date_parse_miss"
     | "detail_field_error"
     | "schema_reject";
   /** The selector that failed to match, when one is implicated */
@@ -1719,7 +1720,10 @@ export interface SelectorFailure {
   field?: string;
   /** Whether the field was marked required (field_miss only) */
   required?: boolean;
-  /** Fraction of extracted items affected (field_miss / schema_reject) */
+  /**
+   * Fraction affected: of extracted items (field_miss / schema_reject), or of
+   * the values date_parse was given (date_parse_miss)
+   */
   missRatio?: number;
   /** Deduplicated Zod issue summaries (schema_reject only) */
   schemaIssues?: string[];
