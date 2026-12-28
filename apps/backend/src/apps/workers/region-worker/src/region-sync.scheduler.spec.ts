@@ -2,11 +2,21 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Logger } from '@nestjs/common';
 import { createMock } from '@golevelup/ts-jest';
 
-import { RegionSyncScheduler } from './region-sync.scheduler';
+import {
+  RegionSyncScheduler,
+  SCHEDULER_RECONCILE_MS,
+} from './region-sync.scheduler';
 import { QueueService } from '@opuspopuli/queue-provider';
 import { PipelineJobService } from 'src/apps/region/src/domains/pipeline-job.service';
 import { RegionDomainService } from 'src/apps/region/src/domains/region.service';
 import { staggeredCron } from './cadence.utils';
+
+const meetings = {
+  url: 'https://example.com/meetings',
+  dataType: 'meetings' as never,
+  contentGoal: 'meetings',
+  syncCadence: '0 2 * * *',
+};
 
 describe('RegionSyncScheduler', () => {
   let scheduler: RegionSyncScheduler;
@@ -48,6 +58,7 @@ describe('RegionSyncScheduler', () => {
   });
 
   afterEach(() => {
+    scheduler.onModuleDestroy();
     delete process.env.REGION_SYNC_CRON_ENABLED;
     delete process.env.REGION_SYNC_RUN_ON_STARTUP;
   });
@@ -337,6 +348,24 @@ describe('RegionSyncScheduler', () => {
       expect(queueService.upsertScheduler).toHaveBeenCalledTimes(3);
     });
 
+    // #1639: the failed key used to drop out of the set that stale removal
+    // spares, so a transient Redis error deleted the working scheduler.
+    it('keeps the existing scheduler whose upsert failed', async () => {
+      regionService.getPluginDataSourceConfigs.mockResolvedValueOnce([
+        { regionId: 'california', sources: [meetings] },
+      ]);
+      queueService.listSchedulers.mockResolvedValueOnce([
+        { id: 'california-meetings-cron', pattern: '33 2 * * *', next: null },
+      ]);
+      queueService.upsertScheduler.mockRejectedValueOnce(
+        new Error('Redis unavailable'),
+      );
+
+      await scheduler.onApplicationBootstrap();
+
+      expect(queueService.removeScheduler).not.toHaveBeenCalled();
+    });
+
     it('checks daily, just after the UTC day turns, whether a map has taken effect (#1494)', async () => {
       regionService.getPluginDataSourceConfigs.mockResolvedValueOnce([
         {
@@ -433,6 +462,150 @@ describe('RegionSyncScheduler', () => {
       await scheduler.onApplicationBootstrap();
       expect(queueService.enqueue).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('RegionSyncScheduler — reconcile (#1639)', () => {
+  let scheduler: RegionSyncScheduler;
+  let queue: jest.Mocked<QueueService>;
+  let region: jest.Mocked<RegionDomainService>;
+
+  const state = { regionId: 'california', sources: [meetings] };
+  const county = { regionId: 'california-sonoma', sources: [meetings] };
+
+  /** Redis as it stands after `configs` were applied. */
+  function held(...keys: string[]) {
+    return keys.map((id) => ({
+      id,
+      pattern:
+        id === 'boundaries-redraw-cron'
+          ? '15 0 * * *'
+          : staggeredCron('0 2 * * *', id.replace(/-cron$/, '')),
+      next: null,
+    }));
+  }
+
+  const upserted = () => queue.upsertScheduler.mock.calls.map((c) => c[1]);
+
+  beforeEach(async () => {
+    delete process.env.REGION_SYNC_CRON_ENABLED;
+    delete process.env.REGION_SYNC_RUN_ON_STARTUP;
+    const mockQueue = createMock<QueueService>();
+    mockQueue.upsertScheduler.mockResolvedValue(undefined);
+    mockQueue.listSchedulers.mockResolvedValue([]);
+    mockQueue.removeScheduler.mockResolvedValue(undefined);
+    const mockRegion = createMock<RegionDomainService>();
+    mockRegion.getPluginDataSourceConfigs.mockResolvedValue([state]);
+
+    const module = await Test.createTestingModule({
+      providers: [
+        RegionSyncScheduler,
+        { provide: QueueService, useValue: mockQueue },
+        { provide: PipelineJobService, useValue: createMock() },
+        { provide: RegionDomainService, useValue: mockRegion },
+      ],
+    }).compile();
+    scheduler = module.get(RegionSyncScheduler);
+    queue = module.get(QueueService);
+    region = module.get(RegionDomainService);
+
+    await scheduler.reconcileSchedulers();
+    queue.upsertScheduler.mockClear();
+    queue.listSchedulers.mockResolvedValue(
+      held('california-meetings-cron', 'boundaries-redraw-cron'),
+    );
+  });
+
+  afterEach(() => {
+    scheduler.onModuleDestroy();
+    jest.useRealTimers();
+  });
+
+  it('writes nothing when the plugins and Redis are unchanged', async () => {
+    await scheduler.reconcileSchedulers();
+
+    expect(queue.upsertScheduler).not.toHaveBeenCalled();
+    expect(queue.removeScheduler).not.toHaveBeenCalled();
+  });
+
+  it('schedules a county enabled since the last reconcile', async () => {
+    region.getPluginDataSourceConfigs.mockResolvedValue([state, county]);
+
+    await scheduler.reconcileSchedulers();
+
+    expect(upserted()).toContain('california-sonoma-meetings-cron');
+    expect(queue.removeScheduler).not.toHaveBeenCalled();
+  });
+
+  it('removes the schedulers of a county disabled since', async () => {
+    queue.listSchedulers.mockResolvedValue(
+      held(
+        'california-meetings-cron',
+        'california-sonoma-meetings-cron',
+        'boundaries-redraw-cron',
+      ),
+    );
+
+    await scheduler.reconcileSchedulers();
+
+    expect(queue.removeScheduler).toHaveBeenCalledWith(
+      'region-sync',
+      'california-sonoma-meetings-cron',
+    );
+    expect(queue.removeScheduler).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts back schedulers Redis has lost', async () => {
+    queue.listSchedulers.mockResolvedValue([]);
+
+    await scheduler.reconcileSchedulers();
+
+    expect(upserted()).toEqual([
+      'california-meetings-cron',
+      'boundaries-redraw-cron',
+    ]);
+  });
+
+  it('retries a failed upsert on the next reconcile, though Redis looks current', async () => {
+    region.getPluginDataSourceConfigs.mockResolvedValue([state, county]);
+    queue.upsertScheduler.mockRejectedValueOnce(new Error('Redis blip'));
+    await scheduler.reconcileSchedulers();
+    queue.upsertScheduler.mockClear();
+    queue.listSchedulers.mockResolvedValue(
+      held(
+        'california-meetings-cron',
+        'california-sonoma-meetings-cron',
+        'boundaries-redraw-cron',
+      ),
+    );
+
+    await scheduler.reconcileSchedulers();
+
+    expect(upserted()).toContain('california-meetings-cron');
+  });
+
+  it('changes nothing, and does not throw, when the plugins cannot be read', async () => {
+    region.getPluginDataSourceConfigs.mockRejectedValue(new Error('db down'));
+
+    await expect(scheduler.reconcileSchedulers()).resolves.toBeUndefined();
+
+    expect(queue.upsertScheduler).not.toHaveBeenCalled();
+    expect(queue.removeScheduler).not.toHaveBeenCalled();
+  });
+
+  it('reconciles on an interval from boot, and stops on shutdown', async () => {
+    jest.useFakeTimers();
+    await scheduler.onApplicationBootstrap();
+    region.getPluginDataSourceConfigs.mockClear();
+    region.getPluginDataSourceConfigs.mockResolvedValue([state, county]);
+
+    await jest.advanceTimersByTimeAsync(SCHEDULER_RECONCILE_MS);
+    expect(region.getPluginDataSourceConfigs).toHaveBeenCalledTimes(1);
+    expect(upserted()).toContain('california-sonoma-meetings-cron');
+
+    scheduler.onModuleDestroy();
+    await jest.advanceTimersByTimeAsync(SCHEDULER_RECONCILE_MS);
+    expect(region.getPluginDataSourceConfigs).toHaveBeenCalledTimes(1);
   });
 });
 
