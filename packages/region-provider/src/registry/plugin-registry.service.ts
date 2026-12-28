@@ -10,6 +10,12 @@ export interface RegisteredPlugin {
   status: "active" | "error";
   lastError?: string;
   loadedAt: Date;
+  /**
+   * The region this one sits inside — a county's state. Unset for a state
+   * or federal plugin. Counties stay registered (their rate limits are
+   * published from here) but are not state plugins (#1638).
+   */
+  parentRegionId?: string;
 }
 
 /**
@@ -103,6 +109,7 @@ export class PluginRegistryService implements OnModuleDestroy {
       name: string;
       instance: IRegionPlugin;
       config?: Record<string, unknown>;
+      parentRegionId?: string | null;
     }[],
     fallback?: () => { name: string; instance: IRegionPlugin },
   ): Promise<void> {
@@ -138,7 +145,11 @@ export class PluginRegistryService implements OnModuleDestroy {
     name: string;
     instance: IRegionPlugin;
     config?: Record<string, unknown>;
+    parentRegionId?: string | null;
   }): Promise<RegisteredPlugin> {
+    const level = entry.parentRegionId
+      ? { parentRegionId: entry.parentRegionId }
+      : {};
     try {
       await entry.instance.initialize(entry.config);
       return {
@@ -146,6 +157,7 @@ export class PluginRegistryService implements OnModuleDestroy {
         instance: entry.instance,
         status: "active",
         loadedAt: new Date(),
+        ...level,
       };
     } catch (error) {
       const lastError = (error as Error).message;
@@ -158,6 +170,7 @@ export class PluginRegistryService implements OnModuleDestroy {
         status: "error",
         lastError,
         loadedAt: new Date(),
+        ...level,
       };
     }
   }
@@ -244,6 +257,15 @@ export class PluginRegistryService implements OnModuleDestroy {
    */
   getActive(): IRegionPlugin | undefined {
     return this.getLocal();
+  }
+
+  /**
+   * The active state-level plugins: federal and every local plugin with no
+   * parent region. Counties are registered too, but a state sync must not
+   * reach them (#1638).
+   */
+  getStatePlugins(): RegisteredPlugin[] {
+    return this.getAll().filter((plugin) => !plugin.parentRegionId);
   }
 
   /**

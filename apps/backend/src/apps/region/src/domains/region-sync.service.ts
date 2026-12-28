@@ -24,6 +24,7 @@ import {
   describeSourceFailure,
   type IPipelineService,
   type IRegionPlugin,
+  type RegisteredPlugin,
 } from '@opuspopuli/region-provider';
 import {
   batchTransaction,
@@ -687,6 +688,20 @@ const BILL_ENRICHMENT_SELECT: Record<keyof BillEnrichmentCandidate, true> = {
  * OnModuleInit / OnModuleDestroy so it can perform plugin loading and
  * cache teardown just as the original class did.
  */
+/**
+ * Whether a sync reaches county plugins: at COUNTY or ALL depth, or when it
+ * is scoped to one region. A county's own cron jobs name the county and
+ * carry no depth, so they arrive as STATE; scoping lets them through, and
+ * the county query finds nothing when the scope names a state (#1638).
+ */
+function includesCounties(depth: string, scopedRegionId?: string): boolean {
+  return (
+    depth === SyncDepth.COUNTY ||
+    depth === SyncDepth.ALL ||
+    scopedRegionId !== undefined
+  );
+}
+
 /** The enabled county plugins, optionally just one — shared by sync and S2's type list. */
 function enabledCountiesWhere(scopedRegionId?: string) {
   return scopedRegionId
@@ -1021,14 +1036,7 @@ export class RegionSyncService implements OnModuleDestroy {
     );
     const results: SyncResult[] = [];
 
-    const statePlugins =
-      depth === SyncDepth.COUNTY
-        ? []
-        : this.pluginRegistry
-            .getAll()
-            .filter((p) => !scopedRegionId || p.name === scopedRegionId);
-
-    for (const registered of statePlugins) {
+    for (const registered of this.statePluginsFor(depth, scopedRegionId)) {
       results.push(
         ...(await this.runPluginSync(
           registered.instance,
@@ -1043,7 +1051,7 @@ export class RegionSyncService implements OnModuleDestroy {
       );
     }
 
-    if (depth === SyncDepth.COUNTY || depth === SyncDepth.ALL) {
+    if (includesCounties(depth, scopedRegionId)) {
       results.push(
         ...(await this.syncCountyPlugins(
           dataTypes,
@@ -1067,30 +1075,37 @@ export class RegionSyncService implements OnModuleDestroy {
    * The data types `syncAll` would sync for this scope — the list a
    * fanned-out request becomes one job per (S2,
    * `docs/plans/S2-per-type-sync-jobs.md`). Selects plugins exactly as
-   * `syncAll` does: state plugins (federal included) unless `depth` is
-   * COUNTY, county plugins at COUNTY or ALL. Never includes `boundaries`,
-   * which `syncAll` never runs.
+   * `syncAll` does — see `statePluginsFor` and `includesCounties`. Never
+   * includes `boundaries`, which `syncAll` never runs.
    */
   async syncableDataTypes(
     depth: string = SyncDepth.STATE,
     scopedRegionId?: string,
   ): Promise<string[]> {
     await this.refreshActiveLocalPlugin();
-    const state =
-      depth === SyncDepth.COUNTY ? [] : this.stateDataTypes(scopedRegionId);
-    const county =
-      depth === SyncDepth.COUNTY || depth === SyncDepth.ALL
-        ? await this.countyDataTypes(scopedRegionId)
-        : [];
+    const state = this.statePluginsFor(depth, scopedRegionId).flatMap((p) =>
+      p.instance.getSupportedDataTypes(),
+    );
+    const county = includesCounties(depth, scopedRegionId)
+      ? await this.countyDataTypes(scopedRegionId)
+      : [];
     return [...new Set([...state, ...county])];
   }
 
-  /** Types of the registered state plugins (federal included), scoped. */
-  private stateDataTypes(scopedRegionId?: string): string[] {
+  /**
+   * The registered state plugins (federal included) a sync at `depth` runs,
+   * scoped. Never a county: the registry holds counties too, and taking all
+   * of it made a STATE sync scrape every county and an ALL sync scrape each
+   * county twice (#1638). Counties are synced by `syncCountyPlugins`.
+   */
+  private statePluginsFor(
+    depth: string,
+    scopedRegionId?: string,
+  ): RegisteredPlugin[] {
+    if (depth === SyncDepth.COUNTY) return [];
     return this.pluginRegistry
-      .getAll()
-      .filter((p) => !scopedRegionId || p.name === scopedRegionId)
-      .flatMap((p) => p.instance.getSupportedDataTypes());
+      .getStatePlugins()
+      .filter((p) => !scopedRegionId || p.name === scopedRegionId);
   }
 
   /** Types the enabled county plugins' configs declare, scoped. */
