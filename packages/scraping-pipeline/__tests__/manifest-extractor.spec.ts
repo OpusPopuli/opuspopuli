@@ -1,5 +1,9 @@
 import { ManifestExtractorService } from "../src/extraction/manifest-extractor.service";
-import type { StructuralManifest, DataType } from "@opuspopuli/common";
+import type {
+  StructuralManifest,
+  DataType,
+  FieldMapping,
+} from "@opuspopuli/common";
 
 // Helper to create a minimal manifest for testing
 function createTestManifest(
@@ -1395,5 +1399,112 @@ describe("closest-ancestor fields (meetings-phase-b.md)", () => {
     expect(result.selectorFailures).toContainEqual(
       expect.objectContaining({ kind: "field_miss", field: "hearingDate" }),
     );
+  });
+});
+
+describe("date_parse misses (#1647)", () => {
+  let extractor: ManifestExtractorService;
+
+  beforeEach(() => {
+    extractor = new ManifestExtractorService();
+  });
+
+  const meetingsManifest = (fieldMappings: FieldMapping[]) =>
+    createTestManifest({
+      extractionRules: {
+        containerSelector: "main",
+        itemSelector: "article",
+        fieldMappings,
+      },
+    });
+
+  it("keeps extracting after a value date_parse can't read, and reports it", () => {
+    const result = extractor.extract(
+      `<main>
+        <article><time>2026-01-15 (rescheduled)</time></article>
+        <article><time>02/31/2026</time></article>
+        <article><time>TBD</time></article>
+        <article><time>2026-01-15T00:00:00.000Z</time></article>
+      </main>`,
+      meetingsManifest([
+        {
+          fieldName: "meetingDate",
+          selector: "time",
+          extractionMethod: "text",
+          transform: { type: "date_parse" },
+          required: false,
+        },
+      ]),
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.items).toEqual([
+      { meetingDate: "2026-01-15T00:00:00.000Z" },
+      { meetingDate: "02/31/2026" },
+      { meetingDate: "TBD" },
+      { meetingDate: "2026-01-15T00:00:00.000Z" },
+    ]);
+    expect(result.selectorFailures).toEqual([
+      expect.objectContaining({
+        kind: "date_parse_miss",
+        field: "meetingDate",
+        missRatio: 0.5,
+      }),
+    ]);
+    expect(result.warnings).toEqual([expect.stringContaining("2/4 values")]);
+  });
+
+  it("reports nothing when every date reads", () => {
+    const result = extractor.extract(
+      `<main>
+        <article><time>Jan 5, 2026</time></article>
+        <article><time>1/6/2026</time></article>
+      </main>`,
+      meetingsManifest([
+        {
+          fieldName: "meetingDate",
+          selector: "time",
+          extractionMethod: "text",
+          transform: { type: "date_parse", params: { format: "MM/DD/YYYY" } },
+          required: false,
+        },
+      ]),
+    );
+
+    expect(result.selectorFailures).toBeUndefined();
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("counts misses in a structured child under parent.child", () => {
+    const result = extractor.extract(
+      `<main><article>
+        <li class="hearing"><span class="when">March 3, 2026</span></li>
+        <li class="hearing"><span class="when">to be set</span></li>
+      </article></main>`,
+      meetingsManifest([
+        {
+          fieldName: "hearings",
+          selector: "li.hearing",
+          extractionMethod: "structured",
+          children: {
+            date: { selector: ".when", transform: { type: "date_parse" } },
+          },
+          required: false,
+        },
+      ]),
+    );
+
+    expect(result.items).toEqual([
+      {
+        hearings: [{ date: "2026-03-03T00:00:00.000Z" }, { date: "to be set" }],
+      },
+    ]);
+    expect(result.selectorFailures).toEqual([
+      expect.objectContaining({
+        kind: "date_parse_miss",
+        field: "hearings.date",
+        missRatio: 0.5,
+      }),
+    ]);
   });
 });

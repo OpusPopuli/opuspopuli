@@ -26,12 +26,32 @@ export class FieldTransformer {
   /**
    * Apply a transform to a raw extracted value.
    *
+   * `date_parse` never throws: a value it cannot read as a calendar date is
+   * returned trimmed and unchanged, and `onDateParse(false)` is called so the
+   * caller can count the miss (#1647). Every other transform ignores the
+   * callback.
+   *
    * @param value - The raw extracted string
    * @param transform - The transform to apply
    * @param baseUrl - Base URL for resolving relative URLs
+   * @param onDateParse - Told whether a `date_parse` found a date
    * @returns Transformed string value
    */
   static apply(
+    value: string,
+    transform: FieldTransform,
+    baseUrl?: string,
+    onDateParse?: (parsed: boolean) => void,
+  ): string {
+    if (transform.type === "date_parse") {
+      const parsed = FieldTransformer.parseDate(value, transform.params);
+      onDateParse?.(parsed !== undefined);
+      return parsed ?? value.trim();
+    }
+    return FieldTransformer.applyText(value, transform, baseUrl);
+  }
+
+  private static applyText(
     value: string,
     transform: FieldTransform,
     baseUrl?: string,
@@ -57,9 +77,6 @@ export class FieldTransformer {
 
       case "name_format":
         return FieldTransformer.formatName(value);
-
-      case "date_parse":
-        return FieldTransformer.parseDate(value, transform.params);
 
       default:
         // Unknown transform type — log once per type per process so a
@@ -164,105 +181,159 @@ export class FieldTransformer {
   }
 
   /**
-   * Parse a date string and return an ISO date string.
-   * Supports common date formats found on government websites.
+   * Read the calendar date written in a cell or heading and return it as
+   * UTC midnight, e.g. "2026-11-03T00:00:00.000Z". Returns undefined when no
+   * real calendar date is found (#1647).
+   *
+   * Only the matched year, month and day are used — never the whole string —
+   * so trailing text ("2026-01-15 (rescheduled)") can't make it throw, the
+   * result doesn't depend on the host's time zone, and an impossible day
+   * ("02/31/2026") is rejected instead of rolling into the next month. A
+   * timestamp yields the date as written ("2026-01-15T18:00:00-08:00" →
+   * 2026-01-15); the time is not kept.
    *
    * Params:
-   * - format: hint about expected format ("us", "iso", "long")
+   * - format: which form to try first. Accepts "us", "iso", "long", or a
+   *   pattern such as "MM/DD/YYYY" or "MMMM D, YYYY" (manifests written by
+   *   structural analysis use both). The other forms are still tried after
+   *   it, so a wrong hint can't turn every value into a miss.
    */
   private static parseDate(
     value: string,
     params?: Record<string, string>,
-  ): string {
-    const trimmed = value.trim();
-
-    // Try long format: "January 1, 2026" or "Feb 17, 2026"
-    const longMatch = FieldTransformer.matchLongDate(trimmed);
-    if (longMatch) {
-      return longMatch;
+  ): string | undefined {
+    const text = value.trim();
+    for (const form of dateFormOrder(params?.format)) {
+      const date = DATE_READERS[form](text);
+      if (date) return date;
     }
-
-    // Try US format: MM/DD/YY or MM/DD/YYYY
-    const usMatch = trimmed.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-    if (usMatch) {
-      const month = Number(usMatch[1]) - 1;
-      const day = Number(usMatch[2]);
-      let year = Number(usMatch[3]);
-      if (year < 100) {
-        year += 2000;
-      }
-      return new Date(year, month, day).toISOString();
-    }
-
-    // Try ISO format: YYYY-MM-DD
-    const isoMatch = trimmed.match(/(\d{4})-(\d{2})-(\d{2})/);
-    if (isoMatch) {
-      return new Date(trimmed).toISOString();
-    }
-
-    // Fallback: try native Date parsing
-    const parsed = new Date(trimmed);
-    if (!Number.isNaN(parsed.getTime())) {
-      return parsed.toISOString();
-    }
-
-    // Return as-is if unparseable
-    return trimmed;
+    return undefined;
   }
+}
 
-  /**
-   * Try to match a long-form date like "January 1, 2026", "Feb 17, 2026" or
-   * "November 3rd, 2026". Returns ISO string on success, undefined on failure.
-   *
-   * The ordinal suffix is optional because county election pages write
-   * dates both ways (Solano heads its election "November 3rd, 2026
-   * Statewide General Election"). Without it the whole heading fell through
-   * to parseDate's as-is return and reached `{electionDate:date}` as text.
-   */
-  private static matchLongDate(value: string): string | undefined {
-    // Match: word, 1-2 digits with an optional ordinal suffix, optional
-    // comma, then a 4-digit year
-    const match =
-      /\b([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i.exec(value);
-    if (!match) {
-      return undefined;
-    }
-    const month = FieldTransformer.monthToNumber(match[1]);
-    if (month < 0) {
-      return undefined;
-    }
-    return new Date(Number(match[3]), month, Number(match[2])).toISOString();
-  }
+// ── date_parse (#1647) ───────────────────────────────────────────────────
 
-  /**
-   * Convert month name or abbreviation to zero-based month number.
-   */
-  private static monthToNumber(month: string): number {
-    const months: Record<string, number> = {
-      january: 0,
-      jan: 0,
-      february: 1,
-      feb: 1,
-      march: 2,
-      mar: 2,
-      april: 3,
-      apr: 3,
-      may: 4,
-      june: 5,
-      jun: 5,
-      july: 6,
-      jul: 6,
-      august: 7,
-      aug: 7,
-      september: 8,
-      sep: 8,
-      october: 9,
-      oct: 9,
-      november: 10,
-      nov: 10,
-      december: 11,
-      dec: 11,
-    };
-    return months[month.toLowerCase()] ?? -1;
+type DateForm = "long" | "us" | "iso";
+
+/** The order forms are tried in when no format hint is given. */
+const DEFAULT_DATE_FORMS: readonly DateForm[] = ["long", "us", "iso"];
+
+/**
+ * Map a format hint to the form it names. Accepts the documented keywords
+ * and the pattern style structural analysis writes ("MM/DD/YYYY",
+ * "MM/dd/yy", "MMMM D, YYYY", "YYYY-MM-DD"). Unknown hints name nothing.
+ */
+export function dateFormOfHint(format?: string): DateForm | undefined {
+  const hint = format?.trim().toLowerCase();
+  if (!hint) return undefined;
+  if (hint === "us" || hint === "iso" || hint === "long") return hint;
+  if (/^y{4}[-/]/.test(hint)) return "iso";
+  if (/^m{1,2}[-/]d{1,2}[-/]/.test(hint)) return "us";
+  if (hint.includes("mmm")) return "long";
+  return undefined;
+}
+
+/** The hinted form first, then the rest in the default order. */
+function dateFormOrder(format?: string): readonly DateForm[] {
+  const hinted = dateFormOfHint(format);
+  if (!hinted) return DEFAULT_DATE_FORMS;
+  return [hinted, ...DEFAULT_DATE_FORMS.filter((form) => form !== hinted)];
+}
+
+const DATE_READERS: Record<DateForm, (text: string) => string | undefined> = {
+  long: readLongDate,
+  us: readUsDate,
+  iso: readIsoDate,
+};
+
+// "January 15, 2026", "Jan. 15 2026", "Sept 3rd, 2026", "Tuesday, March 3, 2026"
+const MONTH_FIRST =
+  /\b([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)/gi;
+// "15 January 2026", "3rd Nov. 2026"
+const DAY_FIRST =
+  /(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\.?,?\s+(\d{4})(?!\d)/gi;
+// "02/17/26", "2/17/2026"
+const US_DATE = /(?<!\d)(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?![\d/])/;
+// "2026-02-17", "2026/2/17", and the date part of "2026-02-17T09:00:00Z"
+const ISO_DATE = /(?<!\d)(\d{4})([-/])(\d{1,2})\2(\d{1,2})(?!\d)/;
+
+/**
+ * Long-form dates, month first or day first, with an optional ordinal
+ * suffix and an optional period after an abbreviated month. Every match is
+ * tried, so a leading word that isn't a month ("Item 5 of 2026") doesn't
+ * hide a real date later in the text.
+ *
+ * The ordinal suffix is optional because county election pages write dates
+ * both ways (Solano heads its election "November 3rd, 2026 Statewide
+ * General Election").
+ */
+function readLongDate(text: string): string | undefined {
+  for (const m of text.matchAll(MONTH_FIRST)) {
+    const date = calendarDate(+m[3], monthNumber(m[1]), +m[2]);
+    if (date) return date;
   }
+  for (const m of text.matchAll(DAY_FIRST)) {
+    const date = calendarDate(+m[3], monthNumber(m[2]), +m[1]);
+    if (date) return date;
+  }
+  return undefined;
+}
+
+/** US month/day/year; a two-digit year is taken as 20YY. */
+function readUsDate(text: string): string | undefined {
+  const m = US_DATE.exec(text);
+  if (!m) return undefined;
+  const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  return calendarDate(year, Number(m[1]) - 1, Number(m[2]));
+}
+
+function readIsoDate(text: string): string | undefined {
+  const m = ISO_DATE.exec(text);
+  if (!m) return undefined;
+  return calendarDate(Number(m[1]), Number(m[3]) - 1, Number(m[4]));
+}
+
+/**
+ * UTC midnight of a calendar day, or undefined when the day doesn't exist
+ * (Feb 31, month 13, day 0). setUTCFullYear is used rather than Date.UTC
+ * because Date.UTC reads a year below 100 as 19YY.
+ */
+function calendarDate(
+  year: number,
+  month: number,
+  day: number,
+): string | undefined {
+  if (month < 0) return undefined;
+  const date = new Date(0);
+  date.setUTCFullYear(year, month, day);
+  const sameDay =
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month &&
+    date.getUTCDate() === day;
+  return sameDay ? date.toISOString() : undefined;
+}
+
+const MONTHS: ReadonlyMap<string, number> = new Map(
+  [
+    ["january", "jan"],
+    ["february", "feb"],
+    ["march", "mar"],
+    ["april", "apr"],
+    ["may"],
+    ["june", "jun"],
+    ["july", "jul"],
+    ["august", "aug"],
+    ["september", "sept", "sep"],
+    ["october", "oct"],
+    ["november", "nov"],
+    ["december", "dec"],
+  ].flatMap((names, month) => names.map((name) => [name, month] as const)),
+);
+
+/**
+ * Zero-based month from a name or abbreviation, or -1. A Map, not an object
+ * literal, so a word like "constructor" can't resolve to a prototype member.
+ */
+function monthNumber(month: string): number {
+  return MONTHS.get(month.toLowerCase()) ?? -1;
 }

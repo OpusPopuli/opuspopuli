@@ -234,3 +234,29 @@ describe("extractStructuredArray", () => {
     });
   });
 });
+
+describe("extractStructuredArray date_parse reporting (#1647)", () => {
+  it("tells the caller which child each date_parse ran on", () => {
+    const $ = cheerio.load(
+      `<ul><li><b>Jan 5, 2026</b></li><li><b>soon</b></li></ul>`,
+    );
+    const seen: Array<[string, boolean]> = [];
+    const result = extractStructuredArray(
+      $,
+      $("body"),
+      "li",
+      { when: { selector: "b", transform: { type: "date_parse" } } },
+      undefined,
+      (child, parsed) => seen.push([child, parsed]),
+    );
+
+    expect(result).toEqual([
+      { when: "2026-01-05T00:00:00.000Z" },
+      { when: "soon" },
+    ]);
+    expect(seen).toEqual([
+      ["when", true],
+      ["when", false],
+    ]);
+  });
+});

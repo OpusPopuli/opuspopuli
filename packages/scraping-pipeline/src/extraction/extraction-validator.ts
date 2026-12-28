@@ -198,9 +198,10 @@ export class ExtractionValidator {
   }
 
   /**
-   * Surface non-required field selector misses from the extractor's
-   * structured diagnostics (#966 W1). Warning severity on purpose: an
-   * optional field that is legitimately absent from a page shape must not
+   * Surface non-required field selector misses (#966 W1) and unreadable
+   * dates (#1647) from the extractor's structured diagnostics. Warning
+   * severity on purpose: an optional field that is legitimately absent from
+   * a page shape, or a cell reading "TBD" where a date usually is, must not
    * trigger an LLM re-analysis on every run — required-field breakage
    * already escalates via checkRequiredFieldCoverage.
    */
@@ -209,7 +210,9 @@ export class ExtractionValidator {
     issues: ValidationIssue[],
   ): void {
     for (const failure of result.selectorFailures ?? []) {
-      if (failure.kind === "field_miss" && failure.required !== true) {
+      const optionalMiss =
+        failure.kind === "field_miss" && failure.required !== true;
+      if (optionalMiss || failure.kind === "date_parse_miss") {
         issues.push({ severity: "warning", message: failure.message });
       }
     }

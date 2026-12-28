@@ -26,6 +26,7 @@ import { safeRegex } from "./safe-regex.js";
  * @param selector CSS selector for the repeating items
  * @param children Map of field name → child config (string or object)
  * @param baseUrl Optional base URL for `url_resolve` transforms in object children
+ * @param onDateParse Told, per child field, whether a `date_parse` found a date
  * @returns Array of objects with extracted fields (empty if no matches or no values)
  */
 export function extractStructuredArray(
@@ -34,6 +35,7 @@ export function extractStructuredArray(
   selector: string,
   children: Record<string, ChildFieldConfig>,
   baseUrl?: string,
+  onDateParse?: ChildDateParseCallback,
 ): Record<string, string>[] {
   if (!selector || !children) return [];
 
@@ -41,7 +43,7 @@ export function extractStructuredArray(
   const items: Record<string, string>[] = [];
 
   matches.each((_i, el) => {
-    const item = extractChildFields($, el, children, baseUrl);
+    const item = extractChildFields($, el, children, baseUrl, onDateParse);
     if (Object.keys(item).length > 0) items.push(item);
   });
 
@@ -58,6 +60,7 @@ function extractChildFields(
   el: AnyNode,
   children: Record<string, ChildFieldConfig>,
   baseUrl?: string,
+  onDateParse?: ChildDateParseCallback,
 ): Record<string, string> {
   const item: Record<string, string> = {};
   const elementText = $(el).text().replaceAll(/\s+/g, " ").trim();
@@ -66,7 +69,14 @@ function extractChildFields(
     const value =
       typeof childConfig === "string"
         ? extractFromShortcut($, el, childConfig, elementText)
-        : extractFromObjectConfig($, el, childConfig, elementText, baseUrl);
+        : extractFromObjectConfig(
+            $,
+            el,
+            childConfig,
+            elementText,
+            baseUrl,
+            onDateParse && ((parsed) => onDateParse(childField, parsed)),
+          );
     if (value) item[childField] = value;
   }
 
@@ -106,6 +116,12 @@ function extractFromShortcut(
 }
 
 type ObjectChildConfig = Exclude<ChildFieldConfig, string>;
+
+/** Told which child field a `date_parse` ran on, and whether it found a date. */
+export type ChildDateParseCallback = (
+  childField: string,
+  parsed: boolean,
+) => void;
 
 /**
  * Default extraction method when not explicitly set:
@@ -181,6 +197,7 @@ function extractFromObjectConfig(
   config: ObjectChildConfig,
   elementText: string,
   baseUrl?: string,
+  onDateParse?: (parsed: boolean) => void,
 ): string | undefined {
   const method = resolveExtractionMethod(config);
   let value: string | undefined;
@@ -197,7 +214,12 @@ function extractFromObjectConfig(
   }
 
   if (value && config.transform) {
-    value = FieldTransformer.apply(value, config.transform, baseUrl);
+    value = FieldTransformer.apply(
+      value,
+      config.transform,
+      baseUrl,
+      onDateParse,
+    );
   }
 
   return value || undefined;

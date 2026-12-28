@@ -123,82 +123,123 @@ describe("FieldTransformer", () => {
     });
   });
 
+  // date_parse returns UTC midnight of the day written in the source, so
+  // every expectation is an exact string — the result must not depend on
+  // the host's TZ (run this suite under TZ=America/Los_Angeles and
+  // TZ=Pacific/Kiritimati to see it hold) (#1647).
   describe("date_parse", () => {
-    it("should parse long date format (January 1, 2026)", () => {
-      const result = FieldTransformer.apply("November 3, 2026", {
+    const parse = (value: string, format?: string) =>
+      FieldTransformer.apply(value, {
         type: "date_parse",
+        ...(format && { params: { format } }),
       });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2026);
-      expect(date.getMonth()).toBe(10); // November = 10
-      expect(date.getDate()).toBe(3);
-    });
+    const day = (ymd: string) => `${ymd}T00:00:00.000Z`;
 
-    it("should parse abbreviated month (Feb 17, 2026)", () => {
-      const result = FieldTransformer.apply("Feb 17, 2026", {
-        type: "date_parse",
-      });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2026);
-      expect(date.getMonth()).toBe(1); // February = 1
-      expect(date.getDate()).toBe(17);
+    it.each([
+      ["November 3, 2026", "2026-11-03"],
+      ["Feb 17, 2026", "2026-02-17"],
+      ["November 3rd, 2026 Statewide General Election", "2026-11-03"],
+      ["June 2nd, 2026", "2026-06-02"],
+      ["March 1st 2027", "2027-03-01"],
+      ["August 22ND, 2026", "2026-08-22"],
+      ["September 14th, 2021 Recall", "2021-09-14"],
+      ["Tuesday, March 3, 2026", "2026-03-03"],
+      ["Sept 15, 2026", "2026-09-15"],
+      ["Jan. 15, 2026", "2026-01-15"],
+      ["15 January 2026", "2026-01-15"],
+      ["3rd Nov. 2026", "2026-11-03"],
+      ["Item 5 of 2026, heard March 3, 2026", "2026-03-03"],
+    ])("reads the long date in %s", (input, ymd) => {
+      expect(parse(input)).toBe(day(ymd));
     });
 
     it.each([
-      ["November 3rd, 2026 Statewide General Election", 2026, 10, 3],
-      ["June 2nd, 2026", 2026, 5, 2],
-      ["March 1st 2027", 2027, 2, 1],
-      ["August 22ND, 2026", 2026, 7, 22],
-      ["September 14th, 2021 Recall", 2021, 8, 14],
+      ["02/17/26", "2026-02-17"],
+      ["12/25/2025", "2025-12-25"],
+      ["Filed 2/29/24", "2024-02-29"],
+    ])("reads the US date in %s", (input, ymd) => {
+      expect(parse(input)).toBe(day(ymd));
+    });
+
+    it.each([
+      ["2026-03-15", "2026-03-15"],
+      ["2026/3/15", "2026-03-15"],
+      ["2026-01-15 (rescheduled)", "2026-01-15"],
+      ["2026-01-15T00:00:00", "2026-01-15"],
+      ["2026-01-15T18:00:00-08:00", "2026-01-15"],
+      ["0099-02-28", "0099-02-28"],
+    ])("reads the ISO date in %s, ignoring what follows it", (input, ymd) => {
+      expect(parse(input)).toBe(day(ymd));
+    });
+
+    it("leaves an already-normalised date as it is", () => {
+      expect(parse("2026-01-15T00:00:00.000Z")).toBe(day("2026-01-15"));
+    });
+
+    it.each([
+      "02/31/2026",
+      "2026-02-29",
+      "2024-13-01",
+      "2026-01-00",
+      "2026-01-155",
+      "02/17/123",
+      "February 29, 1900",
+      "April 31st, 2026",
+      "November 3x, 2026",
+      "constructor 3, 2026",
+      "not a date",
+    ])("keeps %s as text instead of rolling or guessing", (input) => {
+      expect(parse(input)).toBe(input);
+    });
+
+    it("never throws, and returns an unread value trimmed", () => {
+      expect(() => parse("2026-99-99 TBD")).not.toThrow();
+      expect(parse("  date pending  ")).toBe("date pending");
+    });
+
+    it.each([
+      ["us", "01/02/2026 or 2026-03-04", "2026-01-02"],
+      ["iso", "01/02/2026 or 2026-03-04", "2026-03-04"],
+      ["long", "2026-03-04, i.e. March 5, 2026", "2026-03-05"],
+      ["MM/DD/YYYY", "2026-03-04 or 01/02/2026", "2026-01-02"],
+      ["MM/dd/yy", "2026-03-04 or 01/02/26", "2026-01-02"],
+      ["YYYY-MM-DD", "01/02/2026 or 2026-03-04", "2026-03-04"],
+      ["MMMM D, YYYY", "01/02/2026 or March 5, 2026", "2026-03-05"],
+    ])("tries the form format %s names first", (format, input, ymd) => {
+      expect(parse(input, format)).toBe(day(ymd));
+    });
+
+    it.each([
+      ["us", "January 15, 2026"],
+      ["iso", "01/15/2026"],
+      ["long", "2026-01-15"],
+      ["MMMM DD, YYYY", "2026-01-15"],
+      ["MM/DD/YYYY", "Jan 15, 2026"],
+      ["dd.mm.yyyy", "01/15/2026"],
     ])(
-      "should parse a long date with an ordinal suffix (%s)",
-      (input, year, month, day) => {
-        const date = new Date(
-          FieldTransformer.apply(input, { type: "date_parse" }),
-        );
-        expect(date.getFullYear()).toBe(year);
-        expect(date.getMonth()).toBe(month);
-        expect(date.getDate()).toBe(day);
+      "still reads other forms when format %s doesn't fit %s",
+      (format, input) => {
+        expect(parse(input, format)).toBe(day("2026-01-15"));
       },
     );
 
-    it("should not read a number followed by other letters as an ordinal", () => {
-      expect(
-        FieldTransformer.apply("November 3x, 2026", { type: "date_parse" }),
-      ).toBe("November 3x, 2026");
-    });
-
-    it("should parse US format MM/DD/YY", () => {
-      const result = FieldTransformer.apply("02/17/26", { type: "date_parse" });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2026);
-      expect(date.getMonth()).toBe(1);
-      expect(date.getDate()).toBe(17);
-    });
-
-    it("should parse US format MM/DD/YYYY", () => {
-      const result = FieldTransformer.apply("12/25/2025", {
-        type: "date_parse",
-      });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2025);
-      expect(date.getMonth()).toBe(11); // December = 11
-      expect(date.getDate()).toBe(25);
-    });
-
-    it("should parse ISO format YYYY-MM-DD", () => {
-      const result = FieldTransformer.apply("2026-03-15", {
-        type: "date_parse",
-      });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2026);
-    });
-
-    it("should return original string for unparseable dates", () => {
-      const result = FieldTransformer.apply("not a date", {
-        type: "date_parse",
-      });
-      expect(result).toBe("not a date");
+    it("reports through onDateParse whether a date was found", () => {
+      const seen: boolean[] = [];
+      const record = (parsed: boolean) => seen.push(parsed);
+      FieldTransformer.apply(
+        "Jan 5, 2026",
+        { type: "date_parse" },
+        undefined,
+        record,
+      );
+      FieldTransformer.apply("TBD", { type: "date_parse" }, undefined, record);
+      FieldTransformer.apply(
+        "Jan 5, 2026",
+        { type: "trim" },
+        undefined,
+        record,
+      );
+      expect(seen).toEqual([true, false]);
     });
   });
 
