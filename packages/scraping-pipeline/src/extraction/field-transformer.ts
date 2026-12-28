@@ -227,8 +227,8 @@ export function dateFormOfHint(format?: string): DateForm | undefined {
   const hint = format?.trim().toLowerCase();
   if (!hint) return undefined;
   if (hint === "us" || hint === "iso" || hint === "long") return hint;
-  if (/^y{4}[-/]/.test(hint)) return "iso";
-  if (/^m{1,2}[-/]d{1,2}[-/]/.test(hint)) return "us";
+  if (/^y{4}[-/.]/.test(hint)) return "iso";
+  if (/^m{1,2}[-/.]d{1,2}[-/.]/.test(hint)) return "us";
   if (hint.includes("mmm")) return "long";
   return undefined;
 }
@@ -246,16 +246,18 @@ const DATE_READERS: Record<DateForm, (text: string) => string | undefined> = {
   iso: readIsoDate,
 };
 
-// "January 15, 2026", "Jan. 15 2026", "Sept 3rd, 2026", "Tuesday, March 3, 2026"
+// "January 15, 2026", "Jan. 15 2026", "Sept 3rd, 2026", "Jan-15-2026",
+// "Tuesday, March 3, 2026"
 const MONTH_FIRST =
-  /\b([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)/gi;
-// "15 January 2026", "3rd Nov. 2026"
+  /\b([a-z]+)\.?[\s-]+(\d{1,2})(?:st|nd|rd|th)?,?[\s-]+(\d{4})(?!\d)/gi;
+// "15 January 2026", "3rd Nov. 2026", "15-Jan-2026"
 const DAY_FIRST =
-  /(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\.?,?\s+(\d{4})(?!\d)/gi;
-// "02/17/26", "2/17/2026"
-const US_DATE = /(?<!\d)(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?![\d/])/;
-// "2026-02-17", "2026/2/17", and the date part of "2026-02-17T09:00:00Z"
-const ISO_DATE = /(?<!\d)(\d{4})([-/])(\d{1,2})\2(\d{1,2})(?!\d)/;
+  /(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s-]+([a-z]+)\.?,?[\s-]+(\d{4})(?!\d)/gi;
+// "02/17/26", "2/17/2026", "01-15-2026", "01.15.2026" — one separator throughout
+const US_DATE =
+  /(?<![\d.])(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(?![\d/.-]?\d)/;
+// "2026-02-17", "2026/2/17", "2026.01.15", and the date in "2026-02-17T09:00:00Z"
+const ISO_DATE = /(?<!\d)(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?!\d)/;
 
 /**
  * Long-form dates, month first or day first, with an optional ordinal
@@ -279,12 +281,21 @@ function readLongDate(text: string): string | undefined {
   return undefined;
 }
 
-/** US month/day/year; a two-digit year is taken as 20YY. */
+/** US month/day/year, with "/", "-" or "." between the parts. */
 function readUsDate(text: string): string | undefined {
   const m = US_DATE.exec(text);
   if (!m) return undefined;
-  const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-  return calendarDate(year, Number(m[1]) - 1, Number(m[2]));
+  const year = m[4].length === 2 ? fullYear(Number(m[4])) : Number(m[4]);
+  return calendarDate(year, Number(m[1]) - 1, Number(m[3]));
+}
+
+/**
+ * A two-digit year as 20YY, unless that is more than ten years ahead —
+ * then it is 19YY, so "12/31/99" on an old filing reads as 1999, not 2099.
+ */
+function fullYear(twoDigits: number, now: Date = new Date()): number {
+  const pivot = (now.getUTCFullYear() % 100) + 10;
+  return twoDigits > pivot ? 1900 + twoDigits : 2000 + twoDigits;
 }
 
 function readIsoDate(text: string): string | undefined {
