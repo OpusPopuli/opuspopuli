@@ -4,6 +4,7 @@ Thank you for your interest in contributing to Opus Populi! This document explai
 
 ## Table of Contents
 
+- [Before You Open a Pull Request](#before-you-open-a-pull-request)
 - [The Plugin Architecture](#the-plugin-architecture)
 - [What Belongs Where](#what-belongs-where)
 - [Getting Started](#getting-started)
@@ -11,6 +12,20 @@ Thank you for your interest in contributing to Opus Populi! This document explai
 - [Code Standards](#code-standards)
 - [Pull Request Process](#pull-request-process)
 - [Community Guidelines](#community-guidelines)
+
+## Before You Open a Pull Request
+
+**Talk to us first.** Opus Populi is maintained by a small team, and changes to the platform are planned before code is written. That matters most in the scraping pipeline, which runs against live county and state websites.
+
+1. **Start a conversation.** Comment on the issue you'd like to work on, or open a [Discussion](https://github.com/OpusPopuli/opuspopuli/discussions) for something new. Say what you plan to change and why.
+2. **Wait for a maintainer to agree** on the approach.
+3. **Then open the pull request**, linking that issue or discussion.
+
+Pull requests that weren't discussed first will usually be closed, however good the change. It isn't a judgement of the work. It's how we keep the platform coherent.
+
+Please don't point an automated agent at the issue list. Issues are how we plan our own work, and many are already part of work in progress. If you use AI tools to help, you are still the author: you should understand, test and be able to explain every line you submit.
+
+**Code contributions are on hold for now.** Opus Populi is dual-licensed under AGPL-3.0 and a [commercial license](LICENSE-COMMERCIAL.md), so code contributions need a signed Contributor License Agreement (CLA). That process isn't set up yet, and until it is we can't merge code from outside contributors. Bug reports, discussion on issues, documentation feedback and region research are all welcome in the meantime.
 
 ## The Plugin Architecture
 
@@ -108,6 +123,8 @@ See the [Region Provider Guide](docs/guides/region-provider.md) for detailed ins
 
 ### For Platform Contributions
 
+Agree the change with a maintainer first. See [Before You Open a Pull Request](#before-you-open-a-pull-request).
+
 1. **Fork** the repository (if you haven't already)
 2. **Create a branch** from `main`:
    ```bash
@@ -168,11 +185,12 @@ test: add profile completion tests
 
 ## Pull Request Process
 
-1. **Fill out the PR template** completely
-2. **Ensure CI passes**: Lint, tests, and build must succeed
-3. **Request review**: PRs require owner approval (see CODEOWNERS)
-4. **Address feedback**: Respond to review comments promptly
-5. **Squash and merge**: Maintainers will merge approved PRs
+1. **Link the issue or discussion** where the change was agreed
+2. **Fill out the PR template** completely
+3. **Ensure CI passes**: Lint, tests, and build must succeed
+4. **Request review**: PRs require owner approval (see CODEOWNERS)
+5. **Address feedback**: Respond to review comments promptly
+6. **Squash and merge**: Maintainers will merge approved PRs
 
 ### PR Requirements
 
@@ -198,7 +216,7 @@ test: add profile completion tests
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [AGPL-3.0 License](LICENSE).
+Contributions are licensed under the [AGPL-3.0 License](LICENSE). Code contributions also need a signed Contributor License Agreement, which lets Opus Populi offer the platform under its [commercial license](LICENSE-COMMERCIAL.md) as well. See [Before You Open a Pull Request](#before-you-open-a-pull-request).
 
 ---
 
