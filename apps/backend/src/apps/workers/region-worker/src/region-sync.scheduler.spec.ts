@@ -593,6 +593,110 @@ describe('RegionSyncScheduler — reconcile (#1639)', () => {
     expect(queue.removeScheduler).not.toHaveBeenCalled();
   });
 
+  // California declares ten bills sources: they share one scheduler, which
+  // Redis holds once. Counting them separately meant Redis never matched
+  // and every reconcile rewrote everything.
+  it('writes nothing on the next reconcile when sources share a scheduler', async () => {
+    const weekly = { ...meetings, syncCadence: '0 3 * * 6' };
+    region.getPluginDataSourceConfigs.mockResolvedValue([
+      { regionId: 'california', sources: [meetings, weekly, meetings] },
+    ]);
+    await scheduler.reconcileSchedulers();
+    queue.upsertScheduler.mockClear();
+
+    await scheduler.reconcileSchedulers();
+
+    expect(queue.upsertScheduler).not.toHaveBeenCalled();
+  });
+
+  it('gives a shared scheduler the last declared cadence, and says so', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    const weekly = { ...meetings, syncCadence: '0 3 * * 6' };
+    region.getPluginDataSourceConfigs.mockResolvedValue([
+      { regionId: 'california', sources: [meetings, weekly] },
+    ]);
+
+    await scheduler.reconcileSchedulers();
+
+    const call = queue.upsertScheduler.mock.calls.find(
+      (c) => c[1] === 'california-meetings-cron',
+    );
+    expect(call?.[2]).toBe(staggeredCron('0 3 * * 6', 'california-meetings'));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('share scheduler california-meetings-cron'),
+    );
+    warn.mockRestore();
+  });
+
+  it('writes nothing when the same plugins come back in another order', async () => {
+    region.getPluginDataSourceConfigs.mockResolvedValue([state, county]);
+    await scheduler.reconcileSchedulers();
+    queue.upsertScheduler.mockClear();
+    queue.listSchedulers.mockResolvedValue(
+      held(
+        'california-meetings-cron',
+        'california-sonoma-meetings-cron',
+        'boundaries-redraw-cron',
+      ),
+    );
+    region.getPluginDataSourceConfigs.mockResolvedValue([county, state]);
+
+    await scheduler.reconcileSchedulers();
+
+    expect(queue.upsertScheduler).not.toHaveBeenCalled();
+  });
+
+  it('writes a change to job data alone', async () => {
+    const bills = {
+      ...meetings,
+      dataType: 'bills' as never,
+      statusScanCadence: undefined as string | undefined,
+    };
+    region.getPluginDataSourceConfigs.mockResolvedValue([
+      { regionId: 'california', sources: [bills] },
+    ]);
+    await scheduler.reconcileSchedulers();
+    queue.upsertScheduler.mockClear();
+    region.getPluginDataSourceConfigs.mockResolvedValue([
+      {
+        regionId: 'california',
+        sources: [{ ...bills, statusScanCadence: '0 4 * * 0' }],
+      },
+    ]);
+
+    await scheduler.reconcileSchedulers();
+
+    expect(upserted()).toContain('california-bills-status-scan-cron');
+  });
+
+  it('runs one reconcile at a time', async () => {
+    let release!: (v: never[]) => void;
+    queue.listSchedulers.mockReturnValueOnce(
+      new Promise((resolve) => (release = resolve)),
+    );
+    region.getPluginDataSourceConfigs.mockClear();
+
+    const first = scheduler.reconcileSchedulers();
+    await scheduler.reconcileSchedulers();
+    release([]);
+    await first;
+
+    expect(region.getPluginDataSourceConfigs).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries on the next reconcile when removing a stale scheduler fails', async () => {
+    queue.listSchedulers.mockResolvedValue([
+      ...held('california-meetings-cron', 'boundaries-redraw-cron'),
+      { id: 'california-old-cron', pattern: '0 3 * * *', next: null },
+    ]);
+    queue.removeScheduler.mockRejectedValueOnce(new Error('Redis blip'));
+
+    await scheduler.reconcileSchedulers();
+    await scheduler.reconcileSchedulers();
+
+    expect(queue.removeScheduler).toHaveBeenCalledTimes(2);
+  });
+
   it('reconciles on an interval from boot, and stops on shutdown', async () => {
     jest.useFakeTimers();
     await scheduler.onApplicationBootstrap();

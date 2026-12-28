@@ -100,8 +100,10 @@ function sourceSchedulers(
  * the per-source path covers every config that has sources.
  */
 function desiredSchedulers(configs: SourceConfigs): DesiredScheduler[] {
-  const perSource = configs.flatMap(({ regionId, sources }) =>
-    sources.flatMap((source) => sourceSchedulers(regionId, source)),
+  // One per key; where sources share one, the last declared wins.
+  const perSource = Array.from(
+    schedulersByKey(configs).values(),
+    (sharing) => sharing.at(-1) as DesiredScheduler,
   );
   if (perSource.length === 0) {
     return [
@@ -124,6 +126,36 @@ function desiredSchedulers(configs: SourceConfigs): DesiredScheduler[] {
       data: { triggerSource: TRIGGER_SOURCE.CRON, dataTypes: ['boundaries'] },
     },
   ];
+}
+
+/**
+ * The per-source schedulers grouped by key. A key is region + data type, and
+ * a region often has several sources of one type (California declares ten
+ * bills sources), so several sources share one scheduler. Its job syncs
+ * every source of that type. Grouped in declaration order.
+ */
+function schedulersByKey(
+  configs: SourceConfigs,
+): Map<string, DesiredScheduler[]> {
+  const byKey = new Map<string, DesiredScheduler[]>();
+  for (const { regionId, sources } of configs) {
+    for (const scheduler of sources.flatMap((source) =>
+      sourceSchedulers(regionId, source),
+    )) {
+      byKey.set(scheduler.key, [
+        ...(byKey.get(scheduler.key) ?? []),
+        scheduler,
+      ]);
+    }
+  }
+  return byKey;
+}
+
+/** The desired set, independent of the order the rows were read in. */
+function fingerprintOf(desired: DesiredScheduler[]): string {
+  return JSON.stringify(
+    [...desired].sort((a, b) => a.key.localeCompare(b.key)),
+  );
 }
 
 @Injectable()
@@ -179,17 +211,21 @@ export class RegionSyncScheduler
    * next run tries again. Never throws.
    */
   async reconcileSchedulers(): Promise<void> {
-    if (this.reconciling) return;
+    if (this.reconciling) {
+      this.logger.debug('Scheduler reconcile still running; skipping this one');
+      return;
+    }
     this.reconciling = true;
     try {
       const configs = await this.regionService.getPluginDataSourceConfigs();
       const desired = desiredSchedulers(configs);
       const existing =
         await this.queueService.listSchedulers(REGION_SYNC_QUEUE);
-      const fingerprint = JSON.stringify(desired);
+      const fingerprint = fingerprintOf(desired);
       if (fingerprint === this.applied && matches(desired, existing)) return;
 
       this.warnDefaultedCadences(configs);
+      this.warnSharedCadences(configs);
       const failed = await this.upsertAll(desired);
       this.warnUnscheduledRegions(configs, desired, failed);
       await this.removeStale(
@@ -267,6 +303,24 @@ export class RegionSyncScheduler
           `${regionId}/${source.dataType} declares no syncCadence — ` +
             `defaulting to ${DAILY_CRON}. Set one in the region config to ` +
             `choose its own schedule.`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Sources sharing a scheduler that declare different cadences get one of
+   * them: the last declared, as before (#1639 keeps that). Say which, so a
+   * cadence that never takes effect is visible in the config.
+   */
+  private warnSharedCadences(configs: SourceConfigs): void {
+    for (const [key, sharing] of schedulersByKey(configs)) {
+      const crons = new Set(sharing.map(({ cron }) => cron));
+      if (crons.size > 1) {
+        this.logger.warn(
+          `${sharing.length} sources share scheduler ${key} with ` +
+            `${crons.size} different cadences; using the last declared ` +
+            `(${sharing.at(-1)?.cron}).`,
         );
       }
     }
