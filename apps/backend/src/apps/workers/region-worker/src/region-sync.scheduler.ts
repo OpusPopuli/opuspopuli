@@ -1,10 +1,18 @@
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import {
   QueueService,
   REGION_SYNC_QUEUE,
   TRIGGER_SOURCE,
 } from '@opuspopuli/queue-provider';
-import type { RegionSyncJobData } from '@opuspopuli/queue-provider';
+import type {
+  RegionSyncJobData,
+  SchedulerInfo,
+} from '@opuspopuli/queue-provider';
 import { PipelineJobService } from 'src/apps/region/src/domains/pipeline-job.service';
 import { RegionDomainService } from 'src/apps/region/src/domains/region.service';
 import { format } from 'date-fns';
@@ -15,11 +23,153 @@ const DAILY_CRON = '0 2 * * *';
 /** Daily at 00:15 UTC: redraw the shapes if a map has taken effect (#1494). */
 export const BOUNDARIES_REDRAW_CRON = '15 0 * * *';
 
+/**
+ * How often the worker re-reads the enabled plugins and brings its
+ * schedulers in line (#1639). Enabling a county is a database write made by
+ * the region service, a different process, so the worker has to look.
+ */
+export const SCHEDULER_RECONCILE_MS = 5 * 60_000;
+
+/** One scheduler the enabled plugins call for. */
+interface DesiredScheduler {
+  key: string;
+  cron: string;
+  data: Partial<RegionSyncJobData>;
+  /** The region whose source asked for it; unset for the shared jobs. */
+  regionId?: string;
+}
+
+/** A region's sources, as `getPluginDataSourceConfigs` returns them. */
+type SourceConfigs = Awaited<
+  ReturnType<RegionDomainService['getPluginDataSourceConfigs']>
+>;
+
+/**
+ * The schedulers for one source: its sync cadence, and for bills the weekly
+ * status-scan backstop (#689).
+ */
+function sourceSchedulers(
+  regionId: string,
+  source: SourceConfigs[number]['sources'][number],
+): DesiredScheduler[] {
+  // A source with no `syncCadence` used to be SKIPPED, so a plugin whose
+  // config declared none registered nothing at all. Sonoma shipped enabled
+  // with four sources and zero cadences and therefore never synced,
+  // silently, until someone ran the mutation by hand (#1184). A configured
+  // source that never runs is not a choice anyone makes, so default it;
+  // `staggeredCron` spreads the load, so many defaults do not stampede.
+  // `||` not `??`, deliberately: `""` is reachable from JSON config and is
+  // not a valid pattern.
+  const cadence = source.syncCadence || DAILY_CRON;
+  const schedulers: DesiredScheduler[] = [
+    {
+      key: `${regionId}-${source.dataType}-cron`,
+      cron: staggeredCron(cadence, `${regionId}-${source.dataType}`),
+      data: {
+        triggerSource: TRIGGER_SOURCE.CRON,
+        regionId,
+        dataTypes: [source.dataType as string],
+      },
+      regionId,
+    },
+  ];
+  if (source.statusScanCadence && source.dataType === 'bills') {
+    schedulers.push({
+      key: `${regionId}-bills-status-scan-cron`,
+      cron: staggeredCron(
+        source.statusScanCadence,
+        `${regionId}-bills-status-scan`,
+      ),
+      data: {
+        triggerSource: TRIGGER_SOURCE.CRON,
+        regionId,
+        dataTypes: ['bills'],
+        forceStatusRecheck: true,
+      },
+      regionId,
+    });
+  }
+  return schedulers;
+}
+
+/**
+ * Every scheduler the enabled plugins call for. With no sources at all, one
+ * blanket daily job. This used to key off "no source declares a cadence",
+ * which was the #1184 trap: one region declaring cadences suppressed the
+ * fallback for every other region. Now that a missing cadence is defaulted,
+ * the per-source path covers every config that has sources.
+ */
+function desiredSchedulers(configs: SourceConfigs): DesiredScheduler[] {
+  // One per key; where sources share one, the last declared wins.
+  const perSource = Array.from(
+    schedulersByKey(configs).values(),
+    (sharing) => sharing.at(-1) as DesiredScheduler,
+  );
+  if (perSource.length === 0) {
+    return [
+      {
+        key: 'daily-cron',
+        cron: DAILY_CRON,
+        data: { triggerSource: TRIGGER_SOURCE.CRON },
+      },
+    ];
+  }
+  // The maps in effect change by date (#1494): a redistricting's map takes
+  // over on its day. A daily, unforced boundaries job redraws the shapes
+  // when they have, and otherwise finds the build current and does nothing.
+  // Just after the UTC day turns, the day the switch is by.
+  return [
+    ...perSource,
+    {
+      key: 'boundaries-redraw-cron',
+      cron: BOUNDARIES_REDRAW_CRON,
+      data: { triggerSource: TRIGGER_SOURCE.CRON, dataTypes: ['boundaries'] },
+    },
+  ];
+}
+
+/**
+ * The per-source schedulers grouped by key. A key is region + data type, and
+ * a region often has several sources of one type (California declares ten
+ * bills sources), so several sources share one scheduler. Its job syncs
+ * every source of that type. Grouped in declaration order.
+ */
+function schedulersByKey(
+  configs: SourceConfigs,
+): Map<string, DesiredScheduler[]> {
+  const byKey = new Map<string, DesiredScheduler[]>();
+  for (const { regionId, sources } of configs) {
+    for (const scheduler of sources.flatMap((source) =>
+      sourceSchedulers(regionId, source),
+    )) {
+      byKey.set(scheduler.key, [
+        ...(byKey.get(scheduler.key) ?? []),
+        scheduler,
+      ]);
+    }
+  }
+  return byKey;
+}
+
+/** The desired set, independent of the order the rows were read in. */
+function fingerprintOf(desired: DesiredScheduler[]): string {
+  return JSON.stringify(
+    [...desired].sort((a, b) => a.key.localeCompare(b.key)),
+  );
+}
+
 @Injectable()
-export class RegionSyncScheduler implements OnApplicationBootstrap {
+export class RegionSyncScheduler
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
   private readonly logger = new Logger(RegionSyncScheduler.name, {
     timestamp: true,
   });
+
+  /** The desired set last applied in full; a reconcile that matches it and Redis does nothing. */
+  private applied?: string;
+  private reconciling = false;
+  private reconcileTimer?: NodeJS.Timeout;
 
   constructor(
     private readonly queueService: QueueService,
@@ -32,7 +182,8 @@ export class RegionSyncScheduler implements OnApplicationBootstrap {
     const runOnStartup = process.env.REGION_SYNC_RUN_ON_STARTUP === 'true';
 
     if (cronEnabled) {
-      await this.registerSchedulers();
+      await this.reconcileSchedulers();
+      this.scheduleReconcile();
     } else {
       this.logger.log(
         'REGION_SYNC_CRON_ENABLED=false — skipping scheduler registration',
@@ -44,170 +195,156 @@ export class RegionSyncScheduler implements OnApplicationBootstrap {
     }
   }
 
-  private async registerSchedulers(): Promise<void> {
-    const configs = await this.regionService.getPluginDataSourceConfigs();
-
-    // Fall back to one blanket scheduler ONLY when there is nothing to
-    // schedule per-source. This used to key off "no source declares a
-    // cadence", which was the #1184 trap: one region declaring cadences
-    // suppressed the fallback for every other region, and a region whose
-    // sources declared none then registered nothing at all. Now that a
-    // missing cadence gets a default below, the per-source path always
-    // covers a config that HAS sources, and this is only for the empty case
-    // (no plugins enabled, or none carrying data sources).
-    const totalSources = configs.reduce(
-      (count, { sources }) => count + sources.length,
-      0,
-    );
-
-    if (totalSources === 0) {
-      await this.queueService.upsertScheduler(
-        REGION_SYNC_QUEUE,
-        'daily-cron',
-        DAILY_CRON,
-        {
-          triggerSource: TRIGGER_SOURCE.CRON,
-        } satisfies Partial<RegionSyncJobData>,
-      );
-      this.logger.log(
-        `Registered daily-cron scheduler on ${REGION_SYNC_QUEUE} (${DAILY_CRON})`,
-      );
-      return;
-    }
-
-    const registeredKeys = new Set<string>();
-
-    // Each source can register two independent schedulers — the daily/regular
-    // syncCadence and the bills-only weekly statusScanCadence. Each upsert
-    // is isolated in its own try/catch via `registerSourceScheduler` so a
-    // failure on one does not prevent the other from registering.
-    for (const { regionId, sources } of configs) {
-      const before = registeredKeys.size;
-
-      for (const source of sources) {
-        // A source with no `syncCadence` used to be SKIPPED, which meant a
-        // plugin whose config declared none registered nothing at all — and
-        // the `hasCadences` fallback above could not help, because one other
-        // region declaring cadences suppresses it. Sonoma shipped enabled
-        // with four sources and zero cadences and therefore never synced,
-        // silently, until someone ran the mutation by hand (#1184).
-        //
-        // A configured data source that never runs is not a choice anyone
-        // makes deliberately, so default it. `staggeredCron` spreads the
-        // load by source, so defaulting many sources to one base cron does
-        // not stampede.
-        // `||` not `??` — deliberately. `syncCadence` is an optional string
-        // from JSON config, so `""` is reachable, and `??` would let it
-        // through to staggeredCron() as an invalid pattern. The old code's
-        // `if (source.syncCadence)` guard treated `""` as absent; keep that.
-        const cadence = source.syncCadence || DAILY_CRON;
-
-        if (!source.syncCadence) {
-          this.logger.warn(
-            `${regionId}/${source.dataType} declares no syncCadence — ` +
-              `defaulting to ${DAILY_CRON}. Set one in the region config to ` +
-              `choose its own schedule.`,
-          );
-        }
-
-        await this.registerSourceScheduler(
-          `${regionId}-${source.dataType}-cron`,
-          staggeredCron(cadence, `${regionId}-${source.dataType}`),
-          {
-            triggerSource: TRIGGER_SOURCE.CRON,
-            regionId,
-            dataTypes: [source.dataType as string],
-          },
-          registeredKeys,
-        );
-
-        // Weekly bills status-scan backstop (#689) — bills only.
-        if (source.statusScanCadence && source.dataType === 'bills') {
-          await this.registerSourceScheduler(
-            `${regionId}-bills-status-scan-cron`,
-            staggeredCron(
-              source.statusScanCadence,
-              `${regionId}-bills-status-scan`,
-            ),
-            {
-              triggerSource: TRIGGER_SOURCE.CRON,
-              regionId,
-              dataTypes: ['bills'],
-              forceStatusRecheck: true,
-            },
-            registeredKeys,
-          );
-        }
-      }
-
-      // Defensive: after the default above this should be unreachable for a
-      // plugin that has any sources. If it ever fires, the guard has
-      // regressed and that region is silently dark again — which is the
-      // whole failure mode of #1184, and it took a production incident to
-      // notice because nothing said so.
-      if (sources.length > 0 && registeredKeys.size === before) {
-        this.logger.warn(
-          `${regionId} has ${sources.length} data source(s) but registered ` +
-            `NO schedulers — it will never sync on its own.`,
-        );
-      }
-    }
-
-    // The maps in effect change by date (#1494): a redistricting's map takes
-    // over on its day. A daily, unforced boundaries job redraws the shapes
-    // when they have, and otherwise finds the build current and does
-    // nothing; the boundaries themselves stay loaded. Just after the UTC day
-    // turns, the day the switch is by.
-    await this.registerSourceScheduler(
-      'boundaries-redraw-cron',
-      BOUNDARIES_REDRAW_CRON,
-      {
-        triggerSource: TRIGGER_SOURCE.CRON,
-        dataTypes: ['boundaries'],
-      },
-      registeredKeys,
-    );
-
-    await this.removeStaleSchedulers(registeredKeys);
+  onModuleDestroy(): void {
+    if (this.reconcileTimer) clearInterval(this.reconcileTimer);
+    this.reconcileTimer = undefined;
   }
 
   /**
-   * Upsert a single scheduler with try/catch and structured logging.
-   * Adds `key` to `registeredKeys` on success so `removeStaleSchedulers`
-   * preserves it. Catches and warns on failure — caller continues.
+   * Bring the region-sync schedulers in line with the enabled plugins.
+   *
+   * Runs at boot and every {@link SCHEDULER_RECONCILE_MS}, so a county
+   * enabled at runtime gets its cron without a worker restart (#1639). Does
+   * nothing when the desired set is the one last applied and Redis still
+   * holds exactly it; otherwise upserts every desired scheduler and removes
+   * the ones no plugin calls for. A failure leaves the set unapplied, so the
+   * next run tries again. Never throws.
    */
-  private async registerSourceScheduler(
-    key: string,
-    cron: string,
-    jobData: Partial<RegionSyncJobData>,
-    registeredKeys: Set<string>,
-  ): Promise<void> {
+  async reconcileSchedulers(): Promise<void> {
+    if (this.reconciling) {
+      this.logger.debug('Scheduler reconcile still running; skipping this one');
+      return;
+    }
+    this.reconciling = true;
     try {
-      await this.queueService.upsertScheduler(
-        REGION_SYNC_QUEUE,
-        key,
-        cron,
-        jobData,
+      const configs = await this.regionService.getPluginDataSourceConfigs();
+      const desired = desiredSchedulers(configs);
+      const existing =
+        await this.queueService.listSchedulers(REGION_SYNC_QUEUE);
+      const fingerprint = fingerprintOf(desired);
+      if (fingerprint === this.applied && matches(desired, existing)) return;
+
+      this.warnDefaultedCadences(configs);
+      this.warnSharedCadences(configs);
+      const failed = await this.upsertAll(desired);
+      this.warnUnscheduledRegions(configs, desired, failed);
+      await this.removeStale(
+        existing.map(({ id }) => id),
+        new Set(desired.map(({ key }) => key)),
       );
-      registeredKeys.add(key);
-      this.logger.log(`Registered scheduler ${key} (${cron})`);
+      this.applied = failed.size === 0 ? fingerprint : undefined;
     } catch (err) {
+      this.applied = undefined;
       this.logger.warn(
-        `Failed to register scheduler ${key}: ${(err as Error).message}`,
+        `Scheduler reconcile failed; retrying in ` +
+          `${SCHEDULER_RECONCILE_MS / 60_000} min: ${(err as Error).message}`,
       );
+    } finally {
+      this.reconciling = false;
     }
   }
 
-  private async removeStaleSchedulers(activeKeys: Set<string>): Promise<void> {
-    const existing = await this.queueService.listSchedulers(REGION_SYNC_QUEUE);
+  /** Unref'd so it never holds the process open. */
+  private scheduleReconcile(): void {
+    if (this.reconcileTimer) return;
+    this.reconcileTimer = setInterval(() => {
+      this.reconcileSchedulers().catch((error: Error) =>
+        this.logger.warn(`Scheduler reconcile failed: ${error.message}`),
+      );
+    }, SCHEDULER_RECONCILE_MS);
+    this.reconcileTimer.unref();
+  }
 
-    for (const scheduler of existing) {
-      if (!activeKeys.has(scheduler.id)) {
-        await this.queueService.removeScheduler(
+  /**
+   * Upsert each scheduler on its own, so one failure does not stop the
+   * rest. Returns the keys that failed.
+   */
+  private async upsertAll(desired: DesiredScheduler[]): Promise<Set<string>> {
+    const failed = new Set<string>();
+    for (const { key, cron, data } of desired) {
+      try {
+        await this.queueService.upsertScheduler(
           REGION_SYNC_QUEUE,
-          scheduler.id,
+          key,
+          cron,
+          data,
         );
-        this.logger.log(`Removed stale scheduler ${scheduler.id}`);
+        this.logger.log(`Registered scheduler ${key} (${cron})`);
+      } catch (err) {
+        failed.add(key);
+        this.logger.warn(
+          `Failed to register scheduler ${key}: ${(err as Error).message}`,
+        );
+      }
+    }
+    return failed;
+  }
+
+  /**
+   * Remove the schedulers no enabled plugin calls for. Judged against the
+   * desired set, not the upserts that succeeded: a scheduler whose upsert
+   * failed is still wanted, and its existing copy keeps it syncing until the
+   * next reconcile succeeds (#1639).
+   */
+  private async removeStale(
+    existingKeys: string[],
+    wanted: Set<string>,
+  ): Promise<void> {
+    for (const key of existingKeys.filter((id) => !wanted.has(id))) {
+      await this.queueService.removeScheduler(REGION_SYNC_QUEUE, key);
+      this.logger.log(`Removed stale scheduler ${key}`);
+    }
+  }
+
+  private warnDefaultedCadences(configs: SourceConfigs): void {
+    for (const { regionId, sources } of configs) {
+      for (const source of sources.filter((s) => !s.syncCadence)) {
+        this.logger.warn(
+          `${regionId}/${source.dataType} declares no syncCadence — ` +
+            `defaulting to ${DAILY_CRON}. Set one in the region config to ` +
+            `choose its own schedule.`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Sources sharing a scheduler that declare different cadences get one of
+   * them: the last declared, as before (#1639 keeps that). Say which, so a
+   * cadence that never takes effect is visible in the config.
+   */
+  private warnSharedCadences(configs: SourceConfigs): void {
+    for (const [key, sharing] of schedulersByKey(configs)) {
+      const crons = new Set(sharing.map(({ cron }) => cron));
+      if (crons.size > 1) {
+        this.logger.warn(
+          `${sharing.length} sources share scheduler ${key} with ` +
+            `${crons.size} different cadences; using the last declared ` +
+            `(${sharing.at(-1)?.cron}).`,
+        );
+      }
+    }
+  }
+
+  /**
+   * A region with sources and no scheduler in place never syncs on its own,
+   * which is the whole failure mode of #1184 and went unnoticed until a
+   * production incident. Say so.
+   */
+  private warnUnscheduledRegions(
+    configs: SourceConfigs,
+    desired: DesiredScheduler[],
+    failed: Set<string>,
+  ): void {
+    for (const { regionId, sources } of configs) {
+      const placed = desired.some(
+        (s) => s.regionId === regionId && !failed.has(s.key),
+      );
+      if (sources.length > 0 && !placed) {
+        this.logger.warn(
+          `${regionId} has ${sources.length} data source(s) but registered ` +
+            `NO schedulers — it will not sync on its own until a reconcile succeeds.`,
+        );
       }
     }
   }
@@ -229,4 +366,16 @@ export class RegionSyncScheduler implements OnApplicationBootstrap {
     await this.queueService.enqueue(REGION_SYNC_QUEUE, data, { jobId });
     this.logger.log(`Enqueued startup region-sync job (jobId=${jobId})`);
   }
+}
+
+/** Whether Redis holds exactly the desired schedulers, with their patterns. */
+function matches(
+  desired: DesiredScheduler[],
+  existing: SchedulerInfo[],
+): boolean {
+  const held = new Map(existing.map(({ id, pattern }) => [id, pattern]));
+  return (
+    held.size === desired.length &&
+    desired.every(({ key, cron }) => held.get(key) === cron)
+  );
 }
