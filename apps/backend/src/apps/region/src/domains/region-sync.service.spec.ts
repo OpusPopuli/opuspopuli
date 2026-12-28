@@ -55,6 +55,7 @@ interface MockPluginRegistry {
   getLocal: jest.Mock;
   getFederal: jest.Mock;
   getAll: jest.Mock;
+  getStatePlugins: jest.Mock;
   getActiveName: jest.Mock;
   hasActive: jest.Mock;
   getHealth: jest.Mock;
@@ -184,6 +185,7 @@ describe('RegionSyncService', () => {
       getLocal: jest.fn().mockReturnValue(mockPlugin),
       getFederal: jest.fn().mockReturnValue(undefined),
       getAll: jest.fn().mockReturnValue([localRegistered]),
+      getStatePlugins: jest.fn().mockReturnValue([localRegistered]),
       getActiveName: jest.fn().mockReturnValue('test-provider'),
       hasActive: jest.fn().mockReturnValue(true),
       getHealth: jest.fn(),
@@ -1304,7 +1306,7 @@ describe('RegionSyncService', () => {
       expect(results[1].dataType).toBe(DataType.MEETINGS);
       expect(results[2].dataType).toBe(DataType.REPRESENTATIVES);
       expect(mockDb.$transaction).toHaveBeenCalledTimes(3);
-      expect(mockRegistry.getAll).toHaveBeenCalled();
+      expect(mockRegistry.getStatePlugins).toHaveBeenCalled();
     });
 
     it('should only sync specified data types when filter is provided', async () => {
@@ -3667,6 +3669,167 @@ describe('RegionSyncService', () => {
 
 // ─── Federal placeholder resolution ───────────────────────────────────────────
 
+/**
+ * #1638: the registry holds county plugins beside the state (their rate
+ * limits are published from it), so the state loop must not take all of it.
+ * A real PluginRegistryService is filled by the real reload path from these
+ * rows, and every plugin a sync reaches is recorded.
+ */
+describe('RegionSyncService — sync depth reaches each county once (#1638)', () => {
+  type Row = { name: string; parentRegionId: string | null; config: object };
+  const countyConfig = (regionId: string) => ({
+    regionId,
+    dataSources: [{ dataType: DataType.MEETINGS, url: `https://${regionId}` }],
+  });
+  const rows: Row[] = [
+    { name: 'california', parentRegionId: null, config: countyConfig('ca') },
+    {
+      name: 'california-sonoma',
+      parentRegionId: 'california',
+      config: countyConfig('sonoma'),
+    },
+    {
+      name: 'california-napa',
+      parentRegionId: 'california',
+      config: countyConfig('napa'),
+    },
+  ];
+
+  let service: RegionSyncService;
+  let synced: string[];
+
+  /** Answers the two queries the sync path makes: all local rows, and counties. */
+  function rowsFor({ where }: { where: Record<string, unknown> }): Row[] {
+    return rows.filter((row) => {
+      if (typeof where.name === 'string' && row.name !== where.name) {
+        return false;
+      }
+      return where.parentRegionId ? row.parentRegionId !== null : true;
+    });
+  }
+
+  /**
+   * The registered county instances report a type their DB configs don't
+   * (REPRESENTATIVES), so a list built from the registry's counties shows.
+   */
+  function pluginFor(name: string): IRegionPlugin {
+    const plugin = createMockPlugin();
+    plugin.getName.mockReturnValue(name);
+    plugin.getSupportedDataTypes.mockReturnValue(
+      name === 'california'
+        ? [DataType.PROPOSITIONS]
+        : [DataType.REPRESENTATIVES],
+    );
+    return plugin;
+  }
+
+  beforeEach(async () => {
+    const mockDb = createMockDbService();
+    mockDb.regionPlugin.findMany.mockImplementation(
+      rowsFor as unknown as typeof mockDb.regionPlugin.findMany,
+    );
+    mockDb.regionPlugin.findUnique.mockResolvedValue(null);
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        { provide: REGION_CACHE, useValue: createMockCache() },
+        RegionCacheService,
+        {
+          provide: PluginLoaderService,
+          useValue: {
+            loadPlugin: jest.fn(),
+            buildPlugin: jest.fn(({ name }: { name: string }) =>
+              pluginFor(name),
+            ),
+            loadFederalPlugin: jest.fn(),
+            unloadPlugin: jest.fn(),
+          },
+        },
+        PluginRegistryService,
+        { provide: DbService, useValue: mockDb },
+        { provide: 'SCRAPING_PIPELINE', useValue: {} },
+        RegionSyncService,
+        PropositionsSyncService,
+        MeetingsSyncService,
+        RepresentativesSyncService,
+        CampaignFinanceSyncService,
+        CivicsSyncService,
+        RegionPluginService,
+      ],
+    }).compile();
+
+    service = module.get(RegionSyncService);
+    await service.onModuleInit();
+
+    synced = [];
+    jest
+      .spyOn(
+        service as unknown as { runPluginSync: () => Promise<unknown[]> },
+        'runPluginSync',
+      )
+      .mockImplementation(async (...args: unknown[]) => {
+        synced.push(args[1] as string);
+        return [];
+      });
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    [SyncDepth.STATE, ['california']],
+    [SyncDepth.COUNTY, ['california-napa', 'california-sonoma']],
+    [SyncDepth.ALL, ['california', 'california-napa', 'california-sonoma']],
+  ])('an unscoped %s sync reaches %j, each once', async (depth, expected) => {
+    await service.syncAll(undefined, undefined, undefined, depth);
+
+    expect([...synced].sort()).toEqual(expected);
+  });
+
+  // A county's own cron jobs name it and carry no depth, so they arrive as
+  // STATE. Before #1638 they synced only because counties leaked into the
+  // state loop; they must keep syncing, once.
+  it.each([SyncDepth.STATE, SyncDepth.COUNTY, SyncDepth.ALL])(
+    'a %s sync scoped to one county reaches that county once',
+    async (depth) => {
+      await service.syncAll(
+        [DataType.MEETINGS],
+        undefined,
+        undefined,
+        depth,
+        'california-sonoma',
+      );
+
+      expect(synced).toEqual(['california-sonoma']);
+    },
+  );
+
+  it.each([
+    [SyncDepth.STATE, undefined, [DataType.PROPOSITIONS]],
+    [SyncDepth.COUNTY, undefined, [DataType.MEETINGS]],
+    [SyncDepth.ALL, undefined, [DataType.PROPOSITIONS, DataType.MEETINGS]],
+    [SyncDepth.STATE, 'california-sonoma', [DataType.MEETINGS]],
+  ])(
+    'syncableDataTypes(%s, %s) fans out %j',
+    async (depth, regionId, expected) => {
+      expect(await service.syncableDataTypes(depth, regionId)).toEqual(
+        expected,
+      );
+    },
+  );
+
+  it('an ALL sync scoped to the state reaches only the state', async () => {
+    await service.syncAll(
+      undefined,
+      undefined,
+      undefined,
+      SyncDepth.ALL,
+      'california',
+    );
+
+    expect(synced).toEqual(['california']);
+  });
+});
+
 describe('RegionSyncService — federal placeholder resolution', () => {
   it('should resolve ${stateCode} in federal config when local config has stateCode', async () => {
     const mockDb = createMockDbService();
@@ -3689,6 +3852,7 @@ describe('RegionSyncService — federal placeholder resolution', () => {
       getLocal: jest.fn().mockReturnValue(mockPlugin),
       getFederal: jest.fn().mockReturnValue(mockPlugin),
       getAll: jest.fn().mockReturnValue([localRegistered]),
+      getStatePlugins: jest.fn().mockReturnValue([localRegistered]),
       getActiveName: jest.fn().mockReturnValue('test-provider'),
       hasActive: jest.fn().mockReturnValue(true),
       getHealth: jest.fn(),
@@ -3805,6 +3969,7 @@ describe('RegionSyncService — federal placeholder resolution', () => {
       getLocal: jest.fn().mockReturnValue(mockPlugin),
       getFederal: jest.fn().mockReturnValue(mockPlugin),
       getAll: jest.fn().mockReturnValue([localRegistered]),
+      getStatePlugins: jest.fn().mockReturnValue([localRegistered]),
       getActiveName: jest.fn().mockReturnValue('example'),
       hasActive: jest.fn().mockReturnValue(true),
       getHealth: jest.fn(),
@@ -3966,6 +4131,7 @@ describe('RegionSyncService — campaign finance sync', () => {
       getLocal: jest.fn().mockReturnValue(mockPlugin),
       getFederal: jest.fn().mockReturnValue(undefined),
       getAll: jest.fn().mockReturnValue([localRegistered]),
+      getStatePlugins: jest.fn().mockReturnValue([localRegistered]),
       getActiveName: jest.fn().mockReturnValue('test-provider'),
       hasActive: jest.fn().mockReturnValue(true),
       getHealth: jest.fn(),
@@ -4165,6 +4331,7 @@ describe('RegionSyncService — cache invalidation and batch transactions', () =
       getLocal: jest.fn().mockReturnValue(mockPlugin),
       getFederal: jest.fn().mockReturnValue(undefined),
       getAll: jest.fn().mockReturnValue([localRegistered]),
+      getStatePlugins: jest.fn().mockReturnValue([localRegistered]),
       getActiveName: jest.fn().mockReturnValue('test-provider'),
       hasActive: jest.fn().mockReturnValue(true),
       getHealth: jest.fn(),
@@ -4334,6 +4501,7 @@ describe('RegionSyncService — proposition analysis wiring', () => {
       replaceLocal: jest.fn().mockResolvedValue(undefined),
       getFederal: jest.fn().mockReturnValue(undefined),
       getAll: jest.fn().mockReturnValue([localRegistered]),
+      getStatePlugins: jest.fn().mockReturnValue([localRegistered]),
       getActiveName: jest.fn().mockReturnValue('test-provider'),
       hasActive: jest.fn().mockReturnValue(true),
       getHealth: jest.fn(),
@@ -4452,6 +4620,7 @@ describe('RegionSyncService — proposition analysis wiring', () => {
         replaceLocal: jest.fn().mockResolvedValue(undefined),
         getFederal: jest.fn().mockReturnValue(undefined),
         getAll: jest.fn().mockReturnValue([]),
+        getStatePlugins: jest.fn().mockReturnValue([]),
         getActiveName: jest.fn().mockReturnValue('test-provider'),
         hasActive: jest.fn().mockReturnValue(true),
         getHealth: jest.fn(),
@@ -4655,6 +4824,7 @@ describe('RegionSyncService — proposition finance wiring', () => {
       replaceLocal: jest.fn().mockResolvedValue(undefined),
       getFederal: jest.fn().mockReturnValue(undefined),
       getAll: jest.fn().mockReturnValue([localRegistered]),
+      getStatePlugins: jest.fn().mockReturnValue([localRegistered]),
       getActiveName: jest.fn().mockReturnValue('test'),
       hasActive: jest.fn().mockReturnValue(true),
       getHealth: jest.fn(),

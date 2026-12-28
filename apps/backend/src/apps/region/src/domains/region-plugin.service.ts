@@ -571,7 +571,14 @@ export class RegionPluginService implements OnModuleInit, OnModuleDestroy {
           { name: row.name, config },
           this.pipeline,
         );
-        return [{ name: row.name, instance, config }];
+        return [
+          {
+            name: row.name,
+            instance,
+            config,
+            parentRegionId: row.parentRegionId,
+          },
+        ];
       } catch (error) {
         this.logger.error(
           `Failed to load plugin "${row.name}": ${(error as Error).message}`,

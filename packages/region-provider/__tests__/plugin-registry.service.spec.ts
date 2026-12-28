@@ -336,6 +336,44 @@ describe("PluginRegistryService", () => {
     });
   });
 
+  describe("getStatePlugins (#1638)", () => {
+    it("returns federal and the state, not the counties registered beside them", async () => {
+      await registry.registerFederal("federal", createMockPlugin());
+      await registry.replaceLocal([
+        { name: "california", instance: createMockPlugin() },
+        {
+          name: "california-sonoma",
+          instance: createMockPlugin(),
+          parentRegionId: "california",
+        },
+      ]);
+
+      expect(registry.getAll().map((p) => p.name)).toEqual([
+        "federal",
+        "california",
+        "california-sonoma",
+      ]);
+      expect(registry.getStatePlugins().map((p) => p.name)).toEqual([
+        "federal",
+        "california",
+      ]);
+    });
+
+    it("treats a null parent as a state plugin", async () => {
+      await registry.replaceLocal([
+        {
+          name: "california",
+          instance: createMockPlugin(),
+          parentRegionId: null,
+        },
+      ]);
+
+      expect(registry.getStatePlugins()[0]).not.toHaveProperty(
+        "parentRegionId",
+      );
+    });
+  });
+
   describe("getAll", () => {
     it("should return both federal and local plugins when both registered", async () => {
       const federalPlugin = createMockPlugin();
