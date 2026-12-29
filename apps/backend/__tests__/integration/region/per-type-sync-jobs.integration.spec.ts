@@ -465,6 +465,28 @@ describe('DataTypeLock (S2)', () => {
       await after!.release();
     });
 
+    it('keeps a stalled attempt off the lock its retry took', async () => {
+      // Attempt 1 stalls past its TTL; BullMQ requeues the same job id.
+      const typeKey = `${prefix}:locks:region-sync:propositions`;
+      const stalled = await lock(a).acquire('propositions', {
+        holderId: 'job-9',
+      });
+      expect(stalled).not.toBeNull();
+      await a.del(typeKey); // its lock lapsed
+      const retry = await lock(b).acquire('propositions', {
+        holderId: 'job-9',
+      });
+      expect(retry).not.toBeNull();
+
+      await stalled!.release(); // wakes up, finishes
+
+      expect(await a.exists(typeKey)).toBe(1);
+      expect(
+        await lock(a).acquire('propositions', { regionId: 'california-napa' }),
+      ).toBeNull();
+      await retry!.release();
+    });
+
     it('frees the type when a reservation is not taken up', async () => {
       const napa = await lock(a).acquire('propositions', {
         regionId: 'california-napa',

@@ -93,6 +93,9 @@ hash moves from a character-code sum to FNV-1a, so the minute and hour offsets a
 | Risk | Severity × likelihood | Mitigation |
 |---|---|---|
 | An unscoped job starves behind a stream of region jobs | medium × possible | Its reservation blocks new region jobs while it waits |
+| An unscoped job's reservation lapses while it waits for a worker slot | low × possible | Reserved for 3× the retry delay and re-reserved on every attempt; with both slots on long syncs it can lapse and region jobs slip in — delay, not deadlock |
+| A stalled attempt renews or releases the lock its requeued retry took | high × rare | Every attempt holds the lock with its own token; the job id names only the reservation (review finding, regression test) |
+| A cancel lands before the `duplicated` event, or every sharer cancels | low × rare | The first removes a shared job and the other sync counts it failed; the second leaves it to run unwatched. Running shared jobs are waited out |
 | A crashed worker leaves a region entry behind | medium × rare | Entries are scored by expiry and purged; renewal moves the expiry |
 | A deploy moves every cron time at once | low × likely | One-time; the #1639 reconcile upserts the new patterns and removes none |
 | More counties at once means more LLM load | medium × possible | The GPU lane already serialises model calls; `BULLMQ_QUEUE_REGION_SYNC_CONCURRENCY` still caps syncs per worker |

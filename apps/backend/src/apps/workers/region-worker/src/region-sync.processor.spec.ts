@@ -712,7 +712,7 @@ describe('RegionSyncProcessor', () => {
         expect(regionService.syncAll).not.toHaveBeenCalled();
       });
 
-      it('takes the whole type, under its own job id, when it names no region', async () => {
+      it('takes the whole type, reserving it under its job id, when it names no region', async () => {
         await processor.onApplicationBootstrap();
         const job = buildJob(); // propositions, no region
 
@@ -723,9 +723,10 @@ describe('RegionSyncProcessor', () => {
           2,
           expect.stringMatching(/locks:region-sync:propositions$/),
           expect.stringMatching(/locks:region-sync:propositions:regions$/),
-          'job:job-123',
+          expect.not.stringMatching(/^job:/), // the attempt's own token
           expect.any(String),
           expect.any(String),
+          'job:job-123', // the reservation, stable across attempts
         );
       });
     });

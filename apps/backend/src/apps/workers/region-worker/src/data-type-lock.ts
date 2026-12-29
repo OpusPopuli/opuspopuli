@@ -88,18 +88,21 @@ return 0`;
 
 /**
  * The type-wide lock of a per-region type, for a job that syncs every
- * region. KEYS: type, holders. ARGV: token, ttl, reserve ttl.
+ * region. KEYS: type, holders. ARGV: token, ttl, reserve ttl, reservation.
  *
  * 1 = taken. 0 = refused: another job has the type, or regions still hold
  * locks — in which case the type is reserved for us, so no new region job
- * starts while we wait, and our retry finds our own token.
+ * starts while we wait, and our retry finds our own reservation. The
+ * reservation names the job, stable across its attempts; the lock itself is
+ * held with the attempt's own token, so a stalled attempt cannot renew or
+ * release the lock its requeued retry took.
  */
 const ACQUIRE_ALL = `${NOW}
 local holder = redis.call("GET", KEYS[1])
-if holder and holder ~= ARGV[1] then return 0 end
+if holder and holder ~= ARGV[4] then return 0 end
 redis.call("ZREMRANGEBYSCORE", KEYS[2], "-inf", now)
 if redis.call("ZCARD", KEYS[2]) > 0 then
-  redis.call("SET", KEYS[1], ARGV[1], "PX", ARGV[3])
+  redis.call("SET", KEYS[1], ARGV[4], "PX", ARGV[3])
   return 0
 end
 redis.call("SET", KEYS[1], ARGV[1], "PX", ARGV[2])
@@ -130,7 +133,8 @@ export interface LockScope {
   regionId?: string;
   /**
    * Stable across the job's retries, so a reservation taken on one attempt
-   * is recognised on the next. A random token when absent.
+   * is recognised on the next. Names only the reservation: every attempt
+   * holds the lock itself with a token of its own.
    */
   holderId?: string;
 }
@@ -219,7 +223,10 @@ export class DataTypeLock {
 
   private shapeFor(dataType: string, scope: LockScope): LockShape {
     const typeKey = `${this.prefix}:locks:region-sync:${dataType}`;
-    const token = scope.holderId ? `job:${scope.holderId}` : randomUUID();
+    // Per attempt, never per job: a stalled attempt and its requeued retry
+    // share a job id, and a shared token would let the stalled one renew and
+    // then delete the lock the retry holds.
+    const token = randomUUID();
     const ttl = String(this.ttlMs);
     if (!REGION_LOCKED_TYPES.has(dataType)) {
       return {
@@ -234,6 +241,7 @@ export class DataTypeLock {
     const holders = `${typeKey}:regions`;
     const { regionId } = scope;
     if (!regionId) {
+      const reservation = scope.holderId ? `job:${scope.holderId}` : token;
       return {
         label: `${dataType} (all regions)`,
         acquire: async () =>
@@ -246,6 +254,7 @@ export class DataTypeLock {
               token,
               ttl,
               String(this.reserveMs),
+              reservation,
             ),
           ) === 1,
         renew: () =>

@@ -30,6 +30,11 @@ describe('openQueueBatch', () => {
       removeJobIfPending: jest.fn(
         async (_q: string, id: string) => id === 'waiting',
       ),
+      getJobInfo: jest.fn(async (_q: string, id: string) => ({
+        id,
+        state: id === 'running' ? 'active' : 'waiting',
+        progress: 0,
+      })),
     };
     const batch = await openQueueBatch<{ n: number }, string>({
       queueService: queueService as never,
@@ -128,13 +133,28 @@ describe('openQueueBatch', () => {
 
     it('does not count its later outcome, once it stopped waiting', async () => {
       const { batch, stream } = await open();
-      await batch.add({ n: 1 }, 'running');
-      stream.emit('duplicated', { jobId: 'running' });
+      await batch.add({ n: 1 }, 'waiting');
+      stream.emit('duplicated', { jobId: 'waiting' });
       await batch.dropWaiting();
 
-      stream.emit('completed', { jobId: 'running', returnvalue: 'created' });
+      stream.emit('completed', { jobId: 'waiting', returnvalue: 'created' });
 
       expect(batch.take()).toEqual([]);
+    });
+
+    it('waits out one already running, as it would its own', async () => {
+      const { batch, queueService, stream } = await open();
+      await batch.add({ n: 1 }, 'running');
+      stream.emit('duplicated', { jobId: 'running' });
+
+      await expect(batch.dropWaiting()).resolves.toBe(0);
+      expect(batch.pending).toBe(1);
+      expect(queueService.removeJobIfPending).not.toHaveBeenCalled();
+
+      stream.emit('completed', { jobId: 'running', returnvalue: 'created' });
+      expect(batch.take()).toEqual([
+        { jobId: 'running', ok: true, value: 'created' },
+      ]);
     });
 
     it('fails it on a timeout without removing it', async () => {

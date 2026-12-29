@@ -49,8 +49,15 @@ export interface ChildJobBatch<T, R> {
    * (`QueueService.removeJobIfPending`), so it stays pending.
    *
    * A shared job — one another add collapsed onto, or this add collapsed
-   * onto someone else's — is never removed: another sync may be waiting for
-   * it (#1640). The batch stops waiting for it instead, and counts it.
+   * onto someone else's — is not removed: another sync may be waiting for
+   * it (#1640). The batch stops waiting for it instead, and counts it —
+   * unless it is already running, which is waited out like any other.
+   *
+   * The batch learns a job is shared from BullMQ's `duplicated` event, so a
+   * cancel in the few ms between the other sync's add and that event still
+   * removes it, and the other sync counts it as removed. If every sync
+   * sharing a job cancels, it stays queued and runs unwatched: wasted work,
+   * since what it writes is its own result.
    */
   dropWaiting(): Promise<number>;
   /**
@@ -227,6 +234,16 @@ export async function openQueueBatch<T, R>(deps: {
     }
   };
 
+  /** Whether a job has started. A failed read is "not started": the run is ending. */
+  const isRunning = async (jobId: string): Promise<boolean> => {
+    try {
+      const info = await queueService.getJobInfo(queueName, jobId);
+      return info?.state === 'active';
+    } catch {
+      return false;
+    }
+  };
+
   return {
     async add(data, jobId) {
       // Pending BEFORE the add: a fast job can finish before `enqueue`
@@ -259,9 +276,12 @@ export async function openQueueBatch<T, R>(deps: {
       let dropped = 0;
       for (const jobId of [...pending]) {
         if (shared.has(jobId)) {
-          // Left for whoever else waits on it; this batch just stops.
-          pending.delete(jobId);
-          dropped++;
+          // Left for whoever else waits on it; this batch just stops — but
+          // waits out one already running, so its parent's lock still covers it.
+          if (!(await isRunning(jobId))) {
+            pending.delete(jobId);
+            dropped++;
+          }
           continue;
         }
         dropping.add(jobId);
