@@ -1157,9 +1157,15 @@ const partyTransform = (val: string | undefined) => {
   return val;
 };
 
+/** `ca-{chamber-slug}-{digits}`, the canonical form before #1641. */
+// Chamber segments start with a letter and the district with a digit, so
+// there is one way to match: no backtracking between them.
+const LEGACY_CANONICAL_REP_ID =
+  /^ca-([a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)$/i;
+
 /**
  * Canonicalize a representative's externalId to a stable form:
- *   ca-{chamber}-{district-digits}
+ *   {chamber}-{district-digits}, which the sync then region-qualifies
  *
  * The scraping pipeline produces externalId from whatever the manifest
  * extracts — typically a URL path like "/assemblymembers/22" or an
@@ -1173,10 +1179,13 @@ function canonicalizeRepresentativeId(
   rawId: string,
   chamber: string | undefined,
 ): string {
-  // If the ID already looks canonical (e.g. "ca-assembly-22"), keep it.
-  if (/^ca-(assembly|senate)-\d+$/i.test(rawId)) {
-    return rawId.toLowerCase();
-  }
+  // The form this function produced before #1641, "ca-assembly-22", reads as
+  // the form it produces now, so an echoed or stored old id keys the same row
+  // as its URL. Kept verbatim it would be qualified to
+  // "california-ca-assembly-22" beside "california-assembly-22": the #1386
+  // duplicate. The #1641 migration rewrites stored ids the same way.
+  const legacy = LEGACY_CANONICAL_REP_ID.exec(rawId);
+  if (legacy) return legacy[1].toLowerCase();
 
   // An id carrying no URL punctuation is already a stable key minted by a
   // region plugin — "sonoma-district-1", for instance. Re-keying it under the
@@ -1201,8 +1210,11 @@ function canonicalizeRepresentativeId(
   // Slugified, not merely lowercased: a chamber like "Board of Supervisors"
   // otherwise puts SPACES in a database key, which is how
   // "ca-board of supervisors-1" came to exist.
+  // No region here: the sync qualifies every id with the region it is
+  // syncing (#1641). This used to hard-code "ca-", which named one state in
+  // core and gave every county's District 1 the same key.
   const normalizedChamber = slugify(chamber ?? "unknown") || "unknown";
-  return `ca-${normalizedChamber}-${digits}`;
+  return `${normalizedChamber}-${digits}`;
 }
 
 const RepresentativeSchema = z

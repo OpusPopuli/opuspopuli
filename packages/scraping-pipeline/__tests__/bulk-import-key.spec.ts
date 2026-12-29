@@ -111,6 +111,21 @@ const PINS: { version: string; files: Record<string, string> }[] = [
         "cac375ff0b57e5559161d9cbd4cf221bcbcd2c68976e37116dc8ab40d19bc446",
     },
   },
+  {
+    // The domain mapper puts no region in representative ids (#1641); no
+    // bulk table's mapping changed.
+    version: "bm6",
+    files: {
+      "src/handlers/bulk-line-parser.ts":
+        "8dd029217b4d9d835cb038afa42e722d5bee785d9d827ba0c36a62f68d75ca2e",
+      "src/handlers/handler-utils.ts":
+        "fa3e04b485108e6412010fe09f36e8407b3be11556950ffcdd4f3ea5d48d4aec",
+      "src/mapping/domain-mapper.service.ts":
+        "0a539b7568dd10311be2b5650ef772e43c6b51b8355da94da5737fdbf3114bfc",
+      "src/mapping/pubinfo-schemas.ts":
+        "cac375ff0b57e5559161d9cbd4cf221bcbcd2c68976e37116dc8ab40d19bc446",
+    },
+  },
 ];
 
 function hashOf(file: string): string {

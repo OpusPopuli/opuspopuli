@@ -1418,14 +1418,22 @@ describe('RegionSyncService', () => {
       expect(mockDb.$transaction).toHaveBeenCalled();
     });
 
+    // Stored ids carry the active plugin's name since #1641. This path names
+    // no region of its own; before the fix it wrote `meeting-1` again.
     it('should update existing meetings using bulk upsert', async () => {
       mockDb.meeting.findMany.mockResolvedValue([
-        { externalId: 'meeting-1' } as never,
+        { externalId: 'test-provider-meeting-1' } as never,
       ]);
 
       const result = await service.syncDataType(DataType.MEETINGS);
 
       expect(result.itemsUpdated).toBe(1);
+      expect(result.itemsCreated).toBe(0);
+      expect(mockDb.meeting.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { externalId: 'test-provider-meeting-1' },
+        }),
+      );
       expect(mockDb.$transaction).toHaveBeenCalled();
     });
   });
@@ -1592,15 +1600,33 @@ describe('RegionSyncService', () => {
       expect(mockDb.$transaction).toHaveBeenCalled();
     });
 
+    // The rep-sync script's path (#1641): with no region passed, it once
+    // wrote `rep-1` under region 'unknown' beside the stored row.
     it('should update existing representatives using bulk upsert', async () => {
       mockDb.representative.findMany.mockResolvedValue([
-        { externalId: 'rep-1' } as never,
+        { externalId: 'test-provider-rep-1' } as never,
       ]);
 
       const result = await service.syncDataType(DataType.REPRESENTATIVES);
 
       expect(result.itemsUpdated).toBe(1);
+      expect(result.itemsCreated).toBe(0);
+      expect(mockDb.representative.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { externalId: 'test-provider-rep-1' },
+          update: expect.objectContaining({ regionId: 'test-provider' }),
+        }),
+      );
       expect(mockDb.$transaction).toHaveBeenCalled();
+    });
+
+    it('refuses to sync when no region plugin is active', async () => {
+      mockRegistry.getActiveName.mockReturnValue(undefined);
+
+      await expect(
+        service.syncDataType(DataType.REPRESENTATIVES),
+      ).rejects.toThrow(/no region plugin is active/);
+      expect(mockDb.representative.upsert).not.toHaveBeenCalled();
     });
   });
 

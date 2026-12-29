@@ -716,7 +716,7 @@ describe("DomainMapperService", () => {
         createRawResult({
           items: [
             {
-              externalId: "ca-assembly-30",
+              externalId: "assembly-30",
               name: "Jane Doe",
               district: "District 30",
               party: "Democrat",
@@ -728,7 +728,7 @@ describe("DomainMapperService", () => {
 
       expect(result.success).toBe(true);
       expect(result.items[0]).toMatchObject({
-        externalId: "ca-assembly-30",
+        externalId: "assembly-30",
         name: "Jane Doe",
         district: "District 30",
         party: "Democratic",
@@ -816,7 +816,7 @@ describe("DomainMapperService", () => {
         }),
       );
 
-      expect(result.items[0]).toMatchObject({ externalId: "ca-assembly-22" });
+      expect(result.items[0]).toMatchObject({ externalId: "assembly-22" });
     });
 
     it("canonicalizes externalId from absolute URL", () => {
@@ -837,7 +837,7 @@ describe("DomainMapperService", () => {
         }),
       );
 
-      expect(result.items[0]).toMatchObject({ externalId: "ca-assembly-22" });
+      expect(result.items[0]).toMatchObject({ externalId: "assembly-22" });
     });
 
     // #1386. Every Sonoma supervisor was duplicated: the county plugin's
@@ -888,10 +888,10 @@ describe("DomainMapperService", () => {
         }),
       );
 
-      // Exact equality is the no-spaces assertion: "ca-board of supervisors-3"
+      // Exact equality is the no-spaces assertion: "board of supervisors-3"
       // cannot satisfy it.
       expect(result.items[0]).toMatchObject({
-        externalId: "ca-board-of-supervisors-3",
+        externalId: "board-of-supervisors-3",
       });
     });
 
@@ -915,10 +915,29 @@ describe("DomainMapperService", () => {
         }),
       );
 
-      expect(result.items[0]).toMatchObject({ externalId: "ca-assembly-22" });
+      expect(result.items[0]).toMatchObject({ externalId: "assembly-22" });
     });
 
-    it("preserves already-canonical externalIds", () => {
+    // #1641: no region in core. The sync qualifies every id with the region
+    // it is syncing; "ca-" named one state and gave every county's District 1
+    // the same key.
+    it("puts no region in a canonical id", () => {
+      const result = mapper.map(
+        createRawResult({
+          items: [{ externalId: "/supervisors/1", name: "A", district: "1" }],
+        }),
+        createSource({
+          dataType: DataType.REPRESENTATIVES,
+          category: "Board of Supervisors",
+        }),
+      );
+
+      expect(result.items[0]).toMatchObject({
+        externalId: "board-of-supervisors-1",
+      });
+    });
+
+    it("reads the pre-#1641 canonical form as the current one", () => {
       const result = mapper.map(
         createRawResult({
           items: [
@@ -936,7 +955,7 @@ describe("DomainMapperService", () => {
         }),
       );
 
-      expect(result.items[0]).toMatchObject({ externalId: "ca-senate-4" });
+      expect(result.items[0]).toMatchObject({ externalId: "senate-4" });
     });
 
     it("produces the same canonical ID for drifted scrape outputs", () => {
@@ -965,7 +984,7 @@ describe("DomainMapperService", () => {
         return (result.items[0] as { externalId: string }).externalId;
       });
 
-      expect(ids.every((id) => id === "ca-assembly-22")).toBe(true);
+      expect(ids.every((id) => id === "assembly-22")).toBe(true);
     });
   });
 

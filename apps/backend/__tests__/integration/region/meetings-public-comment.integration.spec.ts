@@ -67,7 +67,8 @@ describe('meetings public comment (#1495, real DB)', () => {
       upsertByExternalId,
     );
     return db.meeting.findUniqueOrThrow({
-      where: { externalId: 'example-board-2027-01-05' },
+      // Stored under the region it was synced for (#1641).
+      where: { externalId: 'example-county-example-board-2027-01-05' },
       select: {
         publicComment: true,
         publicCommentRetrievedAt: true,

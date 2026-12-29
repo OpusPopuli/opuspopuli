@@ -85,7 +85,8 @@ describe('representatives Phase B (real database)', () => {
         {
           fetchRepresentatives: async () => [
             {
-              externalId: 'ca-assembly-4',
+              // As the mapper now emits it; the sync qualifies it (#1641).
+              externalId: 'assembly-4',
               name: 'Test Member',
               chamber: 'Assembly',
               district: '4',
@@ -114,7 +115,7 @@ describe('representatives Phase B (real database)', () => {
 
       await syncOne(page.id);
       const linked = await db.representative.findUnique({
-        where: { externalId: 'ca-assembly-4' },
+        where: { externalId: 'california-assembly-4' },
         select: { sourceVersionId: true },
       });
       expect(linked?.sourceVersionId).toBe(page.id);
@@ -122,7 +123,7 @@ describe('representatives Phase B (real database)', () => {
       // ON DELETE SET NULL: the rep outlives its archived bytes.
       await db.sourceVersion.delete({ where: { id: page.id } });
       const after = await db.representative.findUnique({
-        where: { externalId: 'ca-assembly-4' },
+        where: { externalId: 'california-assembly-4' },
         select: { sourceVersionId: true },
       });
       expect(after).not.toBeNull();
@@ -133,7 +134,7 @@ describe('representatives Phase B (real database)', () => {
       await syncOne('no-such-source-version');
 
       const row = await db.representative.findUnique({
-        where: { externalId: 'ca-assembly-4' },
+        where: { externalId: 'california-assembly-4' },
         select: { sourceVersionId: true },
       });
       expect(row).not.toBeNull();

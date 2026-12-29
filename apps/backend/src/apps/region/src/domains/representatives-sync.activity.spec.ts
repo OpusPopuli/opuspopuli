@@ -252,6 +252,74 @@ describe('representatives sync — activity summaries', () => {
  * two government sites. The reason to ask for 5 reps is to try a change
  * cheaply; the cap has to reduce requests, not just discard their results.
  */
+/**
+ * Representative ids are globally unique, and the upsert rewrites `regionId`.
+ * Every county's District 1 used to share one id, so the second county's sync
+ * took over the first county's supervisor (#1641). Each sync now qualifies the
+ * ids with the region it is syncing, before anything matches on them.
+ */
+describe('representatives sync — region-qualified ids (#1641)', () => {
+  const upsertedIds = async (regionId: string, externalId: string) => {
+    const provider = {
+      fetchRepresentatives: jest.fn().mockResolvedValue([
+        {
+          externalId,
+          name: 'Test Supervisor',
+          chamber: 'Board of Supervisors',
+          district: '1',
+        },
+      ]),
+      getName: jest.fn().mockReturnValue(regionId),
+    };
+    const db = {
+      representative: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    };
+    const upsert = jest
+      .fn()
+      .mockResolvedValue({ processed: 1, created: 1, updated: 0 });
+    const service = new RepresentativesSyncService(
+      db as never,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    );
+
+    await service.sync(
+      provider as never,
+      undefined,
+      regionId,
+      { regionName: 'County', regionId } as never,
+      upsert as never,
+      () => '1',
+    );
+
+    const [items] = upsert.mock.calls[0] as [{ externalId: string }[]];
+    return items.map((item) => item.externalId);
+  };
+
+  it('keeps two counties apart when they mint the same raw id', async () => {
+    const sonoma = await upsertedIds(
+      'california-sonoma',
+      'board-of-supervisors-1',
+    );
+    const napa = await upsertedIds('california-napa', 'board-of-supervisors-1');
+
+    expect(sonoma).toEqual(['california-sonoma-board-of-supervisors-1']);
+    expect(napa).toEqual(['california-napa-board-of-supervisors-1']);
+  });
+
+  it('leaves an id the region config already qualified as it is', async () => {
+    expect(
+      await upsertedIds('california-napa', 'california-napa-supervisor-1'),
+    ).toEqual(['california-napa-supervisor-1']);
+  });
+});
+
 describe('representatives sync — maxReps bounds the fetch (#1387)', () => {
   const rep = {
     externalId: 'ca-assembly-1',
@@ -708,7 +776,7 @@ describe('representatives sync — a scraped bio supersedes the AI claims (#1391
  */
 describe('representatives sync — generator lanes (S4)', () => {
   const rep = {
-    externalId: 'ca-assembly-1',
+    externalId: 'assembly-1',
     name: 'Test Member',
     chamber: 'Assembly',
     district: '1',
@@ -769,7 +837,8 @@ describe('representatives sync — generator lanes (S4)', () => {
     await run({ bio });
 
     expect(bio.resolveScope).toHaveBeenCalledWith('california', [
-      expect.objectContaining({ externalId: 'ca-assembly-1' }),
+      // Qualified with the region it was synced for (#1641).
+      expect.objectContaining({ externalId: 'california-assembly-1' }),
     ]);
     expect(bio.selectStale).toHaveBeenCalledWith('California', 'california', 7);
     expect(bio.generateOne.mock.calls).toEqual([['rep-1', 'California']]);
