@@ -23,8 +23,10 @@ import { stableHash, type DataSourceConfig } from "@opuspopuli/common";
  * (bills-phase-b.md, D13/D20).
  * bm5: the domain mapper reads election dates (#1496). No bulk table's rows
  * change; the next sync re-maps its lines once, as for any version.
+ * bm6: the domain mapper puts no region in representative ids; the sync
+ * qualifies them instead (#1641). No bulk table's rows change.
  */
-export const BULK_MAPPING_VERSION = "bm5";
+export const BULK_MAPPING_VERSION = "bm6";
 
 /**
  * What a bulk import's rows were written under: the mapping version, and the

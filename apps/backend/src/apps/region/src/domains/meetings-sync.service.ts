@@ -23,6 +23,10 @@ import {
 } from './minutes-summary.service';
 import { errorKind } from './llm-generator.base';
 import { outputJobId, type OutputTarget } from './output-lane';
+import {
+  requireSyncRegion,
+  withRegionQualifiedIds,
+} from './region-external-id';
 
 /**
  * A meeting's attribution columns (meetings-phase-b.md §3): the run and
@@ -181,14 +185,23 @@ export class MeetingsSyncService {
     pipelineJobId: string | undefined,
     upsertByExternalId: UpsertByExternalId,
     options?: ArchiveIngestOptions,
+    region?: string,
   ): Promise<{ processed: number; created: number; updated: number }> {
-    const regionId = provider.getName?.() ?? 'unknown';
+    const regionId = requireSyncRegion(
+      region ?? provider.getName?.(),
+      'meetings',
+    );
 
     // ─── Phase 1/3 — discover ──────────────────────────────────────
     const discoverTracker = this.meetingTracker('discover', 1, {
       region: regionId,
     });
-    const meetings = await provider.fetchMeetings(pipelineJobId);
+    // Qualified before anything matches on them, so two regions that produce
+    // the same raw id keep separate rows (#1641).
+    const meetings = withRegionQualifiedIds(
+      regionId,
+      await provider.fetchMeetings(pipelineJobId),
+    );
     discoverTracker.item({
       name: 'meetings provider',
       externalId: null,
@@ -207,7 +220,7 @@ export class MeetingsSyncService {
           `meetings, check source/extraction health (see #911). Proceeding to minutes.`,
       );
       // Skip the empty extract+minutes_link phases for clarity.
-      return this.syncMinutes(provider, options);
+      return this.syncMinutes(provider, regionId, options);
     }
 
     // ─── Phase 2/3 — extract_and_upsert ────────────────────────────
@@ -253,9 +266,8 @@ export class MeetingsSyncService {
             agendaUrl: meeting.agendaUrl,
             videoUrl: meeting.videoUrl,
             // Which region the meeting belongs to (#1482), so a county's
-            // meetings are a query rather than a filter over everyone's. Not
-            // stamped from a provider that can't name itself.
-            ...(regionId === 'unknown' ? {} : { regionId }),
+            // meetings are a query rather than a filter over everyone's.
+            regionId,
             ...meetingAttribution(meeting),
             ...publicCommentColumns(meeting),
           };
@@ -281,7 +293,7 @@ export class MeetingsSyncService {
     });
     linkTracker.complete();
 
-    const minutesResult = await this.syncMinutes(provider, options);
+    const minutesResult = await this.syncMinutes(provider, regionId, options);
     return {
       processed: result.processed + minutesResult.processed,
       created: result.created + minutesResult.created,
@@ -299,6 +311,7 @@ export class MeetingsSyncService {
    */
   private async syncMinutes(
     provider: MeetingsProvider,
+    regionId: string,
     options?: ArchiveIngestOptions,
   ): Promise<{ processed: number; created: number; updated: number }> {
     if (!provider.fetchMeetingMinutes) {
@@ -373,6 +386,7 @@ export class MeetingsSyncService {
           sourceUrl: minutes.sourceUrl,
           rawText: minutes.rawText,
           parsedAt: minutes.parsedAt ?? new Date(),
+          regionId,
           ...provenance,
         },
         create: {
@@ -385,6 +399,7 @@ export class MeetingsSyncService {
           sourceUrl: minutes.sourceUrl,
           rawText: minutes.rawText,
           parsedAt: minutes.parsedAt ?? new Date(),
+          regionId,
           ...provenance,
         },
         select: { id: true },
@@ -406,7 +421,10 @@ export class MeetingsSyncService {
 
       if (minutes.revisionSeq > 0) {
         await this.db.minutes.updateMany({
+          // This region's earlier revisions only: another region's body can
+          // share the name and the date (#1641).
           where: {
+            regionId,
             body: minutes.body,
             date: minutes.date,
             revisionSeq: { lt: minutes.revisionSeq },

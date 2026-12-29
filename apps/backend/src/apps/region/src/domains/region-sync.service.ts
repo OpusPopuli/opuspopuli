@@ -1268,11 +1268,13 @@ export class RegionSyncService implements OnModuleDestroy {
   }
 
   async syncDataType(dataType: DataType): Promise<SyncResult> {
-    return this.syncDataTypeFrom(
-      this.regionService,
-      this.pluginRegistry.getActiveName() ?? 'local',
-      dataType,
-    );
+    const active = this.pluginRegistry.getActiveName();
+    if (!active) {
+      // A made-up name would become the region its ids are qualified with,
+      // so nothing it wrote would match a stored row (#1641).
+      throw new Error(`Cannot sync ${dataType}: no region plugin is active`);
+    }
+    return this.syncDataTypeFrom(this.regionService, active, dataType);
   }
 
   private async syncDataTypeFrom(
@@ -1288,6 +1290,9 @@ export class RegionSyncService implements OnModuleDestroy {
   ): Promise<SyncResult> {
     this.logger.log(`Syncing ${dataType} from ${pluginName}`);
     const startTime = Date.now();
+    // The region a sync qualifies its ids with and stamps on its rows. Every
+    // caller syncs one named plugin; the plugin's name is its region (#1641).
+    const region = regionId ?? pluginName;
 
     const syncHandlers: Partial<
       Record<
@@ -1303,9 +1308,9 @@ export class RegionSyncService implements OnModuleDestroy {
       [DataType.PROPOSITIONS]: () =>
         this.syncPropositions(provider, pipelineJobId, pluginName),
       [DataType.MEETINGS]: () =>
-        this.syncMeetings(provider, pipelineJobId, archiveOptions),
+        this.syncMeetings(provider, region, pipelineJobId, archiveOptions),
       [DataType.REPRESENTATIVES]: () =>
-        this.syncRepresentatives(provider, maxReps, regionId, pipelineJobId),
+        this.syncRepresentatives(provider, maxReps, region, pipelineJobId),
       [DataType.CAMPAIGN_FINANCE]: () =>
         this.syncCampaignFinance(provider, pipelineJobId),
       [DataType.CIVICS]: () =>
@@ -1459,7 +1464,8 @@ export class RegionSyncService implements OnModuleDestroy {
 
   /** Delegates to {@link MeetingsSyncService} (#828 Step 2). */
   private async syncMeetings(
-    provider: DataFetcher = this.regionService,
+    provider: DataFetcher,
+    region: string,
     pipelineJobId?: string,
     archiveOptions?: ArchiveIngestOptions,
   ): Promise<{ processed: number; created: number; updated: number }> {
@@ -1471,6 +1477,7 @@ export class RegionSyncService implements OnModuleDestroy {
       pipelineJobId,
       this.upsertByExternalId.bind(this),
       archiveOptions,
+      region,
     );
   }
 

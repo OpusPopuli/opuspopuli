@@ -1390,6 +1390,9 @@ model Minutes {
   /// Revision sequence: 0 for the original publication, 1+ for
   /// re-issues. Combined with (body, date, committeeId) gives a stable
   /// natural key.
+  /// The region the minutes belong to (#1641). Two regions' bodies can share
+  /// a name and a date, so superseding a revision is scoped by it.
+  regionId              String?   @map("region_id") @db.VarChar(100)
   revisionSeq           Int       @default(0) @map("revision_seq")
   /// True for the canonical-current version; false for superseded
   /// predecessors. UI queries filter on this.
@@ -1457,6 +1460,7 @@ model Minutes {
 
   @@index([date(sort: Desc)])
   @@index([body, date(sort: Desc)])
+  @@index([regionId, body, date])
   @@index([committeeId, date(sort: Desc)])
   @@index([meetingId])
   @@index([isActive])

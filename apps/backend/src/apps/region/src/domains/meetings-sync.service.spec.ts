@@ -194,8 +194,85 @@ describe('MeetingsSyncService.sync — attribution and summary jobs', () => {
       fetchMeetings: jest.fn().mockResolvedValue([MEETING]),
       fetchMeetingMinutes: jest.fn().mockResolvedValue(bundles.map(bundle)),
     };
-    return { svc, provider, meetingUpsert, enqueue };
+    return { svc, provider, meetingUpsert, enqueue, db };
   }
+
+  // #1641: a recomposed `{body}-{title}-{date}` is the same in every region
+  // with that body, and the upsert would move one region's meeting to another.
+  it('qualifies the meeting id with the region it is syncing', async () => {
+    const { svc, provider, meetingUpsert } = buildSync();
+
+    await svc.sync(provider, undefined, upsertByExternalId);
+
+    const { where, create } = meetingUpsert.mock.calls[0][0];
+    expect(where.externalId).toBe(`california-${MEETING.externalId}`);
+    expect(create.externalId).toBe(`california-${MEETING.externalId}`);
+  });
+
+  it('stamps the region on both halves of the minutes upsert (#1641)', async () => {
+    const { svc, provider, db } = buildSync();
+
+    await svc.sync(provider, undefined, upsertByExternalId);
+
+    const { create, update } = (db.minutes.upsert as jest.Mock).mock
+      .calls[0][0];
+    expect(create.regionId).toBe('california');
+    expect(update.regionId).toBe('california');
+  });
+
+  // Two regions' bodies can share a name and a date; a new revision in one
+  // used to deactivate the other's minutes.
+  it("supersedes only this region's earlier revisions (#1641)", async () => {
+    const { svc, provider, db } = buildSync();
+    const revised = bundle('m-a');
+    revised.minutes.revisionSeq = 1;
+    provider.fetchMeetingMinutes.mockResolvedValue([revised]);
+
+    await svc.sync(provider, undefined, upsertByExternalId);
+
+    expect(db.minutes.updateMany).toHaveBeenCalledWith({
+      where: {
+        regionId: 'california',
+        body: 'Assembly',
+        date: new Date('2026-10-30'),
+        revisionSeq: { lt: 1 },
+      },
+      data: { isActive: false },
+    });
+  });
+
+  // The rep-sync script's path passes the region rather than a named
+  // provider (#1641).
+  it('qualifies with the region the caller names', async () => {
+    const { svc, provider, meetingUpsert } = buildSync();
+    const anonymous = { ...provider, getName: undefined };
+
+    await svc.sync(
+      anonymous,
+      undefined,
+      upsertByExternalId,
+      undefined,
+      'california-napa',
+    );
+
+    const { where, update } = meetingUpsert.mock.calls[0][0];
+    expect(where.externalId).toBe(`california-napa-${MEETING.externalId}`);
+    expect(update.regionId).toBe('california-napa');
+  });
+
+  // An unqualified id matches no stored row, so writing would duplicate
+  // every meeting and set of minutes (#1641).
+  it('refuses to write when no region can be named', async () => {
+    const { svc, provider, meetingUpsert, db } = buildSync();
+    const anonymous = { ...provider, getName: undefined };
+
+    await expect(
+      svc.sync(anonymous, undefined, upsertByExternalId),
+    ).rejects.toThrow(/Refusing to sync meetings with no region/);
+    expect(provider.fetchMeetings).not.toHaveBeenCalled();
+    expect(meetingUpsert).not.toHaveBeenCalled();
+    expect(db.minutes.upsert).not.toHaveBeenCalled();
+  });
 
   it('writes the attribution on both halves of the meeting upsert', async () => {
     const { svc, provider, meetingUpsert } = buildSync();
@@ -223,17 +300,6 @@ describe('MeetingsSyncService.sync — attribution and summary jobs', () => {
     const { create, update } = meetingUpsert.mock.calls[0][0];
     expect(create.regionId).toBe('california');
     expect(update.regionId).toBe('california');
-  });
-
-  it("doesn't stamp a region a provider can't name", async () => {
-    const { svc, provider, meetingUpsert } = buildSync();
-    const anonymous = { ...provider, getName: undefined };
-
-    await svc.sync(anonymous, undefined, upsertByExternalId);
-
-    const { create, update } = meetingUpsert.mock.calls[0][0];
-    expect(create).not.toHaveProperty('regionId');
-    expect(update).not.toHaveProperty('regionId');
   });
 
   it('queues only the stale summaries, under their skip-key job ids', async () => {

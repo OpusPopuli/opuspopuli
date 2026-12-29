@@ -15,6 +15,10 @@ import {
   extractLastName,
 } from './region.service';
 import { recordClaims } from './claim-recorder';
+import {
+  requireSyncRegion,
+  withRegionQualifiedIds,
+} from './region-external-id';
 import type { UpsertByExternalId } from './propositions-sync.service';
 import {
   ACTIVITY_SUMMARY_QUEUE,
@@ -420,7 +424,10 @@ export class RepresentativesSyncService {
     pipelineJobId?: string,
   ): Promise<{ processed: number; created: number; updated: number }> {
     const lane = this.laneDeps(pipelineJobId);
-    const resolvedRegionId = regionId ?? provider.getName?.() ?? 'unknown';
+    const resolvedRegionId = requireSyncRegion(
+      regionId ?? provider.getName?.(),
+      'representatives',
+    );
 
     // ─── Phase 1/6 — discover ──────────────────────────────────────
     const discoverTracker = this.repTracker('discover', 1, {
@@ -430,7 +437,13 @@ export class RepresentativesSyncService {
     // the rows we keep without preventing a single HTTP request, and the
     // requests are the cost: a 5-rep smoke test used to make 120 detail
     // plus 80 secondary fetches against two government sites.
-    const reps = await provider.fetchRepresentatives(maxReps);
+    // Qualified before anything matches on them — the upsert, the bio
+    // copy-back, the claims — so two regions minting the same id (every
+    // county's District 1) keep separate rows (#1641).
+    const reps = withRegionQualifiedIds(
+      resolvedRegionId,
+      await provider.fetchRepresentatives(maxReps),
+    );
     discoverTracker.item({
       name: 'representatives provider',
       externalId: null,
@@ -493,7 +506,7 @@ export class RepresentativesSyncService {
           return this.db.representative.upsert({
             where: { externalId: rep.externalId },
             update: {
-              regionId: regionId ?? rep.regionId ?? resolvedRegionId,
+              regionId: resolvedRegionId,
               name: rep.name,
               lastName,
               chamber: rep.chamber,
@@ -526,7 +539,7 @@ export class RepresentativesSyncService {
             },
             create: {
               externalId: rep.externalId,
-              regionId: regionId ?? rep.regionId ?? resolvedRegionId,
+              regionId: resolvedRegionId,
               name: rep.name,
               lastName,
               chamber: rep.chamber,
