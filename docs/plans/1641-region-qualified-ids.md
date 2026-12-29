@@ -56,6 +56,11 @@ into unique-key failures, so the per-region lock has to wait for region-qualifie
      - Representatives: strip a leading `ca-` from `ca-{chamber}-{n}`, then prefix the region.
      - Meetings: prefix the region where it is missing.
    - Abort on any collision rather than merge. `down.sql` reverses the rewrite and drops the column.
+   - Abort on rows in region `'unknown'` (written by the rep-sync script's path before this fix):
+     qualified, they would get an `unknown-` id no sync produces. The database does not record
+     which plugin wrote them, so the operator sets their region first (review, 2026-12-29).
+   - Deploy order: stop region and region-worker, migrate, start them on the new code, so no
+     old-code sync writes old-form ids after the rewrite.
 4. **Minutes:** stamp `regionId` on write, and add it to the revision-deactivation filter.
 4a. **Every path names its region, or the sync refuses** (found on UAT, 2026-12-29).
    `syncDataType`, the path `scripts/run-rep-sync.ts` takes, passed no region, so the sync
@@ -92,6 +97,7 @@ into unique-key failures, so the per-region lock has to wait for region-qualifie
 | Risk | Severity × likelihood | Mitigation |
 |---|---|---|
 | The migration misses a rename, so the next sync inserts duplicate reps and bios | high × possible | The rewrite targets exactly the form the new code produces; an integration test asserts it |
+| Production holds reps or meetings in region `'unknown'` | high × possible | The migration aborts and names them; set their region_id, `migrate resolve --rolled-back`, deploy again. Check with the query in the migration header before deploying |
 | Production holds ids UAT does not | medium × possible | Collision-checked SQL that aborts rather than merges; run the dry-run query on production before deploy |
 | A sync path that names no region writes unqualified ids beside the migrated rows | high × likely (it happened on UAT) | Region passed on every path; a sync that cannot name one throws before fetching; unit tests cover the `syncDataType` path against qualified stored ids |
 | A scraper emits the legacy `ca-assembly-22` form directly | medium × rare | Raw ids come from profile URLs; a unit test pins the old form's handling |

@@ -1157,6 +1157,12 @@ const partyTransform = (val: string | undefined) => {
   return val;
 };
 
+/** `ca-{chamber-slug}-{digits}`, the canonical form before #1641. */
+// Chamber segments start with a letter and the district with a digit, so
+// there is one way to match: no backtracking between them.
+const LEGACY_CANONICAL_REP_ID =
+  /^ca-([a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)$/i;
+
 /**
  * Canonicalize a representative's externalId to a stable form:
  *   {chamber}-{district-digits}, which the sync then region-qualifies
@@ -1169,12 +1175,6 @@ const partyTransform = (val: string | undefined) => {
  * rows. This transform extracts the numeric district portion and builds
  * a canonical ID that's stable regardless of scrape output format.
  */
-/** `ca-{chamber-slug}-{digits}`, the canonical form before #1641. */
-// Chamber segments start with a letter and the district with a digit, so
-// there is one way to match: no backtracking between them.
-const LEGACY_CANONICAL_REP_ID =
-  /^ca-([a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)$/i;
-
 function canonicalizeRepresentativeId(
   rawId: string,
   chamber: string | undefined,

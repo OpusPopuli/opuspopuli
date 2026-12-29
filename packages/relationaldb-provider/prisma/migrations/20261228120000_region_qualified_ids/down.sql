@@ -12,6 +12,9 @@
 --                     WHERE w."row_id" = r."id")
 --     AND r."external_id" LIKE r."region_id" || '-%';
 -- before running this, since the record is dropped below.
+--
+-- Run it as one transaction, so a failure part-way cannot leave ids half
+-- restored:  psql -1 -v ON_ERROR_STOP=1 -f down.sql
 
 UPDATE "representatives" r
 SET "external_id" = w."old_id"

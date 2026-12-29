@@ -121,7 +121,7 @@ const PINS: { version: string; files: Record<string, string> }[] = [
       "src/handlers/handler-utils.ts":
         "fa3e04b485108e6412010fe09f36e8407b3be11556950ffcdd4f3ea5d48d4aec",
       "src/mapping/domain-mapper.service.ts":
-        "aafc92e9603a1d192423f21eb4d4da215c7e031fbefc9c543c43da33c6ead032",
+        "0a539b7568dd10311be2b5650ef772e43c6b51b8355da94da5737fdbf3114bfc",
       "src/mapping/pubinfo-schemas.ts":
         "cac375ff0b57e5559161d9cbd4cf221bcbcd2c68976e37116dc8ab40d19bc446",
     },

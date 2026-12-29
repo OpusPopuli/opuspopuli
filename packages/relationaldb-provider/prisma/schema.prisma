@@ -1387,12 +1387,12 @@ model Minutes {
   externalId            String    @unique @map("external_id")
   body                  String    @db.VarChar(20)
   date                  DateTime  @db.Date
-  /// Revision sequence: 0 for the original publication, 1+ for
-  /// re-issues. Combined with (body, date, committeeId) gives a stable
-  /// natural key.
   /// The region the minutes belong to (#1641). Two regions' bodies can share
   /// a name and a date, so superseding a revision is scoped by it.
   regionId              String?   @map("region_id") @db.VarChar(100)
+  /// Revision sequence: 0 for the original publication, 1+ for
+  /// re-issues. Combined with (body, date, committeeId) gives a stable
+  /// natural key.
   revisionSeq           Int       @default(0) @map("revision_seq")
   /// True for the canonical-current version; false for superseded
   /// predecessors. UI queries filter on this.

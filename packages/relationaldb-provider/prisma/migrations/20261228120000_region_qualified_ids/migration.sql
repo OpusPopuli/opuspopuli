@@ -3,11 +3,20 @@
 --
 -- ── COORDINATED DEPLOY ───────────────────────────────────────────────────
 --
--- Ships in the same release as the code that qualifies ids at sync time. Run
--- it before region and region-worker restart, the normal order. The new code
--- against old ids, or old code against new ids, inserts a second row for every
--- representative it cannot match: the #1386 duplicate, each with its own
--- generated biography and claims.
+-- Ships in the same release as the code that qualifies ids at sync time. The
+-- new code against old ids, or old code against new ids, inserts a second row
+-- for every representative it cannot match: the #1386 duplicate, each with its
+-- own generated biography and claims. So:
+--
+--   1. Stop region and region-worker, so no old-code sync (the 2 AM cron, a
+--      queued job) writes old-form ids after the rewrite.
+--   2. Run this migration.
+--   3. Start region and region-worker on the new code.
+--
+-- A failure here (a collision, or rows in region 'unknown') leaves nothing
+-- changed, and Prisma records the migration as failed: fix the data, then
+-- `prisma migrate resolve --rolled-back 20261228120000_region_qualified_ids`
+-- and deploy again.
 --
 -- ── What changes ─────────────────────────────────────────────────────────
 --
@@ -20,6 +29,17 @@
 --
 -- Rows with no region_id are left alone: nothing records what to qualify them
 -- with, and the sync stamps a region on every row it writes.
+--
+-- ── Rows in region 'unknown' abort ───────────────────────────────────────
+--
+-- Before #1641 a sync that could not name its region stamped 'unknown' — the
+-- rep-sync script's path did. Qualifying those would give them an `unknown-`
+-- id no sync produces, and the next sync would insert each one again. Which
+-- region they belong to is not recorded anywhere this can read, so it stops
+-- and names them. Set their region_id to the plugin that synced them (the
+-- state plugin, for the rep-sync script), then deploy again:
+--   SELECT 'representatives', count(*) FROM "representatives" WHERE "region_id" = 'unknown'
+--   UNION ALL SELECT 'meetings', count(*) FROM "meetings" WHERE "region_id" = 'unknown';
 --
 -- ── Collisions abort ─────────────────────────────────────────────────────
 --
@@ -36,6 +56,21 @@
 -- `migration_audit.external_id_rewrites_1641`. It sits outside `public`
 -- because Prisma manages `public` alone, and `prisma migrate dev` would
 -- otherwise propose dropping a table schema.prisma does not model.
+
+-- ── 0. Refuse rows in region 'unknown' ───────────────────────────────────
+DO $$
+DECLARE
+  reps INT;
+  mtgs INT;
+BEGIN
+  SELECT count(*) INTO reps FROM "representatives" WHERE "region_id" = 'unknown';
+  SELECT count(*) INTO mtgs FROM "meetings" WHERE "region_id" = 'unknown';
+  IF reps + mtgs > 0 THEN
+    RAISE EXCEPTION
+      'opuspopuli#1641: % representative(s) and % meeting(s) are in region ''unknown''. Nothing was changed; set their region_id to the plugin that synced them first.',
+      reps, mtgs;
+  END IF;
+END $$;
 
 -- ── 1. minutes.region_id ─────────────────────────────────────────────────
 ALTER TABLE "minutes" ADD COLUMN "region_id" VARCHAR(100);
