@@ -47,12 +47,16 @@ export interface ChildJobBatch<T, R> {
    * Remove every job that has not started — those will never report. A job
    * already running cannot be removed without leaving its worker running
    * (`QueueService.removeJobIfPending`), so it stays pending.
+   *
+   * A shared job — one another add collapsed onto, or this add collapsed
+   * onto someone else's — is never removed: another sync may be waiting for
+   * it (#1640). The batch stops waiting for it instead, and counts it.
    */
   dropWaiting(): Promise<number>;
   /**
    * Report every still-pending job as failed with `reason`, and remove the
-   * ones that have not started, so a consumer arriving later does not run
-   * work already counted as failed.
+   * ones that have not started and are not shared, so a consumer arriving
+   * later does not run work already counted as failed.
    */
   failPending(reason: string): Promise<void>;
   close(): Promise<void>;
@@ -176,6 +180,10 @@ export async function openQueueBatch<T, R>(deps: {
   const pending = new Set<string>();
   // Ids this batch is removing itself: their `removed` event is not news.
   const dropping = new Set<string>();
+  // Ids another add collapsed onto, or ours collapsed onto (#1640). Another
+  // sync — another region's, when the selection is corpus-wide — may be
+  // waiting for these, so this batch never removes them.
+  const shared = new Set<string>();
   const arrived: ChildOutcome<R>[] = [];
   let wake: (() => void) | undefined;
   const report = (outcome: ChildOutcome<R>): void => {
@@ -196,6 +204,10 @@ export async function openQueueBatch<T, R>(deps: {
     if (!dropping.has(jobId)) {
       report({ jobId, ok: false, reason: 'removed from the queue' });
     }
+  });
+  // BullMQ's word that an add found the id already in flight.
+  events.on('duplicated', ({ jobId }) => {
+    if (pending.has(jobId)) shared.add(jobId);
   });
   // A Redis blip mid-sync, through the logger rather than bare stderr.
   events.on('error', (error) =>
@@ -246,6 +258,12 @@ export async function openQueueBatch<T, R>(deps: {
     async dropWaiting() {
       let dropped = 0;
       for (const jobId of [...pending]) {
+        if (shared.has(jobId)) {
+          // Left for whoever else waits on it; this batch just stops.
+          pending.delete(jobId);
+          dropped++;
+          continue;
+        }
         dropping.add(jobId);
         if (await removeIfWaiting(jobId)) {
           pending.delete(jobId);
@@ -259,7 +277,9 @@ export async function openQueueBatch<T, R>(deps: {
     async failPending(reason) {
       const given = [...pending];
       for (const jobId of given) report({ jobId, ok: false, reason });
-      for (const jobId of given) await removeIfWaiting(jobId);
+      for (const jobId of given) {
+        if (!shared.has(jobId)) await removeIfWaiting(jobId);
+      }
     },
     close: () => events.close(),
   };

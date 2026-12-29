@@ -112,6 +112,58 @@ describe('openQueueBatch', () => {
     expect(queueService.removeJobIfPending).toHaveBeenCalledTimes(2);
   });
 
+  describe('a job another sync shares (#1640)', () => {
+    // Two regions' propositions syncs select the same corpus-wide analysis
+    // jobs; one stopping must not take them from the other.
+    it('stops waiting for it on a cancel, and leaves it queued', async () => {
+      const { batch, queueService, stream } = await open();
+      await batch.add({ n: 1 }, 'waiting');
+      stream.emit('duplicated', { jobId: 'waiting' });
+
+      await expect(batch.dropWaiting()).resolves.toBe(1);
+
+      expect(batch.pending).toBe(0);
+      expect(queueService.removeJobIfPending).not.toHaveBeenCalled();
+    });
+
+    it('does not count its later outcome, once it stopped waiting', async () => {
+      const { batch, stream } = await open();
+      await batch.add({ n: 1 }, 'running');
+      stream.emit('duplicated', { jobId: 'running' });
+      await batch.dropWaiting();
+
+      stream.emit('completed', { jobId: 'running', returnvalue: 'created' });
+
+      expect(batch.take()).toEqual([]);
+    });
+
+    it('fails it on a timeout without removing it', async () => {
+      const { batch, queueService, stream } = await open();
+      await batch.add({ n: 1 }, 'waiting');
+      await batch.add({ n: 2 }, 'mine');
+      stream.emit('duplicated', { jobId: 'waiting' });
+
+      await batch.failPending('timed out');
+
+      expect(batch.take()).toHaveLength(2);
+      expect(queueService.removeJobIfPending).toHaveBeenCalledTimes(1);
+      expect(queueService.removeJobIfPending).toHaveBeenCalledWith('q', 'mine');
+    });
+
+    it('ignores a duplicate of a job that is not its own', async () => {
+      const { batch, queueService, stream } = await open();
+      await batch.add({ n: 1 }, 'waiting');
+      stream.emit('duplicated', { jobId: 'someone-elses' });
+
+      await expect(batch.dropWaiting()).resolves.toBe(1);
+
+      expect(queueService.removeJobIfPending).toHaveBeenCalledWith(
+        'q',
+        'waiting',
+      );
+    });
+  });
+
   it('closes its event stream', async () => {
     const { batch, stream } = await open();
 

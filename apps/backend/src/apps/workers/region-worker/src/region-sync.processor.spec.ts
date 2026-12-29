@@ -615,6 +615,7 @@ describe('RegionSyncProcessor', () => {
       redis.set.mockResolvedValue(null); // SET NX: held
       await processor.onApplicationBootstrap();
       const job = buildJob();
+      job.data.dataTypes = ['bills']; // a type locked as a whole
 
       await expect(getHandler()(job, 'token-1')).rejects.toBeInstanceOf(
         DelayedError,
@@ -673,8 +674,64 @@ describe('RegionSyncProcessor', () => {
       expect(pipelineJobService.settleParent).toHaveBeenCalledWith('parent-1');
     });
 
+    describe('a per-region type (#1640)', () => {
+      it('locks only its own region', async () => {
+        await processor.onApplicationBootstrap();
+        const job = buildJob();
+        job.data.dataTypes = ['meetings'];
+        job.data.regionId = 'california-napa';
+
+        await getHandler()(job);
+
+        expect(redis.eval).toHaveBeenCalledWith(
+          expect.stringContaining('ZADD'),
+          3,
+          expect.stringMatching(/locks:region-sync:meetings$/),
+          expect.stringMatching(
+            /locks:region-sync:meetings:region:california-napa$/,
+          ),
+          expect.stringMatching(/locks:region-sync:meetings:regions$/),
+          expect.any(String),
+          expect.any(String),
+          'california-napa',
+        );
+        expect(redis.set).not.toHaveBeenCalled();
+        expect(regionService.syncAll).toHaveBeenCalled();
+      });
+
+      it('waits while its region is syncing', async () => {
+        redis.eval.mockResolvedValue(0);
+        await processor.onApplicationBootstrap();
+        const job = buildJob();
+        job.data.dataTypes = ['meetings'];
+        job.data.regionId = 'california-napa';
+
+        await expect(getHandler()(job, 'token-1')).rejects.toBeInstanceOf(
+          DelayedError,
+        );
+        expect(regionService.syncAll).not.toHaveBeenCalled();
+      });
+
+      it('takes the whole type, under its own job id, when it names no region', async () => {
+        await processor.onApplicationBootstrap();
+        const job = buildJob(); // propositions, no region
+
+        await getHandler()(job);
+
+        expect(redis.eval).toHaveBeenCalledWith(
+          expect.stringContaining('ZCARD'),
+          2,
+          expect.stringMatching(/locks:region-sync:propositions$/),
+          expect.stringMatching(/locks:region-sync:propositions:regions$/),
+          'job:job-123',
+          expect.any(String),
+          expect.any(String),
+        );
+      });
+    });
+
     it('fails its row when the type lock cannot be taken on its last attempt', async () => {
-      redis.set.mockRejectedValue(new Error('redis gone'));
+      redis.eval.mockRejectedValue(new Error('redis gone'));
       await processor.onApplicationBootstrap();
       const job = buildJob({ opts: { attempts: 1 } } as any);
       job.data.parentJobId = 'parent-1';

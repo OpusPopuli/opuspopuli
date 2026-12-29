@@ -193,6 +193,44 @@ describe('child-job batch — integration (S3)', () => {
     expect(runs).toEqual(['running']);
   });
 
+  it('on cancel, leaves a job another batch shares for that batch (#1640)', async () => {
+    // Two regions' propositions syncs select the same corpus-wide analysis
+    // job. One region's cancel used to remove it, and the other counted it
+    // failed ("removed from the queue").
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let started!: () => void;
+    const running = new Promise<void>((r) => (started = r));
+    consume(async ({ n }) => {
+      if (n === 'blocker') {
+        started();
+        await gate;
+      }
+      return n;
+    });
+    const napa = await open();
+    const sonoma = await open();
+    await napa.add({ n: 'blocker' }, 'blocker');
+    await running;
+    await napa.add({ n: 'shared' }, 'shared');
+    await sonoma.add({ n: 'shared' }, 'shared');
+    // BullMQ's `duplicated` event reaches both streams.
+    await new Promise((r) => setTimeout(r, 300));
+
+    const napaEnd = settle(napa, { isCancelled: async () => true });
+    await new Promise((r) => setTimeout(r, 200));
+    release();
+    const sonomaSettled = await settle(sonoma);
+
+    expect((await napaEnd).outcomes).toEqual([
+      { jobId: 'blocker', ok: true, value: 'blocker' },
+    ]);
+    expect(sonomaSettled.outcomes).toEqual([
+      { jobId: 'shared', ok: true, value: 'shared' },
+    ]);
+    expect(runs).toEqual(['blocker', 'shared']);
+  });
+
   it('gives up on jobs nobody consumes, as failures, after the idle timeout', async () => {
     const batch = await open();
     await batch.add({ n: 'orphan' }, 'o');
