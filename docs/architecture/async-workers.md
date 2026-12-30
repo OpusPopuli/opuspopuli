@@ -81,13 +81,23 @@ the parent: its `results` become the children's, its status SUCCEEDED, FAILED
 (naming the failed types) or CANCELLED. `regionSyncJob(parentId)` therefore
 still answers "is it done", and `recentRegionSyncJobs` lists parents only.
 
-**One running sync per type.** A single-type job takes a Redis lock on its
-type (`<prefix>:region-sync:lock:<dataType>`) before `markRunning`; when
-another sync of the type holds it, the job goes back to the delayed set for
-`REGION_SYNC_LOCK_RETRY_MS` without using an attempt. Two syncs of one type
-are unsafe (prunes and linkers race); two of different types run side by side
-at `BULLMQ_QUEUE_REGION_SYNC_CONCURRENCY` ≥ 2. Cancelling a parent cancels its
+**One running sync per type — or per region and type.** A single-type job
+takes a Redis lock before `markRunning`; when another sync holds it, the job
+goes back to the delayed set for `REGION_SYNC_LOCK_RETRY_MS` without using an
+attempt. Most types lock the whole type (`<prefix>:locks:region-sync:<dataType>`):
+two bills or campaign-finance syncs are unsafe (prunes and corpus-wide linkers
+race). Meetings, propositions and representatives lock per region
+(`…:<dataType>:region:<regionId>`, #1640), so different counties sync at once;
+a job of theirs with no `regionId` syncs every region, so it takes the
+type-wide key, only once no region holds a lock, and reserves it meanwhile so
+region jobs cannot starve it. Syncs run side by side at
+`BULLMQ_QUEUE_REGION_SYNC_CONCURRENCY` ≥ 2. Cancelling a parent cancels its
 children.
+
+Two regions' syncs can wait on the same child job — propositions analysis is
+corpus-wide, so their deterministic ids collapse. A batch never removes a job
+BullMQ reported as `duplicated`: on a cancel, abort or timeout it stops
+waiting for it and leaves it to the other sync (`child-job-batch.ts`).
 
 ### Structural analysis (on cache miss / stale)
 
@@ -230,8 +240,9 @@ query {
 | `BULLMQ_QUEUE_REGION_SYNC_LOCK_DURATION_MS` | `300000` | BullMQ lock duration for `region-sync` jobs. Heartbeat is half this. Longer values tolerate slower per-bill iterations at the cost of slower stalled-job detection. |
 | `REGION_SYNC_CRON_ENABLED` | enabled | Set to `false` to stop the daily 2 AM repeatable job |
 | `REGION_SYNC_RUN_ON_STARTUP` | disabled | Set to `true` to enqueue a full sync on every worker boot |
-| `BULLMQ_QUEUE_REGION_SYNC_CONCURRENCY` | `1` | Syncs run at once per worker — of different types only (S2). UAT runs 2; prod stays 1 until the GPU lane queue is on |
-| `REGION_SYNC_LOCK_RETRY_MS` | `60000` | How long a job waits before retrying when another sync of its type is running |
+| `BULLMQ_QUEUE_REGION_SYNC_CONCURRENCY` | `1` | Syncs run at once per worker — of different types, or different regions of a per-region type (S2, #1640). UAT runs 2; prod stays 1 until the GPU lane queue is on |
+| `REGION_SYNC_LOCK_RETRY_MS` | `60000` | How long a job waits before retrying when another sync of its type (or region and type) is running |
+| `REGION_SYNC_CRON_WINDOW_HOURS` | `4` | Hours each cadence's syncs spread over from its declared hour, stopping at midnight (#1640). `1` staggers the minute only |
 | `WORKER_HOST` | hostname | Recorded on each `pipeline_jobs` row; when set, scopes the startup sweep to this worker. Stable and unique per worker process |
 | `PIPELINE_JOB_STALE_AGE_MS` | `600000` | Age threshold for the startup sweep of stuck `RUNNING` `pipeline_jobs` rows. Set well above the BullMQ lock duration. Malformed or non-positive values fall back to the default with a warn log. See [Recovering stuck `RUNNING` rows](#recovering-stuck-running-rows-on-startup-730). |
 

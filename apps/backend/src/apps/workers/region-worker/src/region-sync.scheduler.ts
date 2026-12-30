@@ -16,7 +16,7 @@ import type {
 import { PipelineJobService } from 'src/apps/region/src/domains/pipeline-job.service';
 import { RegionDomainService } from 'src/apps/region/src/domains/region.service';
 import { format } from 'date-fns';
-import { staggeredCron } from './cadence.utils';
+import { cronWindowHours, staggeredCron } from './cadence.utils';
 
 const DAILY_CRON = '0 2 * * *';
 
@@ -61,10 +61,13 @@ function sourceSchedulers(
   // `||` not `??`, deliberately: `""` is reachable from JSON config and is
   // not a valid pattern.
   const cadence = source.syncCadence || DAILY_CRON;
+  // The hour moves too, within the window (#1640): every county's 2 AM
+  // meetings sync in one hour was a queue of them, not a schedule.
+  const { hours } = cronWindowHours(process.env.REGION_SYNC_CRON_WINDOW_HOURS);
   const schedulers: DesiredScheduler[] = [
     {
       key: `${regionId}-${source.dataType}-cron`,
-      cron: staggeredCron(cadence, `${regionId}-${source.dataType}`),
+      cron: staggeredCron(cadence, `${regionId}-${source.dataType}`, hours),
       data: {
         triggerSource: TRIGGER_SOURCE.CRON,
         regionId,
@@ -79,6 +82,7 @@ function sourceSchedulers(
       cron: staggeredCron(
         source.statusScanCadence,
         `${regionId}-bills-status-scan`,
+        hours,
       ),
       data: {
         triggerSource: TRIGGER_SOURCE.CRON,
@@ -182,6 +186,14 @@ export class RegionSyncScheduler
     const runOnStartup = process.env.REGION_SYNC_RUN_ON_STARTUP === 'true';
 
     if (cronEnabled) {
+      const window = process.env.REGION_SYNC_CRON_WINDOW_HOURS;
+      const { hours, valid } = cronWindowHours(window);
+      if (!valid) {
+        this.logger.warn(
+          `Ignoring REGION_SYNC_CRON_WINDOW_HOURS="${window}" (a whole number ` +
+            `of hours, 1–24); spreading syncs over ${hours}`,
+        );
+      }
       await this.reconcileSchedulers();
       this.scheduleReconcile();
     } else {

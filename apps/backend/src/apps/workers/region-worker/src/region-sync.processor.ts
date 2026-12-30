@@ -38,6 +38,13 @@ import { DataTypeLock, type HeldLock } from './data-type-lock';
  */
 const DEFAULT_LOCKED_RETRY_MS = 60_000;
 
+/**
+ * How many lock retries an unscoped job's reservation of its type outlasts
+ * (#1640): enough that a late retry still finds it, short enough that a job
+ * deleted while waiting frees the type soon after.
+ */
+const RESERVATION_RETRIES = 3;
+
 /** BullMQ's default for `region-sync` jobs' own lock (`createWorker`). */
 const DEFAULT_JOB_LOCK_MS = 300_000;
 
@@ -174,8 +181,14 @@ export class RegionSyncProcessor
     }
     await this.sweepOrphanedQueued();
 
+    this.lockedRetryMs = positiveInt(
+      this.config.get<string>('REGION_SYNC_LOCK_RETRY_MS'),
+      DEFAULT_LOCKED_RETRY_MS,
+    );
     // The type lock lives as long as the job's own: shorter, a stall the job
-    // survives would let a second sync of the type start beside it.
+    // survives would let a second sync of the type start beside it. A job
+    // syncing every region reserves its type while regions finish (#1640),
+    // for long enough to outlast its own wait before the next try.
     this.lock = new DataTypeLock(
       this.connection,
       prefix,
@@ -183,10 +196,7 @@ export class RegionSyncProcessor
         this.config.get<string>('BULLMQ_QUEUE_REGION_SYNC_LOCK_DURATION_MS'),
         DEFAULT_JOB_LOCK_MS,
       ),
-    );
-    this.lockedRetryMs = positiveInt(
-      this.config.get<string>('REGION_SYNC_LOCK_RETRY_MS'),
-      DEFAULT_LOCKED_RETRY_MS,
+      RESERVATION_RETRIES * this.lockedRetryMs,
     );
     this.worker = createWorker<RegionSyncJobData>(
       REGION_SYNC_QUEUE,
@@ -329,7 +339,8 @@ export class RegionSyncProcessor
   }
 
   /**
-   * Run one data type's sync, holding that type's lock (S2).
+   * Run one data type's sync, holding that type's lock (S2) — or, for a
+   * per-region type, that region's (#1640).
    *
    * Taken before `markRunning`, so a job waiting its turn still reads
    * `queued`. When another sync of the type holds it, the job goes back to
@@ -349,8 +360,13 @@ export class RegionSyncProcessor
     if (!held) {
       // Debug: a job waiting behind a 48 h bills run comes back every minute.
       this.logger.debug(
-        { queue: REGION_SYNC_QUEUE, jobId: job.id, dataType },
-        'Another sync of this type is running; waiting',
+        {
+          queue: REGION_SYNC_QUEUE,
+          jobId: job.id,
+          dataType,
+          regionId: job.data.regionId,
+        },
+        'Another sync of this type, or of this region and type, is running; waiting',
       );
       await job.moveToDelayed(Date.now() + this.lockedRetryMs, token);
       throw new DelayedError();
@@ -374,7 +390,10 @@ export class RegionSyncProcessor
     effectiveJobId: string,
   ): Promise<HeldLock | null> {
     try {
-      return await this.lock!.acquire(dataType);
+      return await this.lock!.acquire(dataType, {
+        regionId: job.data.regionId,
+        holderId: job.id,
+      });
     } catch (error) {
       if (isLastAttempt(job)) {
         await this.pipelineJobService.markFailed(

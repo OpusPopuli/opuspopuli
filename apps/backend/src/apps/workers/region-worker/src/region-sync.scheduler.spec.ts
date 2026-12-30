@@ -9,7 +9,7 @@ import {
 import { QueueService } from '@opuspopuli/queue-provider';
 import { PipelineJobService } from 'src/apps/region/src/domains/pipeline-job.service';
 import { RegionDomainService } from 'src/apps/region/src/domains/region.service';
-import { staggeredCron } from './cadence.utils';
+import { cronWindowHours, staggeredCron } from './cadence.utils';
 
 const meetings = {
   url: 'https://example.com/meetings',
@@ -142,8 +142,12 @@ describe('RegionSyncScheduler', () => {
 
       await scheduler.onApplicationBootstrap();
 
-      const meetingsCron = staggeredCron('0 2 * * *', 'california-meetings');
-      const propsCron = staggeredCron('0 2 * * 0', 'california-propositions');
+      const meetingsCron = staggeredCron('0 2 * * *', 'california-meetings', 4);
+      const propsCron = staggeredCron(
+        '0 2 * * 0',
+        'california-propositions',
+        4,
+      );
 
       expect(queueService.upsertScheduler).toHaveBeenCalledWith(
         'region-sync',
@@ -264,9 +268,14 @@ describe('RegionSyncScheduler', () => {
       );
       expect(byKey).toHaveProperty('california-propositions-cron');
       // Explicit cadence still honoured (hour 5), default applied to the other
-      // (hour 2). Both are staggered, so assert the hour rather than the string.
-      expect(byKey['california-meetings-cron']).toMatch(/^\d+ 5 \* \* \*$/);
-      expect(byKey['california-propositions-cron']).toMatch(/^\d+ 2 \* \* \*$/);
+      // (hour 2). Both are staggered, minute and hour (#1640), so compare with
+      // the stagger of each.
+      expect(byKey['california-meetings-cron']).toBe(
+        staggeredCron('0 5 * * *', 'california-meetings', 4),
+      );
+      expect(byKey['california-propositions-cron']).toBe(
+        staggeredCron('0 2 * * *', 'california-propositions', 4),
+      );
     });
 
     // syncCadence is an optional string from JSON, so "" is reachable.
@@ -480,7 +489,7 @@ describe('RegionSyncScheduler — reconcile (#1639)', () => {
       pattern:
         id === 'boundaries-redraw-cron'
           ? '15 0 * * *'
-          : staggeredCron('0 2 * * *', id.replace(/-cron$/, '')),
+          : staggeredCron('0 2 * * *', id.replace(/-cron$/, ''), 4),
       next: null,
     }));
   }
@@ -621,7 +630,9 @@ describe('RegionSyncScheduler — reconcile (#1639)', () => {
     const call = queue.upsertScheduler.mock.calls.find(
       (c) => c[1] === 'california-meetings-cron',
     );
-    expect(call?.[2]).toBe(staggeredCron('0 3 * * 6', 'california-meetings'));
+    expect(call?.[2]).toBe(
+      staggeredCron('0 3 * * 6', 'california-meetings', 4),
+    );
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('share scheduler california-meetings-cron'),
     );
@@ -714,6 +725,38 @@ describe('RegionSyncScheduler — reconcile (#1639)', () => {
 });
 
 describe('staggeredCron', () => {
+  const hourOf = (cron: string) => Number(cron.split(' ')[1]);
+
+  it('moves the hour within the window, never before the declared one (#1640)', () => {
+    const hours = new Set(
+      Array.from({ length: 58 }, (_, i) =>
+        hourOf(staggeredCron('0 2 * * *', `county-${i}-meetings`, 4)),
+      ),
+    );
+    expect([...hours].every((h) => h >= 2 && h <= 5)).toBe(true);
+    // 58 counties do not all land in one hour.
+    expect(hours.size).toBeGreaterThan(1);
+  });
+
+  it('stops the window at midnight, so a day-pinned cadence keeps its day', () => {
+    for (let i = 0; i < 50; i++) {
+      const cron = staggeredCron('0 22 15 * *', `seed-${i}`, 6);
+      expect(hourOf(cron)).toBeGreaterThanOrEqual(22);
+      expect(hourOf(cron)).toBeLessThanOrEqual(23);
+      expect(cron.split(' ').slice(2)).toEqual(['15', '*', '*']);
+    }
+  });
+
+  it('leaves an hour that is not a single number alone', () => {
+    expect(staggeredCron('0 */6 * * *', 'seed', 4).split(' ')[1]).toBe('*/6');
+    expect(staggeredCron('0 1,13 * * *', 'seed', 4).split(' ')[1]).toBe('1,13');
+  });
+
+  it('moves only the minute with a one-hour window, the default', () => {
+    expect(hourOf(staggeredCron('0 2 * * *', 'seed'))).toBe(2);
+    expect(hourOf(staggeredCron('0 2 * * *', 'seed', 1))).toBe(2);
+  });
+
   it('replaces the minute field with a deterministic offset', () => {
     const result = staggeredCron('0 2 * * *', 'california-meetings');
     const parts = result.split(' ');
@@ -743,4 +786,23 @@ describe('staggeredCron', () => {
     expect(parts[3]).toBe('6');
     expect(parts[4]).toBe('5');
   });
+});
+
+describe('cronWindowHours', () => {
+  it('defaults to four hours when unset', () => {
+    expect(cronWindowHours(undefined)).toEqual({ hours: 4, valid: true });
+    expect(cronWindowHours('')).toEqual({ hours: 4, valid: true });
+  });
+
+  it('takes a whole number of hours from 1 to 24', () => {
+    expect(cronWindowHours('1')).toEqual({ hours: 1, valid: true });
+    expect(cronWindowHours('24')).toEqual({ hours: 24, valid: true });
+  });
+
+  it.each(['0', '25', '2.5', 'four', '-3'])(
+    'falls back to the default for %p, and says it was invalid',
+    (raw) => {
+      expect(cronWindowHours(raw)).toEqual({ hours: 4, valid: false });
+    },
+  );
 });

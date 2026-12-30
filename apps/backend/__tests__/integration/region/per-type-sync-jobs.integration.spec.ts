@@ -390,6 +390,150 @@ describe('DataTypeLock (S2)', () => {
     await held!.release();
   });
 
+  describe('per-region types (#1640)', () => {
+    const lock = (conn: IORedis, ttl = 60_000, reserve = 60_000) =>
+      new DataTypeLock(conn, prefix, ttl, reserve);
+
+    it('lets two regions hold a type at once, but not one region twice', async () => {
+      const napa = await lock(a).acquire('meetings', {
+        regionId: 'california-napa',
+      });
+      const sonoma = await lock(b).acquire('meetings', {
+        regionId: 'california-sonoma',
+      });
+      expect(napa).not.toBeNull();
+      expect(sonoma).not.toBeNull();
+      expect(
+        await lock(b).acquire('meetings', { regionId: 'california-napa' }),
+      ).toBeNull();
+
+      await napa!.release();
+      const again = await lock(b).acquire('meetings', {
+        regionId: 'california-napa',
+      });
+      expect(again).not.toBeNull();
+      await again!.release();
+      await sonoma!.release();
+    });
+
+    it('keeps a type-wide type whole, region or not', async () => {
+      const finance = await lock(a).acquire('campaign_finance', {
+        regionId: 'federal',
+      });
+      expect(
+        await lock(b).acquire('campaign_finance', { regionId: 'california' }),
+      ).toBeNull();
+      await finance!.release();
+    });
+
+    it('makes a job with no region wait for regions, and hold them off meanwhile', async () => {
+      const napa = await lock(a).acquire('representatives', {
+        regionId: 'california-napa',
+      });
+
+      // Refused while a region holds a lock — but now reserved.
+      expect(
+        await lock(b).acquire('representatives', { holderId: 'all-1' }),
+      ).toBeNull();
+      // A new region cannot start during the reservation…
+      expect(
+        await lock(b).acquire('representatives', {
+          regionId: 'california-sonoma',
+        }),
+      ).toBeNull();
+      // …nor can another unscoped job.
+      expect(
+        await lock(b).acquire('representatives', { holderId: 'all-2' }),
+      ).toBeNull();
+
+      await napa!.release();
+      const all = await lock(b).acquire('representatives', {
+        holderId: 'all-1',
+      });
+      expect(all).not.toBeNull();
+      expect(
+        await lock(a).acquire('representatives', {
+          regionId: 'california-napa',
+        }),
+      ).toBeNull();
+
+      await all!.release();
+      const after = await lock(a).acquire('representatives', {
+        regionId: 'california-napa',
+      });
+      expect(after).not.toBeNull();
+      await after!.release();
+    });
+
+    it('keeps a stalled attempt off the lock its retry took', async () => {
+      // Attempt 1 stalls past its TTL; BullMQ requeues the same job id.
+      const typeKey = `${prefix}:locks:region-sync:propositions`;
+      const stalled = await lock(a).acquire('propositions', {
+        holderId: 'job-9',
+      });
+      expect(stalled).not.toBeNull();
+      await a.del(typeKey); // its lock lapsed
+      const retry = await lock(b).acquire('propositions', {
+        holderId: 'job-9',
+      });
+      expect(retry).not.toBeNull();
+
+      await stalled!.release(); // wakes up, finishes
+
+      expect(await a.exists(typeKey)).toBe(1);
+      expect(
+        await lock(a).acquire('propositions', { regionId: 'california-napa' }),
+      ).toBeNull();
+      await retry!.release();
+    });
+
+    it('frees the type when a reservation is not taken up', async () => {
+      const napa = await lock(a).acquire('propositions', {
+        regionId: 'california-napa',
+      });
+      expect(
+        await lock(b, 60_000, 200).acquire('propositions', {
+          holderId: 'gone',
+        }),
+      ).toBeNull();
+      await napa!.release();
+
+      // The job was deleted while it waited; its reservation lapses.
+      await new Promise((r) => setTimeout(r, 400));
+      const sonoma = await lock(a).acquire('propositions', {
+        regionId: 'california-sonoma',
+      });
+      expect(sonoma).not.toBeNull();
+      await sonoma!.release();
+    });
+
+    it("does not wait on a crashed region's entry past its expiry", async () => {
+      // What a worker that died mid-sync leaves: its region key expired, its
+      // entry in the holders set scored with an expiry now past.
+      const holders = `${prefix}:locks:region-sync:meetings:regions`;
+      await a.zadd(holders, Date.now() - 1_000, 'california-lake');
+
+      const all = await lock(b).acquire('meetings', { holderId: 'after' });
+
+      expect(all).not.toBeNull();
+      expect(await a.zscore(holders, 'california-lake')).toBeNull();
+      await all!.release();
+    });
+
+    it('never releases a region lock another holder has taken since', async () => {
+      const held = await lock(a).acquire('meetings', {
+        regionId: 'california-marin',
+      });
+      const key = `${prefix}:locks:region-sync:meetings:region:california-marin`;
+      await a.set(key, 'someone-else');
+
+      await held!.release();
+
+      expect(await a.get(key)).toBe('someone-else');
+      await a.del(key);
+    });
+  });
+
   it('never releases a lock another holder has taken since', async () => {
     // A holder whose lock lapsed (a stall past the TTL) must not delete the
     // lock the next holder took.
