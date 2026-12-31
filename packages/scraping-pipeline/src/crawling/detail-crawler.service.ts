@@ -36,9 +36,52 @@ import { extractStructuredArray } from "../extraction/structured-extractor.js";
 import { resolveDocumentUrl } from "../extraction/document-url.js";
 import { extractAgSummary } from "./ag-summary.js";
 import { titleAndSummaryMarkersOf } from "./document-markers.js";
+import {
+  detailMissFailures,
+  newDetailMissTally,
+  tallyDetailPage,
+  type DetailMissTally,
+} from "./detail-miss-tally.js";
 
 /** Maximum detail pages to fetch per source per sync (safety limit against runaway crawling) */
 const MAX_DETAIL_PAGES = 500;
+
+/**
+ * Pages an AI extraction plan is tried on before the run stops asking
+ * (#1642): an LLM outage costs three calls, not one per item.
+ */
+export const MAX_PLAN_ATTEMPTS = 3;
+
+type ExtractionPlan = Record<string, string | StructuredFieldConfig>;
+
+/**
+ * How a run reads its detail pages (#1642). `null` used to mean both "this
+ * page is text" and "the AI plan could not be derived", and the caller read
+ * both as text — storing an HTML page, markup and all, as the item's bio.
+ */
+type PlanResolution =
+  | { kind: "declared"; plan: ExtractionPlan }
+  | { kind: "derived"; plan: ExtractionPlan }
+  | { kind: "text" }
+  | { kind: "failed"; reason: string };
+
+/** A plan a run can reuse: every resolution but a failure. */
+type UsablePlan = Exclude<PlanResolution, { kind: "failed" }>;
+
+/** One source's detail crawl, shared by its items. */
+interface DetailRun {
+  source: DataSourceConfig;
+  llm: ILLMProvider;
+  warnings: string[];
+  failures: Map<string, SelectorFailure>;
+  archive?: ArchiveContext;
+  /** Resolved once, then reused; null until a page yields one. */
+  plan: UsablePlan | null;
+  /** AI plans that could not be derived, up to {@link MAX_PLAN_ATTEMPTS}. */
+  planFailures: number;
+  /** Declared-field misses, for {@link detailMissFailures}. */
+  tally: DetailMissTally;
+}
 
 /**
  * A detail page's text and the archived fetch it came from (#1306).
@@ -232,26 +275,36 @@ export class DetailCrawlerService {
       );
     }
 
-    // Derive the extraction plan from the first detail page that yields one,
+    const run: DetailRun = {
+      source,
+      llm,
+      warnings: rawResult.warnings,
+      failures: new Map(),
+      archive,
+      plan: null,
+      planFailures: 0,
+      tally: newDetailMissTally(),
+    };
+    const enrich = (item: Record<string, unknown>) =>
+      this.enrichSingleItem(item, run);
+
+    // Resolve the extraction plan from the first detail page that yields one,
     // serially — an LLM-derived plan would otherwise be derived once per
     // concurrent item — then reuse it for the rest, fetched concurrently.
-    let extractionPlan: Record<string, string | StructuredFieldConfig> | null =
-      null;
-    const detailFailures = new Map<string, SelectorFailure>();
-    const enrich = (item: Record<string, unknown>) =>
-      this.enrichSingleItem(
-        item,
-        extractionPlan,
-        source,
-        llm,
-        rawResult.warnings,
-        detailFailures,
-        archive,
-      );
-
     let settled = 0;
-    while (settled < toFetch.length && extractionPlan === null) {
-      extractionPlan = await enrich(toFetch[settled++]);
+    while (
+      settled < toFetch.length &&
+      run.plan === null &&
+      run.planFailures < MAX_PLAN_ATTEMPTS
+    ) {
+      await enrich(toFetch[settled++]);
+    }
+    if (run.plan === null && settled < toFetch.length) {
+      rawResult.warnings.push(
+        `No extraction plan after ${run.planFailures} attempts; ` +
+          `${toFetch.length - settled} remaining detail page(s) not read ` +
+          `for ${source.url}`,
+      );
     }
     await mapWithConcurrency(
       toFetch.slice(settled),
@@ -259,8 +312,13 @@ export class DetailCrawlerService {
       enrich,
     );
 
-    if (detailFailures.size > 0) {
-      const failures = [...detailFailures.values()];
+    const failures = [
+      ...run.failures.values(),
+      ...(run.plan?.kind === "declared"
+        ? detailMissFailures(run.tally, run.plan.plan)
+        : []),
+    ];
+    if (failures.length > 0) {
       rawResult.selectorFailures = [
         ...(rawResult.selectorFailures ?? []),
         ...failures,
@@ -272,56 +330,19 @@ export class DetailCrawlerService {
   }
 
   /**
-   * Fetch and extract content from a single detail page.
-   * Returns the (possibly updated) extraction plan for reuse on subsequent items.
+   * Fetch and extract content from a single detail page, resolving the run's
+   * extraction plan if it has none yet.
    */
   private async enrichSingleItem(
     item: Record<string, unknown>,
-    extractionPlan: Record<string, string | StructuredFieldConfig> | null,
-    source: DataSourceConfig,
-    llm: ILLMProvider,
-    warnings: string[],
-    failures?: Map<string, SelectorFailure>,
-    archive?: ArchiveContext,
-  ): Promise<Record<string, string | StructuredFieldConfig> | null> {
+    run: DetailRun,
+  ): Promise<void> {
+    const { source, warnings, failures, archive } = run;
     const rawUrl = item.detailUrl as string;
     const detailUrl = DetailCrawlerService.resolveUrl(rawUrl, source.url);
 
     try {
-      const { content: pageContent, sourceVersionId } =
-        await this.fetchDetailContent(detailUrl, archive);
-      // Stamped per item, not per run. `stampProvenance` gives every item in
-      // a result the same execution id, which is right for a run — but each
-      // item's text came from ITS OWN detail fetch, and a shared reference
-      // here would point most rows at some other page's bytes (#1306).
-      if (sourceVersionId) item.sourceVersionId = sourceVersionId;
-      const isHtml = pageContent.trimStart().startsWith("<");
-
-      extractionPlan ??= await this.resolveExtractionPlan(
-        pageContent,
-        isHtml,
-        source,
-        llm,
-      );
-
-      // If plan resolved to null (PDF text mode), handle and signal for subsequent items
-      if (!extractionPlan) {
-        const fields = this.getDefaultTextFields(source.dataType);
-        const content = this.extractTextContent(pageContent, fields);
-        this.mergeContent(item, content);
-        return {};
-      }
-
-      const content = this.extractWithPlan(
-        pageContent,
-        isHtml,
-        extractionPlan,
-        source.dataType,
-        failures,
-        Boolean(source.detailFields),
-        detailUrl,
-      );
-      this.mergeContent(item, content);
+      await this.enrichFromPrimaryDetail(item, run, detailUrl);
     } catch (error) {
       warnings.push(
         `Detail page fetch failed for ${detailUrl}: ${(error as Error).message}`,
@@ -338,8 +359,63 @@ export class DetailCrawlerService {
       failures,
       archive,
     );
+  }
 
-    return extractionPlan;
+  /**
+   * Read the item's own detail page with the run's plan. No plan yet: this
+   * page resolves one; a page whose AI plan fails stores nothing (#1642).
+   * Throws when the fetch fails, which the caller records.
+   */
+  private async enrichFromPrimaryDetail(
+    item: Record<string, unknown>,
+    run: DetailRun,
+    detailUrl: string,
+  ): Promise<void> {
+    // The run gave up on an AI plan; its warning already says so.
+    if (run.plan === null && run.planFailures >= MAX_PLAN_ATTEMPTS) return;
+
+    const { content: pageContent, sourceVersionId } =
+      await this.fetchDetailContent(detailUrl, run.archive);
+    // Stamped per item, not per run. `stampProvenance` gives every item in
+    // a result the same execution id, which is right for a run — but each
+    // item's text came from ITS OWN detail fetch, and a shared reference
+    // here would point most rows at some other page's bytes (#1306).
+    if (sourceVersionId) item.sourceVersionId = sourceVersionId;
+    const isHtml = pageContent.trimStart().startsWith("<");
+
+    if (run.plan === null) {
+      const resolved = await this.resolveExtractionPlan(
+        pageContent,
+        isHtml,
+        run.source,
+        run.llm,
+      );
+      if (resolved.kind === "failed") {
+        // Nothing rather than the page's markup as its bio, and nothing
+        // cached: the next item tries again (#1642).
+        run.planFailures++;
+        run.warnings.push(
+          `No extraction plan for ${detailUrl} (${resolved.reason}); ` +
+            "its detail content was not read",
+        );
+        return;
+      }
+      run.plan = resolved;
+    }
+
+    const plan = run.plan.kind === "text" ? {} : run.plan.plan;
+    const declared = run.plan.kind === "declared";
+    const content = this.extractWithPlan(
+      pageContent,
+      isHtml,
+      plan,
+      run.source.dataType,
+      run.failures,
+      declared,
+      detailUrl,
+    );
+    if (declared) tallyDetailPage(run.tally, plan, content);
+    this.mergeContent(item, content);
   }
 
   /**
@@ -485,32 +561,30 @@ export class DetailCrawlerService {
   }
 
   /**
-   * Resolve extraction plan: config-declared > AI-derived > null (for text fallback).
+   * Resolve the extraction plan: config-declared, else text for a page that
+   * is not HTML, else AI-derived — or failed, which is not text (#1642).
    */
   private async resolveExtractionPlan(
     pageContent: string,
     isHtml: boolean,
     source: DataSourceConfig,
     llm: ILLMProvider,
-  ): Promise<Record<string, string | StructuredFieldConfig> | null> {
+  ): Promise<PlanResolution> {
     if (source.detailFields) {
       this.logger.log(
         `Using config-declared detail fields: ${Object.keys(source.detailFields).join(", ")}`,
       );
-      return source.detailFields;
+      return { kind: "declared", plan: source.detailFields };
     }
 
-    if (!isHtml) {
-      return null; // Signal text/PDF mode
-    }
+    if (!isHtml) return { kind: "text" };
 
-    const plan = await this.deriveExtractionPlan(pageContent, source, llm);
-    if (plan) {
-      this.logger.log(
-        `AI derived extraction plan with ${Object.keys(plan).length} fields: ${JSON.stringify(plan)}`,
-      );
-    }
-    return plan;
+    const derived = await this.deriveExtractionPlan(pageContent, source, llm);
+    if ("reason" in derived) return { kind: "failed", reason: derived.reason };
+    this.logger.log(
+      `AI derived extraction plan with ${Object.keys(derived.plan).length} fields: ${JSON.stringify(derived.plan)}`,
+    );
+    return { kind: "derived", plan: derived.plan };
   }
 
   /**
@@ -678,7 +752,7 @@ export class DetailCrawlerService {
     html: string,
     source: DataSourceConfig,
     llm: ILLMProvider,
-  ): Promise<Record<string, string | StructuredFieldConfig> | null> {
+  ): Promise<{ plan: ExtractionPlan } | { reason: string }> {
     const $ = cheerio.load(html);
     $("script, style, noscript, svg, iframe").remove();
     const simplified = $.html() ?? "";
@@ -730,15 +804,16 @@ Respond with ONLY valid JSON, no explanation. Example:
         plan !== null &&
         Object.values(plan).every((v) => typeof v === "string")
       ) {
-        return plan;
+        return { plan };
       }
+      return { reason: "the model's answer was not a field-to-selector map" };
     } catch (error) {
+      const reason = (error as Error).message;
       this.logger.warn(
-        `Failed to derive extraction plan from detail page: ${(error as Error).message}`,
+        `Failed to derive extraction plan from detail page: ${reason}`,
       );
+      return { reason };
     }
-
-    return null;
   }
 
   /**

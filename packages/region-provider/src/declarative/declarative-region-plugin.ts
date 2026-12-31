@@ -438,6 +438,15 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
       // where some items fail validation still returns the rest.
       throw new Error(result.errors.join("; "));
     }
+    // Read, but its detail pages gave nothing any declared selector expects:
+    // the site changed (#1642). Reported so the job says so, and the rows
+    // still returned — the roster itself was read.
+    const changed = result.selectorFailures?.find(
+      (f) => f.kind === "detail_plan_miss",
+    );
+    if (changed) {
+      this.recordSourceFailure(dataType, source, new Error(changed.message));
+    }
 
     if (useBatch) {
       return { items: [], batched: result.itemCount ?? 0 };

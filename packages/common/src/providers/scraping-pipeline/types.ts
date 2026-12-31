@@ -1711,6 +1711,10 @@ export interface SelectorFailure {
     | "field_miss"
     | "date_parse_miss"
     | "detail_field_error"
+    /** A declared detail field empty on ≥50% of fetched detail pages (#1642) */
+    | "detail_field_miss"
+    /** EVERY declared detail field empty on ≥50% of pages: the site changed (#1642) */
+    | "detail_plan_miss"
     | "schema_reject";
   /** The selector that failed to match, when one is implicated */
   selector?: string;
@@ -1721,8 +1725,9 @@ export interface SelectorFailure {
   /** Whether the field was marked required (field_miss only) */
   required?: boolean;
   /**
-   * Fraction affected: of extracted items (field_miss / schema_reject), or of
-   * the values date_parse was given (date_parse_miss)
+   * Fraction affected: of extracted items (field_miss / schema_reject), of
+   * fetched detail pages (detail_field_miss / detail_plan_miss), or of the
+   * values date_parse was given (date_parse_miss)
    */
   missRatio?: number;
   /** Deduplicated Zod issue summaries (schema_reject only) */
