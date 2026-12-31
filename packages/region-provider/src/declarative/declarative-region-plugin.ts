@@ -204,7 +204,7 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
         // PER SOURCE, deliberately (#1387). Assembly and Senate are separate
         // sources, so a sync-wide cap would leave one chamber unexercised on a
         // smoke test; `limit` of 5 means up to 5 per chamber.
-        const { items } = await this.fetchSource<Representative>(
+        const { items, changed } = await this.fetchSource<Representative>(
           source,
           "representatives",
           undefined,
@@ -217,7 +217,8 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
           }
         }
         allReps.push(...items);
-        succeededSources++;
+        if (changed) failedSources++;
+        else succeededSources++;
       } catch (err) {
         failedSources++;
         this.recordSourceFailure("representatives", source, err);
@@ -368,7 +369,7 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
     try {
       for (const source of sources) {
         try {
-          const { items, batched } = await this.fetchSource<T>(
+          const { items, batched, changed } = await this.fetchSource<T>(
             source,
             dataType,
             onBatch,
@@ -377,7 +378,8 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
           );
           allItems.push(...items);
           batchedItemCount += batched;
-          succeededSources++;
+          if (changed) failedSources++;
+          else succeededSources++;
         } catch (err) {
           failedSources++;
           this.recordSourceFailure(dataType, source, err);
@@ -413,7 +415,7 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
     onBatch?: BatchCallback<T>,
     pipelineJobId?: string,
     options?: PipelineExecuteOptions,
-  ): Promise<{ items: T[]; batched: number }> {
+  ): Promise<{ items: T[]; batched: number; changed: boolean }> {
     const category = source.category ? " (" + source.category + ")" : "";
     this.logger.log(`Fetching ${dataType} from ${source.url}` + category);
 
@@ -447,11 +449,12 @@ export class DeclarativeRegionPlugin extends BaseRegionPlugin {
     if (changed) {
       this.recordSourceFailure(dataType, source, new Error(changed.message));
     }
+    const read = { changed: changed !== undefined };
 
     if (useBatch) {
-      return { items: [], batched: result.itemCount ?? 0 };
+      return { items: [], batched: result.itemCount ?? 0, ...read };
     }
-    return { items: result.items, batched: 0 };
+    return { items: result.items, batched: 0, ...read };
   }
 
   /**

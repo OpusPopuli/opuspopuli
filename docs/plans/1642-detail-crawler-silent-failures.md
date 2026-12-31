@@ -60,6 +60,11 @@ empty, or an empty array is a miss. After the run:
   after validation, so the crawler adds the warning itself, as it does for `detail_field_error`.)
 - Every declared field missing on ≥ 50% → one `detail_plan_miss` as well.
 
+A source that declares a single field has that field as its every field, so half its pages giving
+nothing fails it: it read nothing from them (Sacramento, Alameda, Solano and Sonoma declare one
+field each). A selector that throws is reported once, as `detail_field_error`, and still counts
+toward `detail_plan_miss`. A text or PDF page read under a declared plan is not counted.
+
 Two new `SelectorFailure` kinds in `@opuspopuli/common`. Secondary-detail fields are not counted:
 they already warn per item, and their absence is normal (a member with no website).
 
@@ -91,6 +96,7 @@ detail content is suspect.
 | Risk | Severity × likelihood | Mitigation |
 |---|---|---|
 | A legitimately sparse field fails a source | medium × rare | Only all fields at ≥ 50% fail it; a single field warns. Measured on UAT first |
+| A single-field source whose field goes sparse (Sacramento's email moving to forms) fails | low × rare | Intended: one field is all it reads. Revisit by declaring a second field if a source's only field is legitimately sparse |
 | A one-item source fails on one miss | low × possible | Same ratio rule as `field_miss`; one item with nothing read is worth a look |
 | An LLM outage leaves items without detail content | low × possible | That is the fix: nothing rather than markup, with a warning; the next run retries |
 | A new `SelectorFailure` kind breaks a consumer | low × rare | Consumers match on specific kinds; unknown kinds are ignored |

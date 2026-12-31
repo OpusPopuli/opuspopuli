@@ -315,7 +315,11 @@ export class DetailCrawlerService {
     const failures = [
       ...run.failures.values(),
       ...(run.plan?.kind === "declared"
-        ? detailMissFailures(run.tally, run.plan.plan)
+        ? detailMissFailures(
+            run.tally,
+            run.plan.plan,
+            new Set(run.failures.keys()),
+          )
         : []),
     ];
     if (failures.length > 0) {
@@ -414,7 +418,9 @@ export class DetailCrawlerService {
       declared,
       detailUrl,
     );
-    if (declared) tallyDetailPage(run.tally, plan, content);
+    // A text or PDF page read whole under a declared plan is not a miss of
+    // the plan's selectors: there was no markup for them to match.
+    if (declared && isHtml) tallyDetailPage(run.tally, plan, content);
     this.mergeContent(item, content);
   }
 

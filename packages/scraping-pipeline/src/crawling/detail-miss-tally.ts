@@ -55,23 +55,35 @@ function selectorOf(config: string | StructuredFieldConfig): string {
  * One `detail_field_miss` per declared field empty on at least half the
  * pages, and a `detail_plan_miss` when every declared field is.
  *
- * A single field is a warning: the Senate declares an email selector and no
- * senator's page carries a mailto link, so a field can be legitimately
- * absent. Every field at once is what a redesign looks like, and that one
- * fails the source (`DeclarativeRegionPlugin`).
+ * One field among several is a warning: the Senate declares an email
+ * selector and no senator's page carries a mailto link, so a field can be
+ * legitimately absent while the others read. Every field at once is what a
+ * redesign looks like, and that one fails the source
+ * (`DeclarativeRegionPlugin`). For a source that declares a single field,
+ * that field IS every field: half its pages giving nothing means the source
+ * read nothing from them, which is the same signal, and is meant to fail.
+ *
+ * @param errored - Fields whose selector threw: already reported as
+ *   `detail_field_error`, so not reported again here, but still missing.
  */
 export function detailMissFailures(
   tally: DetailMissTally,
   plan: Record<string, string | StructuredFieldConfig>,
+  errored: ReadonlySet<string> = new Set(),
 ): SelectorFailure[] {
   const fields = Object.keys(plan);
   if (tally.attempted === 0 || fields.length === 0) return [];
 
   const failures: SelectorFailure[] = [];
+  let missing = 0;
+  let worst = 1;
   for (const field of fields) {
     const misses = tally.misses.get(field) ?? 0;
     const missRatio = misses / tally.attempted;
     if (missRatio < DETAIL_MISS_RATIO) continue;
+    missing++;
+    worst = Math.min(worst, missRatio);
+    if (errored.has(field)) continue;
     const selector = selectorOf(plan[field]);
     failures.push({
       kind: "detail_field_miss",
@@ -84,14 +96,13 @@ export function detailMissFailures(
     });
   }
 
-  if (failures.length === fields.length) {
-    const missRatio = Math.min(...failures.map((f) => f.missRatio ?? 1));
+  if (missing === fields.length) {
     failures.push({
       kind: "detail_plan_miss",
-      missRatio,
+      missRatio: worst,
       message:
         `Every declared detail field (${fields.join(", ")}) was empty on at ` +
-        `least ${Math.round(missRatio * 100)}% of ${tally.attempted} detail ` +
+        `least ${Math.round(worst * 100)}% of ${tally.attempted} detail ` +
         "pages — the site's detail pages have probably changed",
     });
   }
