@@ -668,9 +668,12 @@ export interface DataSourceConfig {
    *  When provided, the detail crawler uses these directly instead of AI derivation.
    *  - String values: CSS selector (supports dot notation and "|attr:href" suffix)
    *  - Object values: structured array extraction (e.g., multiple offices)
+   *  An item with no `detailUrl` falls back to its `contactInfo.website` as
+   *  its detail page only when this is declared (#1643). Without it, that
+   *  page is an arbitrary site (a staff directory, a campaign site) and the
+   *  only plan for it would be an AI guess, so such items are not crawled.
    *  An empty object, with no `secondaryDetail`, declares that the detail
-   *  pages hold nothing to read: none is fetched, not even the
-   *  `contactInfo.website` an item would otherwise fall back to. */
+   *  pages hold nothing to read: none is fetched, not even the website. */
   detailFields?: Record<string, string | StructuredFieldConfig>;
 
   /**

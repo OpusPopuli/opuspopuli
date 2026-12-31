@@ -1675,3 +1675,179 @@ describe("ScrapingPipelineService detail-crawl cap (#1387)", () => {
     expect(fetchable(enrichItems)).toBe(5);
   });
 });
+
+// ─── the website as a detail page (#1643) ─────────────────────────────────────
+
+/**
+ * An item with no detailUrl used to fall back to its website for every
+ * source. Without declared `detailFields` the crawler's only plan for that
+ * page is an AI guess, so the fallback now needs them.
+ */
+describe("ScrapingPipelineService website fallback (#1643)", () => {
+  const ROSTER = "https://county.example.gov/board";
+  const SITE = (n: number) => `https://county.example.gov/directory?eid=${n}`;
+
+  const manifest = {
+    containerSelector: "ul",
+    itemSelector: "li",
+    fieldMappings: [
+      {
+        fieldName: "name",
+        selector: "h3",
+        extractionMethod: "text",
+        required: true,
+      },
+    ],
+  };
+
+  const sourceWith = (extra: Record<string, unknown> = {}) =>
+    ({
+      url: ROSTER,
+      dataType: "representatives",
+      staticManifest: manifest,
+      ...extra,
+    }) as never;
+
+  const build = (
+    items: Record<string, unknown>[],
+    enrichItems = jest.fn().mockImplementation((r: unknown) => r),
+  ) => {
+    const pipeline = new ScrapingPipelineService(
+      { generate: jest.fn() } as never,
+      {
+        fetchWithRetry: jest
+          .fn()
+          .mockResolvedValue({ content: "<html><ul></ul></html>" }),
+      } as never,
+      { analyze: jest.fn() } as never,
+      { findActive: jest.fn(), save: jest.fn() } as never,
+      {
+        extract: jest.fn().mockReturnValue({ items, warnings: [], errors: [] }),
+      } as never,
+      { map: jest.fn().mockImplementation((r: unknown) => r) } as never,
+      { evaluate: jest.fn().mockReturnValue({ shouldHeal: false }) } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        enrichItems,
+        enrichSummaries: jest.fn().mockImplementation((r: unknown) => r),
+      } as never,
+      { discover: jest.fn() } as never,
+      null as never,
+    );
+    return { pipeline, enrichItems };
+  };
+
+  /** Nested, as a static manifest's dot-notated mapping leaves it. */
+  const nested = () =>
+    [1, 2].map((n) => ({
+      name: `Member ${n}`,
+      contactInfo: { website: SITE(n) },
+    }));
+
+  const crawled = (enrichItems: jest.Mock): unknown[] =>
+    enrichItems.mock.calls.length === 0
+      ? []
+      : (
+          enrichItems.mock.calls[0][0] as { items: { detailUrl?: unknown }[] }
+        ).items
+          .map((i) => i.detailUrl)
+          .filter(Boolean);
+
+  let log: jest.SpyInstance;
+  beforeEach(() => {
+    log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => {});
+  });
+  afterEach(() => log.mockRestore());
+
+  const skipLines = () =>
+    log.mock.calls
+      .map((c) => String(c[0]))
+      .filter((m) => m.includes("declares no detailFields"));
+
+  it("does not crawl a website when the source declares no detailFields", async () => {
+    const { pipeline, enrichItems } = build(nested());
+
+    const result = await pipeline.execute(sourceWith(), "california");
+
+    expect(enrichItems).not.toHaveBeenCalled();
+    // The roster rows themselves are unaffected.
+    expect(result.items).toHaveLength(2);
+  });
+
+  it("says once how many it skipped, and why", async () => {
+    const { pipeline } = build(nested());
+
+    await pipeline.execute(sourceWith(), "california");
+
+    expect(skipLines()).toEqual([
+      `2 item(s) from ${ROSTER} have a website but no detail link; ` +
+        "not crawled, because the source declares no detailFields",
+    ]);
+  });
+
+  it("crawls the website when the source declares detailFields", async () => {
+    const { pipeline, enrichItems } = build(nested());
+
+    await pipeline.execute(
+      sourceWith({ detailFields: { bio: ".bio" } }),
+      "california",
+    );
+
+    expect(crawled(enrichItems)).toEqual([SITE(1), SITE(2)]);
+    expect(skipLines()).toEqual([]);
+  });
+
+  it("reads a flat dot-notated website key too", async () => {
+    const { pipeline, enrichItems } = build([
+      { name: "Member 1", "contactInfo.website": SITE(1) },
+    ]);
+
+    await pipeline.execute(
+      sourceWith({ detailFields: { bio: ".bio" } }),
+      "california",
+    );
+
+    expect(crawled(enrichItems)).toEqual([SITE(1)]);
+  });
+
+  // `{}` is a declaration too. The crawler itself then fetches nothing
+  // (`readsNothing`); the pipeline does not second-guess that here.
+  it("treats empty detailFields as declared", async () => {
+    const { pipeline, enrichItems } = build(nested());
+
+    await pipeline.execute(sourceWith({ detailFields: {} }), "california");
+
+    expect(crawled(enrichItems)).toEqual([SITE(1), SITE(2)]);
+    expect(skipLines()).toEqual([]);
+  });
+
+  // A detail link the source maps is a choice made in its config, not a guess.
+  it("still crawls a mapped detailUrl without detailFields", async () => {
+    const { pipeline, enrichItems } = build([
+      {
+        name: "Member 1",
+        detailUrl: "https://county.example.gov/board/1",
+        contactInfo: { website: SITE(1) },
+      },
+    ]);
+
+    await pipeline.execute(sourceWith(), "california");
+
+    expect(crawled(enrichItems)).toEqual([
+      "https://county.example.gov/board/1",
+    ]);
+    expect(skipLines()).toEqual([]);
+  });
+
+  it("says nothing when no item has a website", async () => {
+    const { pipeline, enrichItems } = build([{ name: "Member 1" }]);
+
+    await pipeline.execute(sourceWith(), "california");
+
+    expect(enrichItems).not.toHaveBeenCalled();
+    expect(skipLines()).toEqual([]);
+  });
+});

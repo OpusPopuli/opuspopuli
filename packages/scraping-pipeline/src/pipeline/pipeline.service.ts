@@ -812,9 +812,48 @@ export class ScrapingPipelineService {
   }
 
   /**
+   * An item with no detailUrl uses its website as one, but only when the
+   * source declares `detailFields` (#1643).
+   *
+   * The website is whatever the roster linked: a district page, a staff
+   * directory entry, a campaign site. With declared selectors the crawler
+   * reads only what they name, and #1642 reports it when they stop matching.
+   * Without them its plan for that page is an AI guess, and a guess about a
+   * news feed is how widgets got stored as a supervisor's biography (#1612).
+   * Lake County's roster links each supervisor's staff-directory entry, and
+   * declares no `detailFields`, so it was being read that way.
+   *
+   * A detailUrl the source maps itself is left alone: that link was chosen.
+   */
+  private fallBackToWebsite(
+    items: RawExtractionResult["items"],
+    source: DataSourceConfig,
+  ): void {
+    const declared = source.detailFields !== undefined;
+    let skipped = 0;
+    for (const item of items) {
+      if (item.detailUrl) continue;
+      const website =
+        item["contactInfo.website"] ??
+        (item.contactInfo as Record<string, unknown> | undefined)?.website;
+      if (!website) continue;
+      if (declared) {
+        item.detailUrl = website;
+      } else {
+        skipped++;
+      }
+    }
+    if (skipped > 0) {
+      this.logger.log(
+        `${skipped} item(s) from ${source.url} have a website but no detail ` +
+          `link; not crawled, because the source declares no detailFields`,
+      );
+    }
+  }
+
+  /**
    * Stage 3.5: enrich items that carry a detailUrl with detail-page content.
-   * Also checks contactInfo.website — AI sometimes maps homepage links there
-   * instead of detailUrl. Shared by the main path and the mapping-aware heal.
+   * Shared by the main path and the mapping-aware heal.
    */
   private async enrichWithDetails(
     rawResult: RawExtractionResult,
@@ -822,13 +861,7 @@ export class ScrapingPipelineService {
     archive?: ArchiveContext,
     maxItems?: number,
   ): Promise<RawExtractionResult> {
-    for (const item of rawResult.items) {
-      if (!item.detailUrl) {
-        item.detailUrl =
-          item["contactInfo.website"] ??
-          (item.contactInfo as Record<string, unknown> | undefined)?.website;
-      }
-    }
+    this.fallBackToWebsite(rawResult.items, source);
 
     // The cap bounds DETAIL FETCHES, not the roster (#1387). Rows beyond the
     // cap keep everything the single list request already gave us — name,
