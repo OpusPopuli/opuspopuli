@@ -820,10 +820,10 @@ export class ScrapingPipelineService {
    * reads only what they name, and #1642 reports it when they stop matching.
    * Without them its plan for that page is an AI guess, and a guess about a
    * news feed is how widgets got stored as a supervisor's biography (#1612).
-   * Lake County's roster links each supervisor's staff-directory entry, and
-   * declares no `detailFields`, so it was being read that way.
    *
-   * A detailUrl the source maps itself is left alone: that link was chosen.
+   * `secondaryDetail` alone does not count: the primary page would still be
+   * read by a guessed plan. A detailUrl the source maps itself is left alone:
+   * that link was chosen.
    */
   private fallBackToWebsite(
     items: RawExtractionResult["items"],
@@ -836,7 +836,7 @@ export class ScrapingPipelineService {
       const website =
         item["contactInfo.website"] ??
         (item.contactInfo as Record<string, unknown> | undefined)?.website;
-      if (!website) continue;
+      if (typeof website !== "string" || website.trim() === "") continue;
       if (declared) {
         item.detailUrl = website;
       } else {

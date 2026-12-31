@@ -1842,6 +1842,59 @@ describe("ScrapingPipelineService website fallback (#1643)", () => {
     expect(skipLines()).toEqual([]);
   });
 
+  // The primary page would still be read by a guessed plan, so a secondary
+  // page alone is not a declaration.
+  it("does not count secondaryDetail alone as declared", async () => {
+    const { pipeline, enrichItems } = build(nested());
+
+    await pipeline.execute(
+      sourceWith({
+        secondaryDetail: {
+          urlFrom: "contactInfo.website",
+          urlSuffix: "/biography",
+          fields: { bio: ".bio" },
+        },
+      }),
+      "california",
+    );
+
+    expect(enrichItems).not.toHaveBeenCalled();
+    expect(skipLines()).toHaveLength(1);
+  });
+
+  // Skipped items never had a detail link, so they take no place under the
+  // cap (#1387): the cap counts only what would be fetched.
+  it("does not let skipped items use up the detail-crawl cap", async () => {
+    const { pipeline, enrichItems } = build([
+      { name: "Mapped 1", detailUrl: "https://county.example.gov/board/1" },
+      { name: "Site only", contactInfo: { website: SITE(9) } },
+      { name: "Mapped 2", detailUrl: "https://county.example.gov/board/2" },
+    ]);
+
+    await pipeline.execute(sourceWith(), "california", undefined, undefined, {
+      maxItems: 2,
+    });
+
+    expect(crawled(enrichItems)).toEqual([
+      "https://county.example.gov/board/1",
+      "https://county.example.gov/board/2",
+    ]);
+  });
+
+  it("ignores a website that is blank or not a string", async () => {
+    const { pipeline, enrichItems } = build([
+      { name: "Blank", contactInfo: { website: "  " } },
+      { name: "Object", contactInfo: { website: { href: SITE(1) } } },
+    ]);
+
+    await pipeline.execute(
+      sourceWith({ detailFields: { bio: ".bio" } }),
+      "california",
+    );
+
+    expect(enrichItems).not.toHaveBeenCalled();
+  });
+
   it("says nothing when no item has a website", async () => {
     const { pipeline, enrichItems } = build([{ name: "Member 1" }]);
 
