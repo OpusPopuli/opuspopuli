@@ -912,6 +912,53 @@ describe("DeclarativeRegionPlugin", () => {
       ]);
     });
 
+    // #1642: the roster was read, but no declared detail selector found
+    // anything — the site changed. The job says so; the rows still go.
+    it("reports a roster whose detail pages all changed, and keeps its rows", async () => {
+      pipeline.execute.mockResolvedValue({
+        ...createExtractionResult([{ externalId: "R-1", name: "A Member" }]),
+        selectorFailures: [
+          {
+            kind: "detail_plan_miss",
+            missRatio: 1,
+            message: "Every declared detail field (bio) was empty",
+          },
+        ],
+      });
+
+      const { value, failures } = await collectSourceFailures(() =>
+        plugin.fetchRepresentatives(),
+      );
+
+      expect(value).toEqual([{ externalId: "R-1", name: "A Member" }]);
+      expect(failures).toEqual([
+        expect.objectContaining({
+          dataType: "representatives",
+          message: "Every declared detail field (bio) was empty",
+        }),
+      ]);
+    });
+
+    it("does not fail a roster for one sparse detail field", async () => {
+      pipeline.execute.mockResolvedValue({
+        ...createExtractionResult([{ externalId: "R-1", name: "A Member" }]),
+        selectorFailures: [
+          {
+            kind: "detail_field_miss",
+            field: "contactInfo.email",
+            missRatio: 1,
+            message: "email empty",
+          },
+        ],
+      });
+
+      const { failures } = await collectSourceFailures(() =>
+        plugin.fetchRepresentatives(),
+      );
+
+      expect(failures).toEqual([]);
+    });
+
     it("reports an unreadable roster", async () => {
       pipeline.execute.mockResolvedValue(unreadable());
 

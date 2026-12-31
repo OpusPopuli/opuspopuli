@@ -306,25 +306,124 @@ describe("DetailCrawlerService", () => {
       );
     });
 
-    it("should use default content fields when AI derivation fails", async () => {
+    // #1642: a failed AI plan on an HTML page used to be read as "text
+    // mode", and the page — markup and all — was stored as the content.
+    it("stores nothing, and says so, when the AI plan fails on an HTML page", async () => {
       mockLlm.generate.mockRejectedValue(new Error("LLM unavailable"));
 
-      const rawResult = createRawResult([
-        {
-          externalId: "prop-1",
-          title: "Test",
-          detailUrl: "https://example.com/1",
-        },
-      ]);
-
       const result = await crawler.enrichItems(
-        rawResult,
+        createRawResult([
+          {
+            externalId: "prop-1",
+            title: "Test",
+            detailUrl: "https://example.com/1",
+          },
+        ]),
         createSource(),
         mockLlm,
       );
 
-      // Should still extract using default fields
-      expect(result.items[0].fullText).toBeDefined();
+      expect(result.items[0].fullText).toBeUndefined();
+      expect(JSON.stringify(result.items)).not.toMatch(/<\/?[a-z]+[\s>]/i);
+      expect(result.warnings).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining(
+            "No extraction plan for https://example.com/1",
+          ),
+        ]),
+      );
+      expect(result.warnings.join(" ")).toContain("LLM unavailable");
+    });
+
+    it("tries the next page after a failed plan, and keeps the plan it finds", async () => {
+      mockLlm.generate
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockResolvedValue({ text: '{"fullText": "main p"}', tokensUsed: 5 });
+
+      const result = await crawler.enrichItems(
+        createRawResult([
+          { externalId: "p-1", detailUrl: "https://example.com/1" },
+          { externalId: "p-2", detailUrl: "https://example.com/2" },
+          { externalId: "p-3", detailUrl: "https://example.com/3" },
+        ]),
+        createSource(),
+        mockLlm,
+      );
+
+      expect(mockLlm.generate).toHaveBeenCalledTimes(2);
+      expect(result.items[0].fullText).toBeUndefined();
+      expect(result.items[1].fullText).toContain("water policy");
+      expect(result.items[2].fullText).toContain("water policy");
+    });
+
+    it("treats an answer that is not a field-to-selector map as a failed plan", async () => {
+      mockLlm.generate.mockResolvedValue({
+        text: '{"fullText": ["main p"]}',
+        tokensUsed: 5,
+      });
+
+      const result = await crawler.enrichItems(
+        createRawResult([
+          { externalId: "p-1", detailUrl: "https://example.com/1" },
+        ]),
+        createSource(),
+        mockLlm,
+      );
+
+      expect(result.items[0].fullText).toBeUndefined();
+      expect(result.warnings.join(" ")).toContain(
+        "not a field-to-selector map",
+      );
+    });
+
+    it("reads a later HTML page as text once the first page set text mode", async () => {
+      mockExtraction.fetchWithRetry
+        .mockResolvedValueOnce({
+          content: "Plain text measure.",
+          fromCache: false,
+        })
+        .mockResolvedValueOnce({
+          content:
+            "<html><body><nav>Menu</nav><main><p>Second measure.</p></main></body></html>",
+          fromCache: false,
+        });
+
+      const result = await crawler.enrichItems(
+        createRawResult([
+          { externalId: "p-1", detailUrl: "https://example.com/1" },
+          { externalId: "p-2", detailUrl: "https://example.com/2" },
+        ]),
+        createSource(),
+        mockLlm,
+      );
+
+      expect(mockLlm.generate).not.toHaveBeenCalled();
+      expect(result.items[0].fullText).toBe("Plain text measure.");
+      expect(result.items[1].fullText).toBe("Second measure.");
+    });
+
+    it("stops asking after three failed plans, and reads no more pages", async () => {
+      mockLlm.generate.mockRejectedValue(new Error("model offline"));
+      const items = Array.from({ length: 6 }, (_, i) => ({
+        externalId: `p-${i}`,
+        detailUrl: `https://example.com/${i}`,
+      }));
+
+      const result = await crawler.enrichItems(
+        createRawResult(items),
+        createSource(),
+        mockLlm,
+      );
+
+      expect(mockLlm.generate).toHaveBeenCalledTimes(3);
+      expect(mockExtraction.fetchWithRetry).toHaveBeenCalledTimes(3);
+      expect(result.items.every((i) => i.fullText === undefined)).toBe(true);
+      expect(result.warnings).toEqual(
+        expect.arrayContaining([
+          "No extraction plan after 3 attempts; 3 remaining detail page(s) " +
+            "not read for https://example.com/propositions",
+        ]),
+      );
     });
 
     it("should not overwrite existing item fields with detail content", async () => {
@@ -373,7 +472,11 @@ describe("DetailCrawlerService", () => {
     });
 
     it("should derive correct default fields per data type", async () => {
-      mockLlm.generate.mockRejectedValue(new Error("fail"));
+      // A text page (not HTML) is read whole into the type's default field.
+      mockExtraction.fetchWithRetry.mockResolvedValue({
+        content: "Minutes of the regular meeting. Roll call.",
+        fromCache: false,
+      } as any);
 
       // Test meetings
       const meetingResult = createRawResult([
@@ -388,8 +491,7 @@ describe("DetailCrawlerService", () => {
 
       // Test representatives
       mockExtraction.fetchWithRetry.mockResolvedValue({
-        content:
-          "<html><body><main><p>Bio content here.</p></main></body></html>",
+        content: "Bio content here.",
         fromCache: false,
       } as any);
 
@@ -752,6 +854,232 @@ describe("DetailCrawlerService", () => {
   });
 });
 
+describe("declared detail-field misses (#1642)", () => {
+  const repSource = (detailFields: Record<string, string>) =>
+    createSource({
+      url: "https://example.gov/board",
+      dataType: DataType.REPRESENTATIVES,
+      detailFields,
+    });
+  // Pages keyed by URL; a page missing from the map fails to fetch.
+  const crawlerFor = (pages: Record<string, string>) => {
+    const extraction = {
+      fetchWithRetry: jest.fn(async (url: string) => {
+        if (!(url in pages)) throw new Error("HTTP 503");
+        return { content: pages[url], fromCache: false };
+      }),
+    };
+    return new DetailCrawlerService(extraction as never);
+  };
+  const items = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      externalId: `r-${i}`,
+      detailUrl: `https://example.gov/d/${i}`,
+    }));
+  const page = (body: string) => `<html><body>${body}</body></html>`;
+  const kinds = (result: RawExtractionResult) =>
+    (result.selectorFailures ?? []).map((f) => [f.kind, f.field]);
+
+  it("warns on one field empty on half the pages, and fails nothing", async () => {
+    const crawler = crawlerFor({
+      "https://example.gov/d/0": page(
+        '<p class="bio">One</p><a href="mailto:a@x.gov">a</a>',
+      ),
+      "https://example.gov/d/1": page('<p class="bio">Two</p>'),
+    });
+
+    const result = await crawler.enrichItems(
+      createRawResult(items(2)),
+      repSource({ bio: ".bio", "contactInfo.email": "a[href^=mailto]" }),
+      createMockLlm(),
+    );
+
+    expect(kinds(result)).toEqual([["detail_field_miss", "contactInfo.email"]]);
+    expect(result.selectorFailures![0].missRatio).toBe(0.5);
+    expect(result.warnings).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('"contactInfo.email" was empty on 50%'),
+      ]),
+    );
+  });
+
+  it("says nothing of a field empty on fewer than half", async () => {
+    const crawler = crawlerFor({
+      "https://example.gov/d/0": page('<p class="bio">One</p>'),
+      "https://example.gov/d/1": page('<p class="bio">Two</p>'),
+      "https://example.gov/d/2": page("<p>moved</p>"),
+    });
+
+    const result = await crawler.enrichItems(
+      createRawResult(items(3)),
+      repSource({ bio: ".bio" }),
+      createMockLlm(),
+    );
+
+    expect(result.selectorFailures ?? []).toEqual([]);
+  });
+
+  it("adds detail_plan_miss when every declared field is empty on half", async () => {
+    const crawler = crawlerFor({
+      "https://example.gov/d/0": page("<p>redesigned</p>"),
+      "https://example.gov/d/1": page("<p>redesigned</p>"),
+    });
+
+    const result = await crawler.enrichItems(
+      createRawResult(items(2)),
+      repSource({ bio: ".bio", photoUrl: "img.portrait|attr:src" }),
+      createMockLlm(),
+    );
+
+    expect(kinds(result)).toEqual([
+      ["detail_field_miss", "bio"],
+      ["detail_field_miss", "photoUrl"],
+      ["detail_plan_miss", undefined],
+    ]);
+    // A declared plan that matches nothing stores nothing (#1612).
+    expect(result.items.every((i) => i.bio === undefined)).toBe(true);
+  });
+
+  it("counts an empty list as a miss", async () => {
+    const crawler = crawlerFor({
+      "https://example.gov/d/0": page("<p>none</p>"),
+    });
+    const source = createSource({
+      dataType: DataType.REPRESENTATIVES,
+      detailFields: {
+        committees: { selector: ".committee", children: { name: "_text" } },
+      } as never,
+    });
+
+    const result = await crawler.enrichItems(
+      createRawResult(items(1)),
+      source,
+      createMockLlm(),
+    );
+
+    expect(kinds(result)).toContainEqual(["detail_plan_miss", undefined]);
+  });
+
+  it("does not count a page that failed to fetch", async () => {
+    const crawler = crawlerFor({
+      "https://example.gov/d/0": page('<p class="bio">One</p>'),
+      // d/1 and d/2 fail to fetch
+    });
+
+    const result = await crawler.enrichItems(
+      createRawResult(items(3)),
+      repSource({ bio: ".bio" }),
+      createMockLlm(),
+    );
+
+    expect(result.selectorFailures ?? []).toEqual([]);
+    expect(result.warnings.filter((w) => w.includes("HTTP 503"))).toHaveLength(
+      2,
+    );
+  });
+
+  it("reports a selector that throws once, as an error, not again as a miss", async () => {
+    const crawler = crawlerFor({
+      "https://example.gov/d/0": page('<p class="bio">One</p>'),
+    });
+
+    const result = await crawler.enrichItems(
+      createRawResult(items(1)),
+      repSource({ bio: ".bio", photoUrl: "img[[[broken" }),
+      createMockLlm(),
+    );
+
+    expect(kinds(result)).toEqual([["detail_field_error", "photoUrl"]]);
+  });
+
+  it("still fails the plan when its every field threw or missed", async () => {
+    const crawler = crawlerFor({
+      "https://example.gov/d/0": page("<p>redesigned</p>"),
+    });
+
+    const result = await crawler.enrichItems(
+      createRawResult(items(1)),
+      repSource({ bio: ".bio", photoUrl: "img[[[broken" }),
+      createMockLlm(),
+    );
+
+    expect(kinds(result)).toEqual([
+      ["detail_field_error", "photoUrl"],
+      ["detail_field_miss", "bio"],
+      ["detail_plan_miss", undefined],
+    ]);
+  });
+
+  it("does not count a text page read whole under a declared plan", async () => {
+    const crawler = crawlerFor({
+      "https://example.gov/d/0": "A biography in plain text.",
+    });
+
+    const result = await crawler.enrichItems(
+      createRawResult(items(1)),
+      repSource({ bio: ".bio" }),
+      createMockLlm(),
+    );
+
+    expect(result.selectorFailures ?? []).toEqual([]);
+    expect(result.items[0].bio).toBe("A biography in plain text.");
+  });
+
+  it("still reads the secondary page after giving up on an AI plan", async () => {
+    const bioPage = (i: number) => `https://member${i}.example.gov/bio`;
+    const pages: Record<string, string> = {};
+    for (let i = 0; i < 4; i++) {
+      pages[`https://example.gov/d/${i}`] = page("<main>roster page</main>");
+      pages[bioPage(i)] = page(`<div class="entry">Bio ${i}</div>`);
+    }
+    const crawler = crawlerFor(pages);
+    const llm = createMockLlm();
+    llm.generate.mockRejectedValue(new Error("model offline"));
+
+    const result = await crawler.enrichItems(
+      createRawResult(
+        items(4).map((item, i) => ({
+          ...item,
+          contactInfo: { website: bioPage(i) },
+        })),
+      ),
+      createSource({
+        url: "https://example.gov/board",
+        dataType: DataType.REPRESENTATIVES,
+        secondaryDetail: {
+          urlFrom: "contactInfo.website",
+          fields: { bio: ".entry" },
+        },
+      }),
+      llm,
+    );
+
+    expect(llm.generate).toHaveBeenCalledTimes(3);
+    expect(result.items.map((i) => i.bio)).toEqual([
+      "Bio 0",
+      "Bio 1",
+      "Bio 2",
+      "Bio 3",
+    ]);
+  });
+
+  it("does not count an AI-derived plan's misses", async () => {
+    const crawler = crawlerFor({
+      "https://example.gov/d/0": page("<main><p>Some text</p></main>"),
+    });
+    const llm = createMockLlm();
+    llm.generate.mockResolvedValue({ text: '{"bio": ".nope"}', tokensUsed: 5 });
+
+    const result = await crawler.enrichItems(
+      createRawResult(items(1)),
+      createSource({ dataType: DataType.REPRESENTATIVES }),
+      llm,
+    );
+
+    expect(result.selectorFailures ?? []).toEqual([]);
+  });
+});
+
 describe("detail field failure diagnostics (#966 W1)", () => {
   it("records a detail_field_error instead of silently swallowing an invalid selector", async () => {
     const mockExtraction = createMockExtraction();
@@ -1025,12 +1353,10 @@ describe("DetailCrawlerService secondaryDetail", () => {
       createMockLlm(),
     );
 
-    // The primary page's own text-dump fallback may set `bio` (for
-    // representatives the default text field IS bio) — that is existing
-    // behaviour and not what this test is about. What matters is that NO
-    // secondary fetch happened and nothing warned.
+    // NO secondary fetch happened and nothing warned about one. The primary
+    // page's declared website selector did miss, and since #1642 says so.
     expect(extraction.fetchWithRetry).toHaveBeenCalledTimes(1);
-    expect(result.warnings).toEqual([]);
+    expect(result.warnings.filter((w) => /secondary/i.test(w))).toEqual([]);
   });
 
   // The strict counterpart: a secondary page that loads but whose selectors
