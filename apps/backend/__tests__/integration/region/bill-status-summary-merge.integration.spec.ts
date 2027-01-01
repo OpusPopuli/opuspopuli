@@ -37,6 +37,7 @@ import {
   summaryStateOf,
 } from '../../../src/apps/region/src/domains/bill-summary-state';
 import { Test, TestingModule } from '@nestjs/testing';
+import { computeActiveCaSessionYears } from '../../../src/apps/region/src/domains/bill-lifecycle';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
 import {
   PluginLoaderService,
@@ -152,6 +153,7 @@ async function seedBill(
     isActive: boolean;
     isDead: boolean;
     lastActionDate: Date | null;
+    sessionYear: string;
   }> = {},
 ): Promise<{ id: string }> {
   const id = overrides.id ?? `bill-${Math.random().toString(36).slice(2, 10)}`;
@@ -161,7 +163,7 @@ async function seedBill(
       regionId: REGION_ID,
       externalId: overrides.externalId ?? `ext-${id}`,
       billNumber: overrides.billNumber ?? 'AB 1',
-      sessionYear: '2025-2026',
+      sessionYear: overrides.sessionYear ?? '2025-2026',
       measureTypeCode: 'AB',
       title: 'A bill to test the merged enrichment path.',
       sourceUrl: `https://leginfo.legislature.ca.gov/faces/billStatusClient.xhtml?bill_id=${id}`,
@@ -376,6 +378,10 @@ describe('bill-status-summary merge — integration (#823)', () => {
     const { id } = await seedBill(db, {
       status: 'Introduced',
       currentStageId: null,
+      // This case runs on the real clock, so the bill must be in the session
+      // in progress: one from an ended session is expired, and the flags
+      // below would read dead (failed from 2027-01-01 with '2025-2026').
+      sessionYear: computeActiveCaSessionYears(new Date())[0],
     });
     stubFetchUrlText();
     mockLlm.generate.mockResolvedValueOnce({

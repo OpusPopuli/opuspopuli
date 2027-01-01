@@ -28,6 +28,7 @@ import { HOST_RATE_LIMITER, REGION_CACHE } from './region.tokens';
 import { PropositionAnalysisService } from './proposition-analysis.service';
 import { PropositionFinanceLinkerService } from './proposition-finance-linker.service';
 import { DbService } from '@opuspopuli/relationaldb-provider';
+import { computeActiveCaSessionYears } from './bill-lifecycle';
 import {
   createMockDbService,
   type MockDbClient,
@@ -2862,7 +2863,10 @@ describe('RegionSyncService', () => {
       id: 'bill-uuid',
       regionId: 'california',
       billNumber: 'AB 1',
-      sessionYear: '2025-2026',
+      // The session in progress, not a fixed label: a bill from a session
+      // that has ended is expired, so a hardcoded '2025-2026' turned these
+      // active-bill cases into dead ones on 2027-01-01.
+      sessionYear: computeActiveCaSessionYears(new Date())[0],
       title: 'A test bill.',
       subject: null,
       status: 'Senate - Held in Committee',

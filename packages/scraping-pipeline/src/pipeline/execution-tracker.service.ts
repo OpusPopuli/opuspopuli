@@ -47,11 +47,7 @@ export interface ExecutionTrackerRepository {
   finalizeExecution(
     id: string,
     success: boolean,
-    stats: {
-      itemsExtracted: number;
-      itemsFailed: number;
-      extractionTimeMs: number;
-    },
+    stats: ExecutionStats,
   ): Promise<void>;
 }
 
@@ -59,6 +55,12 @@ export interface ExecutionStats {
   itemsExtracted: number;
   itemsFailed: number;
   extractionTimeMs: number;
+  /**
+   * A prompt the run sent directly, outside its manifest (#1644), so a row
+   * stamped with this execution can name the prompt behind it.
+   */
+  promptHash?: string;
+  promptVersion?: string;
 }
 
 export const EXECUTION_TRACKER_REPOSITORY = "EXECUTION_TRACKER_REPOSITORY";

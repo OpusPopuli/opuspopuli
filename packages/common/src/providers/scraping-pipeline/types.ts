@@ -1672,9 +1672,11 @@ export interface ExtractionResult<T> {
   /** The `StructuralManifest` the extraction ran under, when one exists. */
   manifestId?: string;
   /**
-   * Attestation for a prompt this extraction sent directly, when the path has
-   * no manifest to carry it — the `pdf` path, whose rules are derived on every
-   * run (#1414). The HTML path's prompt hash lives on its manifest instead.
+   * Attestation for a prompt this extraction sent directly, outside its
+   * manifest: the `pdf` path's text rules (#1414), or the detail crawler's
+   * extraction plan for a source with no declared `detailFields` (#1644).
+   * The structural-analysis prompt's hash lives on the manifest instead.
+   * Absent when no such prompt was sent.
    */
   promptHash?: string;
   promptVersion?: string;
@@ -1753,6 +1755,13 @@ export interface RawExtractionResult {
   errors: string[];
   /** Structured selector-level failure diagnostics (#966 W1) */
   selectorFailures?: SelectorFailure[];
+  /**
+   * Attestation for the detail crawler's extraction-plan prompt (#1644), set
+   * when a plan was derived by a model rather than declared. Carried onto
+   * `ExtractionResult` alongside domain mapping.
+   */
+  promptHash?: string;
+  promptVersion?: string;
 }
 
 /**

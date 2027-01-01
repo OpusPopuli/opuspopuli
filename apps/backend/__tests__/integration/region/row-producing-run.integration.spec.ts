@@ -15,6 +15,7 @@
 
 import type { DbService } from '@opuspopuli/relationaldb-provider';
 import { cleanDatabase, disconnectDatabase, getDbService } from '../utils';
+import { PrismaExecutionTrackerRepository } from '../../../src/apps/region/src/infrastructure/prisma-execution-tracker-repository';
 
 describe('row → producing run (#1280)', () => {
   let db: DbService;
@@ -177,5 +178,59 @@ describe('row → producing run (#1280)', () => {
     // back-dated guess would be indistinguishable from a real link.
     expect(legacy!.pipelineExecutionId).toBeNull();
     expect(legacy!.manifestId).toBeNull();
+  });
+
+  it('names the prompt behind a row through its run (#1644)', async () => {
+    const promptHash = 'ab'.repeat(32);
+    await new PrismaExecutionTrackerRepository(db).finalizeExecution(
+      executionId,
+      true,
+      {
+        itemsExtracted: 1,
+        itemsFailed: 0,
+        extractionTimeMs: 120,
+        promptHash,
+        promptVersion: 'v1',
+      },
+    );
+    await db.proposition.create({
+      data: {
+        externalId: 'prop-derived',
+        title: 'Measure A',
+        summary: 'A summary',
+        status: 'QUALIFIED',
+        pipelineExecutionId: executionId,
+      },
+    });
+
+    const row = await db.proposition.findFirst({
+      where: { externalId: 'prop-derived' },
+      select: {
+        pipelineExecution: {
+          select: { promptHash: true, promptVersion: true, status: true },
+        },
+      },
+    });
+
+    expect(row!.pipelineExecution).toEqual({
+      promptHash,
+      promptVersion: 'v1',
+      status: 'completed',
+    });
+  });
+
+  it('leaves a run that sent no prompt null', async () => {
+    await new PrismaExecutionTrackerRepository(db).finalizeExecution(
+      executionId,
+      true,
+      { itemsExtracted: 3, itemsFailed: 0, extractionTimeMs: 80 },
+    );
+
+    const run = await db.pipelineExecution.findUniqueOrThrow({
+      where: { id: executionId },
+      select: { promptHash: true, promptVersion: true },
+    });
+
+    expect(run).toEqual({ promptHash: null, promptVersion: null });
   });
 });

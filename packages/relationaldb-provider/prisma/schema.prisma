@@ -3233,6 +3233,10 @@ model PipelineExecution {
   llmProvider               String?                    @map("llm_provider") @db.VarChar(50)
   llmModel                  String?                    @map("llm_model") @db.VarChar(100)
   llmTokensUsed             Int?                       @map("llm_tokens_used")
+  /// The prompt this run sent outside its manifest: the detail crawler's
+  /// extraction plan (#1644). Null when none was sent, or before #1644.
+  promptHash                String?                    @map("prompt_hash") @db.VarChar(64)
+  promptVersion             String?                    @map("prompt_version") @db.VarChar(20)
   executedAt                DateTime                   @default(now()) @map("executed_at") @db.Timestamptz
   pipelineJobId             String?                    @map("pipeline_job_id")
   pipelineJob               PipelineJob?               @relation(fields: [pipelineJobId], references: [id], onDelete: SetNull)
