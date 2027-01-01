@@ -134,6 +134,37 @@ describe('PrismaExecutionTrackerRepository', () => {
         data: expect.objectContaining({ success: false, status: 'failed' }),
       });
     });
+
+    it('records the prompt behind the run (#1644)', async () => {
+      (db.pipelineExecution.update as jest.Mock).mockResolvedValue({});
+      await repo.finalizeExecution('exec-1', true, {
+        itemsExtracted: 12,
+        itemsFailed: 0,
+        extractionTimeMs: 900,
+        promptHash: 'd'.repeat(64),
+        promptVersion: 'v1',
+      });
+      expect(db.pipelineExecution.update).toHaveBeenCalledWith({
+        where: { id: 'exec-1' },
+        data: expect.objectContaining({
+          promptHash: 'd'.repeat(64),
+          promptVersion: 'v1',
+        }),
+      });
+    });
+
+    it('leaves the prompt columns alone when the run sent none', async () => {
+      (db.pipelineExecution.update as jest.Mock).mockResolvedValue({});
+      await repo.finalizeExecution('exec-1', true, {
+        itemsExtracted: 12,
+        itemsFailed: 0,
+        extractionTimeMs: 900,
+      });
+      const { data } = (db.pipelineExecution.update as jest.Mock).mock
+        .calls[0][0];
+      expect(data).not.toHaveProperty('promptHash');
+      expect(data).not.toHaveProperty('promptVersion');
+    });
   });
 
   describe('linkSnapshot', () => {

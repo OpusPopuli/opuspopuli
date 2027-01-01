@@ -84,6 +84,8 @@ export class PrismaExecutionTrackerRepository implements ExecutionTrackerReposit
       itemsExtracted: number;
       itemsFailed: number;
       extractionTimeMs: number;
+      promptHash?: string;
+      promptVersion?: string;
     },
   ): Promise<void> {
     await this.db.pipelineExecution.update({
@@ -94,6 +96,12 @@ export class PrismaExecutionTrackerRepository implements ExecutionTrackerReposit
         itemsExtracted: stats.itemsExtracted,
         itemsFailed: stats.itemsFailed,
         extractionTimeMs: stats.extractionTimeMs,
+        // The prompt behind the run's derived detail plan (#1644). Only
+        // written when one was sent, so a finalize never clears it.
+        ...(stats.promptHash && {
+          promptHash: stats.promptHash,
+          promptVersion: stats.promptVersion ?? null,
+        }),
       },
     });
   }

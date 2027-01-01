@@ -37,6 +37,7 @@ export type {
   PromptClientConfig,
   StructuralAnalysisParams,
   PdfTextRulesParams,
+  DetailExtractionPlanParams,
   DocumentAnalysisParams,
   RAGParams,
   CivicsExtractionParams,

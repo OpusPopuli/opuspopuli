@@ -453,6 +453,94 @@ describe("PromptClientService", () => {
     });
   });
 
+  describe("getDetailExtractionPlanPrompt (#1644)", () => {
+    // Cross-service contract guard. prompt-service's
+    // seed-detail-extraction-plan.spec.ts renders the REAL seed with these
+    // same rules and pins the result against the inline builder this
+    // replaced, so each rule pinned here is one half of that byte contract.
+    const MAIN =
+      "{{DATA_TYPE}} / {{CONTENT_GOAL}}\nFields:\n{{FIELD_GUIDE}}\nHTML:\n{{HTML}}";
+    const BASE = {
+      dataType: "representatives",
+      contentGoal: "Extract each supervisor",
+      html: "<div class=bio>Supervisor</div>",
+    };
+
+    it("composes the main template around the type's fields, attesting the main one", async () => {
+      mockDb.promptTemplate.findFirst
+        .mockResolvedValueOnce(mockTemplate("detail-extraction-plan", MAIN, 2))
+        .mockResolvedValueOnce(
+          mockTemplate(
+            "detail-extraction-plan-fields-representatives",
+            "- bio: Biography",
+          ),
+        );
+
+      const result = await service.getDetailExtractionPlanPrompt(BASE);
+
+      expect(result.promptText).toBe(
+        "representatives / Extract each supervisor\nFields:\n- bio: Biography\nHTML:\n<div class=bio>Supervisor</div>",
+      );
+      expect(result.promptVersion).toBe("v2");
+      expect(result.promptHash).toBe(
+        createHash("sha256").update(MAIN).digest("hex"),
+      );
+      expect(mockDb.promptTemplate.findFirst).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          where: {
+            name: "detail-extraction-plan-fields-representatives",
+            isActive: true,
+          },
+        }),
+      );
+    });
+
+    it("falls back to the default fields for a type with none of its own", async () => {
+      mockDb.promptTemplate.findFirst
+        .mockResolvedValueOnce(mockTemplate("detail-extraction-plan", MAIN))
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(
+          mockTemplate(
+            "detail-extraction-plan-fields-default",
+            "- fullText: Main content of the page",
+          ),
+        );
+
+      const result = await service.getDetailExtractionPlanPrompt({
+        ...BASE,
+        dataType: "election_dates",
+      });
+
+      expect(result.promptText).toContain(
+        "Fields:\n- fullText: Main content of the page\n",
+      );
+    });
+
+    it("leaves placeholder syntax in the page's HTML literal", async () => {
+      mockDb.promptTemplate.findFirst
+        .mockResolvedValueOnce(mockTemplate("detail-extraction-plan", MAIN))
+        .mockResolvedValueOnce(
+          mockTemplate("detail-extraction-plan-fields-representatives", "f"),
+        );
+
+      const result = await service.getDetailExtractionPlanPrompt({
+        ...BASE,
+        html: "<p>{{CONTENT_GOAL}}</p>",
+      });
+
+      expect(result.promptText).toMatch(/HTML:\n<p>\{\{CONTENT_GOAL\}\}<\/p>$/);
+    });
+
+    it("throws rather than falling back to an unpublished inline prompt", async () => {
+      mockDb.promptTemplate.findFirst.mockResolvedValue(null);
+
+      await expect(service.getDetailExtractionPlanPrompt(BASE)).rejects.toThrow(
+        /detail-extraction-plan/,
+      );
+    });
+  });
+
   describe("getOcrTranscriptionPrompt", () => {
     it("serves the general-model instruction verbatim, with attestation", async () => {
       mockDb.promptTemplate.findFirst.mockResolvedValueOnce(

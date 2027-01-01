@@ -372,6 +372,10 @@ export class ScrapingPipelineService {
         itemsExtracted: result.itemCount ?? result.items.length,
         itemsFailed: result.errors.length,
         extractionTimeMs: result.extractionTimeMs,
+        ...(result.promptHash && {
+          promptHash: result.promptHash,
+          promptVersion: result.promptVersion,
+        }),
       });
 
       if (!session.executionId) return result;
@@ -505,10 +509,7 @@ export class ScrapingPipelineService {
     // Measured over all three live static sources before changing this:
     // 12 + 3 + 46 items extracted, 61 of 61 mapped, NONE dropped, and all 61
     // gained a `sourceUrl`.
-    const result = preserveSourceVersionIds(
-      rawResult,
-      this.mapper.map<T>(rawResult, source),
-    );
+    const result = this.mapRaw<T>(rawResult, source);
 
     const duration = Date.now() - pipelineStart;
     const dropped = rawResult.items.length - result.items.length;
@@ -650,10 +651,7 @@ export class ScrapingPipelineService {
     );
 
     // Stage 4: Map to domain types
-    let result = preserveSourceVersionIds(
-      rawResult,
-      this.mapper.map<T>(rawResult, source),
-    );
+    let result = this.mapRaw<T>(rawResult, source);
 
     // Stage 4.5: Mapping-aware heal (#966 W1). A drifted selector that
     // matches the wrong elements passes the pre-mapping gate — extraction
@@ -792,6 +790,11 @@ export class ScrapingPipelineService {
       if (leafResult.pendingManifestAnalysis) {
         aggregate.pendingManifestAnalysis = true;
       }
+      // Leaves share the run's prompt template, so any leaf's names it.
+      if (leafResult.promptHash) {
+        aggregate.promptHash = leafResult.promptHash;
+        aggregate.promptVersion = leafResult.promptVersion;
+      }
       if (leafResult.selectorFailures?.length) {
         aggregate.selectorFailures = [
           ...(aggregate.selectorFailures ?? []),
@@ -849,6 +852,30 @@ export class ScrapingPipelineService {
           `link; not crawled, because the source declares no detailFields`,
       );
     }
+  }
+
+  /**
+   * Stage 4: map raw rows to domain types, keeping what only the raw result
+   * knows: each row's archived fetch (#1306), and the prompt behind a derived
+   * detail plan (#1644), which `trackRun` records on the execution.
+   *
+   * The prompt is carried here rather than in the mapper, whose source is
+   * hashed into BULK_MAPPING_VERSION: an edit there re-imports every bulk row.
+   */
+  private mapRaw<T>(
+    raw: RawExtractionResult,
+    source: DataSourceConfig,
+  ): ExtractionResult<T> {
+    const mapped = preserveSourceVersionIds(
+      raw,
+      this.mapper.map<T>(raw, source),
+    );
+    if (!raw.promptHash) return mapped;
+    return {
+      ...mapped,
+      promptHash: raw.promptHash,
+      promptVersion: raw.promptVersion,
+    };
   }
 
   /**
@@ -1021,10 +1048,7 @@ export class ScrapingPipelineService {
       },
       maxItems,
     );
-    const remapped = preserveSourceVersionIds(
-      enriched,
-      this.mapper.map<T>(enriched, source),
-    );
+    const remapped = this.mapRaw<T>(enriched, source);
     return remapped.items.length > current.result.items.length
       ? { result: remapped, effectiveVersion: healed.version }
       : kept;

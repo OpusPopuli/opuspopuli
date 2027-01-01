@@ -77,6 +77,19 @@ export interface PdfTextRulesParams {
 }
 
 /**
+ * Parameters for a detail-page extraction plan prompt (#1644): the model reads
+ * one detail page of a source with no declared `detailFields` and maps domain
+ * fields to CSS selectors.
+ */
+export interface DetailExtractionPlanParams {
+  /** The source's data type; selects the fields template, else the default. */
+  dataType: string;
+  contentGoal: string;
+  /** The page's HTML, already simplified and truncated by the caller. */
+  html: string;
+}
+
+/**
  * Parameters for document analysis prompt.
  */
 export interface DocumentAnalysisParams {

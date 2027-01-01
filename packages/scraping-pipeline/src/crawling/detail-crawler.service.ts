@@ -32,6 +32,7 @@ import {
   networkLaneConcurrency,
 } from "@opuspopuli/common";
 import { ExtractionProvider } from "@opuspopuli/extraction-provider";
+import { PromptClientService } from "../analysis/prompt-client.service.js";
 import { extractStructuredArray } from "../extraction/structured-extractor.js";
 import { resolveDocumentUrl } from "../extraction/document-url.js";
 import { extractAgSummary } from "./ag-summary.js";
@@ -61,9 +62,20 @@ type ExtractionPlan = Record<string, string | StructuredFieldConfig>;
  */
 type PlanResolution =
   | { kind: "declared"; plan: ExtractionPlan }
-  | { kind: "derived"; plan: ExtractionPlan }
+  | { kind: "derived"; plan: ExtractionPlan; prompt: PromptAttestation }
   | { kind: "text" }
-  | { kind: "failed"; reason: string };
+  | { kind: "failed"; reason: string; prompt?: PromptAttestation };
+
+/** Which published prompt a model was sent (#1644). */
+interface PromptAttestation {
+  promptHash: string;
+  promptVersion: string;
+}
+
+/** A model's plan for a detail page, or why there is none. */
+type Derivation =
+  | { plan: ExtractionPlan; prompt: PromptAttestation }
+  | { reason: string; prompt?: PromptAttestation };
 
 /** A plan a run can reuse: every resolution but a failure. */
 type UsablePlan = Exclude<PlanResolution, { kind: "failed" }>;
@@ -81,6 +93,11 @@ interface DetailRun {
   planFailures: number;
   /** Declared-field misses, for {@link detailMissFailures}. */
   tally: DetailMissTally;
+  /**
+   * The prompt behind the plan in use, or the last one sent when every
+   * derivation failed; absent when no model was asked (#1644).
+   */
+  prompt?: PromptAttestation;
 }
 
 /**
@@ -154,7 +171,10 @@ const PARAGRAPH_FIELDS = new Set(["bio"]);
 export class DetailCrawlerService {
   private readonly logger = new Logger(DetailCrawlerService.name);
 
-  constructor(private readonly extraction: ExtractionProvider) {}
+  constructor(
+    private readonly extraction: ExtractionProvider,
+    private readonly promptClient: PromptClientService,
+  ) {}
 
   /**
    * Enrich extracted items by fetching their detail pages.
@@ -329,6 +349,10 @@ export class DetailCrawlerService {
       ];
       rawResult.warnings.push(...failures.map((f) => f.message));
     }
+    if (run.prompt) {
+      rawResult.promptHash = run.prompt.promptHash;
+      rawResult.promptVersion = run.prompt.promptVersion;
+    }
 
     return rawResult;
   }
@@ -394,6 +418,7 @@ export class DetailCrawlerService {
         run.source,
         run.llm,
       );
+      if ("prompt" in resolved && resolved.prompt) run.prompt = resolved.prompt;
       if (resolved.kind === "failed") {
         // Nothing rather than the page's markup as its bio, and nothing
         // cached: the next item tries again (#1642).
@@ -586,11 +611,16 @@ export class DetailCrawlerService {
     if (!isHtml) return { kind: "text" };
 
     const derived = await this.deriveExtractionPlan(pageContent, source, llm);
-    if ("reason" in derived) return { kind: "failed", reason: derived.reason };
+    if ("reason" in derived) {
+      return { kind: "failed", reason: derived.reason, prompt: derived.prompt };
+    }
+    const { promptHash, promptVersion } = derived.prompt;
     this.logger.log(
-      `AI derived extraction plan with ${Object.keys(derived.plan).length} fields: ${JSON.stringify(derived.plan)}`,
+      `AI derived extraction plan with ${Object.keys(derived.plan).length} fields ` +
+        `(detail-extraction-plan ${promptVersion} ${promptHash.slice(0, 12)}): ` +
+        JSON.stringify(derived.plan),
     );
-    return { kind: "derived", plan: derived.plan };
+    return { kind: "derived", plan: derived.plan, prompt: derived.prompt };
   }
 
   /**
@@ -747,102 +777,92 @@ export class DetailCrawlerService {
   }
 
   /**
-   * Ask the AI to identify which content fields to extract from a detail page.
-   * Returns field names that map to domain model fields (fullText, bio, minutes, etc.).
-   */
-  /**
-   * Ask the AI to extract structured content from a detail page.
-   * Returns a CSS-selector-based extraction plan keyed by domain field name.
+   * Ask a model for a CSS-selector plan over one detail page, keyed by domain
+   * field name. The prompt is prompt-service's `detail-extraction-plan`
+   * (#1644); only the page's HTML is prepared here. A prompt-service that
+   * cannot supply it fails the derivation, as a bad answer does (#1642):
+   * there is no inline fallback.
    */
   private async deriveExtractionPlan(
     html: string,
     source: DataSourceConfig,
     llm: ILLMProvider,
-  ): Promise<{ plan: ExtractionPlan } | { reason: string }> {
-    const $ = cheerio.load(html);
-    $("script, style, noscript, svg, iframe").remove();
-    const simplified = $.html() ?? "";
-    const truncated =
-      simplified.length > 12000
-        ? simplified.slice(0, 12000) + "\n<!-- truncated -->"
-        : simplified;
-
-    const fieldGuide = this.getDetailFieldGuide(source.dataType);
-
-    const prompt = `You are a civic data extraction specialist. Given a detail page from a government website, create a CSS-selector extraction plan.
-
-## Source Data Type
-${source.dataType}
-
-## Content Goal
-${source.contentGoal}
-
-## Available Fields
-${fieldGuide}
-
-## HTML
-${truncated}
-
-## Instructions
-Return a JSON object mapping field names to CSS selectors. Each selector should target the specific element containing that field's content.
-
-For nested fields like contactInfo, use dot notation: "contactInfo.phone", "contactInfo.address", "contactInfo.website".
-
-Only include fields where the page actually contains that content. Prefer specific CSS classes/IDs over generic tag selectors.
-
-Respond with ONLY valid JSON, no explanation. Example:
-{"bio": ".member-bio", "contactInfo.phone": ".phone-number", "contactInfo.website": "a.website-link"}`;
+  ): Promise<Derivation> {
+    let promptText: string;
+    let prompt: PromptAttestation;
+    try {
+      const response = await this.promptClient.getDetailExtractionPlanPrompt({
+        dataType: source.dataType,
+        contentGoal: source.contentGoal,
+        html: DetailCrawlerService.pageForPlan(html),
+      });
+      promptText = response.promptText;
+      prompt = {
+        promptHash: response.promptHash,
+        promptVersion: response.promptVersion,
+      };
+    } catch (error) {
+      return this.derivationFailed(
+        `prompt-service could not supply detail-extraction-plan: ${(error as Error).message}`,
+      );
+    }
 
     try {
-      const result = await llm.generate(prompt, {
+      const result = await llm.generate(promptText, {
         maxTokens: 512,
         temperature: 0.1,
       });
-
-      let json = result.text.trim();
-      if (json.startsWith("```")) {
-        json = json.replace(/^```(?:json)?\n?/, "").replace(/\n?```$/, "");
-      }
-
-      const plan = JSON.parse(json) as Record<string, string>;
-      if (
-        typeof plan === "object" &&
-        plan !== null &&
-        Object.values(plan).every((v) => typeof v === "string")
-      ) {
-        return { plan };
-      }
-      return { reason: "the model's answer was not a field-to-selector map" };
+      const plan = DetailCrawlerService.parsePlan(result.text);
+      return plan
+        ? { plan, prompt }
+        : {
+            reason: "the model's answer was not a field-to-selector map",
+            prompt,
+          };
     } catch (error) {
-      const reason = (error as Error).message;
-      this.logger.warn(
-        `Failed to derive extraction plan from detail page: ${reason}`,
-      );
-      return { reason };
+      return this.derivationFailed((error as Error).message, prompt);
     }
   }
 
+  private derivationFailed(
+    reason: string,
+    prompt?: PromptAttestation,
+  ): Derivation {
+    this.logger.warn(
+      `Failed to derive extraction plan from detail page: ${reason}`,
+    );
+    return { reason, prompt };
+  }
+
   /**
-   * Field guide per data type to help the AI identify relevant content.
+   * The page as the model reads it: scripts, styles and embeds removed, cut
+   * at 12 000 characters with a marker saying so.
    */
-  private getDetailFieldGuide(dataType: string): string {
-    switch (dataType) {
-      case "representatives":
-        return `- bio: Biography or "about" paragraph for the representative
-- contactInfo.phone: Phone number (Capitol or district office)
-- contactInfo.address: Office address (Capitol or district)
-- contactInfo.website: Official website URL
-- contactInfo.email: Email address
-- committees: Committee memberships and roles`;
-      case "propositions":
-        return `- fullText: Full text of the bill or measure
-- summary: Brief description or summary`;
-      case "meetings":
-        return `- minutes: Meeting minutes or notes
-- agendaItems: Agenda topics`;
-      default:
-        return `- fullText: Main content of the page`;
+  private static pageForPlan(html: string): string {
+    const $ = cheerio.load(html);
+    $("script, style, noscript, svg, iframe").remove();
+    const simplified = $.html() ?? "";
+    return simplified.length > 12000
+      ? simplified.slice(0, 12000) + "\n<!-- truncated -->"
+      : simplified;
+  }
+
+  /**
+   * A model's answer as a field-to-selector map, or null. Tolerates a fenced
+   * code block; throws on JSON that does not parse, which the caller treats as
+   * a failed derivation.
+   */
+  private static parsePlan(answer: string): ExtractionPlan | null {
+    let json = answer.trim();
+    if (json.startsWith("```")) {
+      json = json.replace(/^```(?:json)?\n?/, "").replace(/\n?```$/, "");
     }
+    const plan = JSON.parse(json) as unknown;
+    return typeof plan === "object" &&
+      plan !== null &&
+      Object.values(plan).every((v) => typeof v === "string")
+      ? (plan as Record<string, string>)
+      : null;
   }
 
   /**

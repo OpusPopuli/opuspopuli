@@ -57,6 +57,7 @@ import type {
   PromptClientConfig,
   StructuralAnalysisParams,
   PdfTextRulesParams,
+  DetailExtractionPlanParams,
   DocumentAnalysisParams,
   RAGParams,
   OcrTranscriptionParams,
@@ -272,6 +273,21 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
     params: PdfTextRulesParams,
   ): Promise<PromptServiceResponse> {
     return this.composePdfTextRules(params);
+  }
+
+  /**
+   * Get the prompt that asks a model for a CSS-selector plan over one detail
+   * page (#1644), for a source that declares no `detailFields`. Formerly built
+   * inline in `DetailCrawlerService`.
+   *
+   * `promptHash`/`promptVersion` are those of `detail-extraction-plan`, the
+   * main template, as `getPdfTextRulesPrompt` attests `pdf-text-rules` and not
+   * its fields template. Throws when unseeded (#1246).
+   */
+  async getDetailExtractionPlanPrompt(
+    params: DetailExtractionPlanParams,
+  ): Promise<PromptServiceResponse> {
+    return this.composeDetailExtractionPlan(params);
   }
 
   async getDocumentAnalysisPrompt(
@@ -690,6 +706,29 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
         DATA_TYPE: params.dataType,
       }),
       TEXT: params.text,
+    });
+
+    return {
+      promptText,
+      promptHash: this.hash(template.templateText),
+      promptVersion: `v${template.version}`,
+    };
+  }
+
+  private async composeDetailExtractionPlan(
+    params: DetailExtractionPlanParams,
+  ): Promise<PromptServiceResponse> {
+    const template = await this.getTemplate("detail-extraction-plan");
+    const fieldsTemplate = await this.getTemplate(
+      `detail-extraction-plan-fields-${params.dataType}`,
+      "detail-extraction-plan-fields-default",
+    );
+
+    const promptText = this.interpolate(template.templateText, {
+      DATA_TYPE: params.dataType,
+      CONTENT_GOAL: params.contentGoal,
+      FIELD_GUIDE: fieldsTemplate.templateText,
+      HTML: params.html,
     });
 
     return {

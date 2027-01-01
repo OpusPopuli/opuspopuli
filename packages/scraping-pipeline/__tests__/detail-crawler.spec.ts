@@ -32,6 +32,11 @@ jest.mock("@opuspopuli/extraction-provider", () => ({
   ExtractionProvider: jest.fn(),
 }));
 
+// The crawler injects the prompt client (#1644); the real one needs NestJS DI.
+jest.mock("../src/analysis/prompt-client.service", () => ({
+  PromptClientService: jest.fn(),
+}));
+
 function createSource(
   overrides: Partial<DataSourceConfig> = {},
 ): DataSourceConfig {
@@ -64,6 +69,30 @@ function createMockExtraction(): jest.Mocked<ExtractionProvider> {
   } as unknown as jest.Mocked<ExtractionProvider>;
 }
 
+/**
+ * prompt-service's `detail-extraction-plan`, faked: the text names the data
+ * type and carries the page, so a test can see what the model was given.
+ */
+const PLAN_PROMPT_HASH = "a1".repeat(32);
+function createMockPromptClient() {
+  return {
+    getDetailExtractionPlanPrompt: jest.fn(
+      async (p: { dataType: string; contentGoal: string; html: string }) => ({
+        promptText: `PLAN ${p.dataType} / ${p.contentGoal}\n${p.html}`,
+        promptHash: PLAN_PROMPT_HASH,
+        promptVersion: "v1",
+      }),
+    ),
+  };
+}
+
+function newCrawler(
+  extraction: unknown,
+  promptClient: unknown = createMockPromptClient(),
+): DetailCrawlerService {
+  return new DetailCrawlerService(extraction as never, promptClient as never);
+}
+
 function createMockLlm(): jest.Mocked<ILLMProvider> {
   return {
     generate: jest.fn().mockResolvedValue({
@@ -83,7 +112,7 @@ describe("DetailCrawlerService", () => {
   beforeEach(() => {
     mockExtraction = createMockExtraction();
     mockLlm = createMockLlm();
-    crawler = new DetailCrawlerService(mockExtraction as any);
+    crawler = newCrawler(mockExtraction as any);
   });
 
   describe("enrichSummaries — the region's title-and-summary (#1560)", () => {
@@ -869,7 +898,7 @@ describe("declared detail-field misses (#1642)", () => {
         return { content: pages[url], fromCache: false };
       }),
     };
-    return new DetailCrawlerService(extraction as never);
+    return newCrawler(extraction as never);
   };
   const items = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
@@ -1084,9 +1113,7 @@ describe("detail field failure diagnostics (#966 W1)", () => {
   it("records a detail_field_error instead of silently swallowing an invalid selector", async () => {
     const mockExtraction = createMockExtraction();
     const mockLlm = createMockLlm();
-    const crawler = new DetailCrawlerService(
-      mockExtraction as unknown as never,
-    );
+    const crawler = newCrawler(mockExtraction as unknown as never);
 
     const raw = createRawResult([
       { title: "Measure A", detailUrl: "https://example.com/detail/a" },
@@ -1116,9 +1143,7 @@ describe("detail field failure diagnostics (#966 W1)", () => {
   it("records a broken selector once, not once per enriched item", async () => {
     const mockExtraction = createMockExtraction();
     const mockLlm = createMockLlm();
-    const crawler = new DetailCrawlerService(
-      mockExtraction as unknown as never,
-    );
+    const crawler = newCrawler(mockExtraction as unknown as never);
 
     const raw = createRawResult([
       { title: "A", detailUrl: "https://example.com/a" },
@@ -1196,7 +1221,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
         "<html><body><div class='field--name-body'>Jackie Speier represents " +
         "District 1.</div></body></html>",
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
 
     const result = await crawler.enrichItems(
       createRawResult([{ externalId: "sup-1", detailUrl: district }]),
@@ -1231,7 +1256,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
         "<div class='bio'><h3>About Ana</h3><p>Ana grew up\n here.</p>" +
         "<p>She was elected in 2020.</p></div></body></html>",
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
 
     const result = await crawler.enrichItems(
       createRawResult([{ externalId: "a", detailUrl: page }]),
@@ -1254,7 +1279,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
       [PRIMARY]: primaryHtml,
       [BIO_PAGE]: bioHtml,
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
     const rawResult = createRawResult([
       { externalId: "ca-assembly-4", detailUrl: PRIMARY },
     ]);
@@ -1281,7 +1306,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
       [BIO_PAGE]:
         "<html><body><div class='entry-content'>SECONDARY VALUE</div></body></html>",
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
     const rawResult = createRawResult([
       { externalId: "ca-assembly-4", detailUrl: PRIMARY, bio: "PRIMARY VALUE" },
     ]);
@@ -1301,7 +1326,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
       [PRIMARY]: primaryHtml,
       [BIO_PAGE]: new Error("403 Forbidden"),
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
     const rawResult = createRawResult([
       { externalId: "ca-assembly-4", detailUrl: PRIMARY },
     ]);
@@ -1327,7 +1352,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
         [PRIMARY]: html,
         [BIO_PAGE]: bioHtml,
       });
-      const crawler = new DetailCrawlerService(extraction as any);
+      const crawler = newCrawler(extraction as any);
 
       const result = await crawler.enrichItems(
         createRawResult([{ externalId: "r", detailUrl: PRIMARY }]),
@@ -1345,7 +1370,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
     const extraction = routingExtraction({
       [PRIMARY]: "<html><body><div>no website link</div></body></html>",
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
 
     const result = await crawler.enrichItems(
       createRawResult([{ externalId: "r", detailUrl: PRIMARY }]),
@@ -1367,7 +1392,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
       [PRIMARY]: primaryHtml,
       [BIO_PAGE]: "<html><body><nav>Home About Contact</nav></body></html>",
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
 
     const result = await crawler.enrichItems(
       createRawResult([{ externalId: "r", detailUrl: PRIMARY }]),
@@ -1391,7 +1416,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
       [BIO_PAGE]:
         "<html><body><div class='entry-content'>   </div></body></html>",
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
 
     const result = await crawler.enrichItems(
       createRawResult([{ externalId: "r", detailUrl: PRIMARY }]),
@@ -1415,7 +1440,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
         "Updates Clear Apply</main></body></html>",
       [BIO_PAGE]: bioHtml,
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
     const rawResult = createRawResult([
       {
         externalId: "ca-assembly-4",
@@ -1438,7 +1463,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
   // stored San Mateo's district page markup as every supervisor's bio.
   it("fetches no detail page when the source declares an empty plan", async () => {
     const extraction = routingExtraction({ [PRIMARY]: primaryHtml });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
     const item = { externalId: "r", contactInfo: { website: PRIMARY } };
 
     const result = await crawler.enrichItems(
@@ -1460,7 +1485,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
       [PRIMARY]: primaryHtml,
       [BIO_PAGE]: bioHtml,
     });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
 
     await crawler.enrichItems(
       createRawResult([
@@ -1479,7 +1504,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
 
   it("fetches nothing extra when no secondaryDetail is configured", async () => {
     const extraction = routingExtraction({ [PRIMARY]: primaryHtml });
-    const crawler = new DetailCrawlerService(extraction as any);
+    const crawler = newCrawler(extraction as any);
 
     await crawler.enrichItems(
       createRawResult([{ externalId: "r", detailUrl: PRIMARY }]),
@@ -1500,9 +1525,7 @@ describe("DetailCrawlerService secondaryDetail", () => {
       html: string,
       detailFields: Record<string, string>,
     ) => {
-      const crawler = new DetailCrawlerService(
-        routingExtraction({ [page]: html }) as any,
-      );
+      const crawler = newCrawler(routingExtraction({ [page]: html }) as any);
       const result = await crawler.enrichItems(
         createRawResult([{ externalId: "sup-3", detailUrl: page }]),
         createSource({
@@ -1553,5 +1576,138 @@ describe("DetailCrawlerService secondaryDetail", () => {
         "mailto:d3@example-county.gov",
       );
     });
+  });
+});
+
+describe("DetailCrawlerService detail-plan prompt (#1644)", () => {
+  const one = () =>
+    createRawResult([
+      { externalId: "p-1", detailUrl: "https://example.com/1" },
+    ]);
+
+  it("asks prompt-service for the plan prompt and sends the model its text", async () => {
+    const extraction = createMockExtraction();
+    extraction.fetchWithRetry.mockResolvedValue({
+      content:
+        "<html><head><script>track()</script><style>p{}</style></head>" +
+        "<body><main><p>Full text.</p></main></body></html>",
+      fromCache: false,
+    });
+    const prompts = createMockPromptClient();
+    const llm = createMockLlm();
+
+    await newCrawler(extraction, prompts).enrichItems(
+      one(),
+      createSource(),
+      llm,
+    );
+
+    const params = prompts.getDetailExtractionPlanPrompt.mock.calls[0][0];
+    expect(params.dataType).toBe(DataType.PROPOSITIONS);
+    expect(params.contentGoal).toBe("Extract ballot measures with full text");
+    // Scripts and styles are input preparation, still done here.
+    expect(params.html).toContain("<p>Full text.</p>");
+    expect(params.html).not.toContain("track()");
+    expect(params.html).not.toContain("p{}");
+    expect(llm.generate).toHaveBeenCalledWith(
+      `PLAN propositions / Extract ballot measures with full text\n${params.html}`,
+      { maxTokens: 512, temperature: 0.1 },
+    );
+  });
+
+  it("cuts the page at 12 000 characters and says so", async () => {
+    const extraction = createMockExtraction();
+    extraction.fetchWithRetry.mockResolvedValue({
+      content: `<html><body><main><p>${"x".repeat(20000)}</p></main></body></html>`,
+      fromCache: false,
+    });
+    const prompts = createMockPromptClient();
+
+    await newCrawler(extraction, prompts).enrichItems(
+      one(),
+      createSource(),
+      createMockLlm(),
+    );
+
+    const { html } = prompts.getDetailExtractionPlanPrompt.mock.calls[0][0];
+    expect(html).toHaveLength(12000 + "\n<!-- truncated -->".length);
+    expect(html.endsWith("\n<!-- truncated -->")).toBe(true);
+  });
+
+  it("records the prompt behind a derived plan on the result", async () => {
+    const result = await newCrawler(createMockExtraction()).enrichItems(
+      one(),
+      createSource(),
+      createMockLlm(),
+    );
+
+    expect(result.items[0].fullText).toBe(
+      "Full bill text here about water policy reform.",
+    );
+    expect(result.promptHash).toBe(PLAN_PROMPT_HASH);
+    expect(result.promptVersion).toBe("v1");
+  });
+
+  it("records no prompt when the source declares its fields", async () => {
+    const prompts = createMockPromptClient();
+    const llm = createMockLlm();
+
+    const result = await newCrawler(
+      createMockExtraction(),
+      prompts,
+    ).enrichItems(
+      one(),
+      createSource({ detailFields: { fullText: "main p" } }),
+      llm,
+    );
+
+    expect(prompts.getDetailExtractionPlanPrompt).not.toHaveBeenCalled();
+    expect(llm.generate).not.toHaveBeenCalled();
+    expect(result.promptHash).toBeUndefined();
+    expect(result.promptVersion).toBeUndefined();
+  });
+
+  it("records the prompt that was sent when every plan failed", async () => {
+    const llm = createMockLlm();
+    llm.generate.mockRejectedValue(new Error("model offline"));
+
+    const result = await newCrawler(createMockExtraction()).enrichItems(
+      one(),
+      createSource(),
+      llm,
+    );
+
+    expect(result.items[0].fullText).toBeUndefined();
+    expect(result.promptHash).toBe(PLAN_PROMPT_HASH);
+  });
+
+  it("fails the plan, loudly and without the page, when prompt-service cannot supply it", async () => {
+    const prompts = createMockPromptClient();
+    prompts.getDetailExtractionPlanPrompt.mockRejectedValue(
+      new Error('Prompt template "detail-extraction-plan" not found'),
+    );
+    const extraction = createMockExtraction();
+    const llm = createMockLlm();
+    const items = Array.from({ length: 5 }, (_, i) => ({
+      externalId: `p-${i}`,
+      detailUrl: `https://example.com/${i}`,
+    }));
+
+    const result = await newCrawler(extraction, prompts).enrichItems(
+      createRawResult(items),
+      createSource(),
+      llm,
+    );
+
+    // No inline fallback: the model is never asked, nothing is stored, and
+    // #1642's cap stops the run after three tries.
+    expect(llm.generate).not.toHaveBeenCalled();
+    expect(prompts.getDetailExtractionPlanPrompt).toHaveBeenCalledTimes(3);
+    expect(extraction.fetchWithRetry).toHaveBeenCalledTimes(3);
+    expect(result.items.every((i) => i.fullText === undefined)).toBe(true);
+    expect(result.warnings[0]).toContain(
+      "prompt-service could not supply detail-extraction-plan",
+    );
+    expect(result.promptHash).toBeUndefined();
   });
 });
