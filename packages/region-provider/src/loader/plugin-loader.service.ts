@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { IRegionPlugin } from "../interfaces/plugin.interface.js";
 import type { DeclarativeRegionConfig } from "@opuspopuli/common";
 import { PluginRegistryService } from "../registry/plugin-registry.service.js";
@@ -6,6 +6,11 @@ import {
   DeclarativeRegionPlugin,
   type IPipelineService,
 } from "../declarative/declarative-region-plugin.js";
+import {
+  REGION_CONFIG_VALIDATOR,
+  describeConfigIssues,
+  type RegionConfigValidator,
+} from "./region-config-validator.js";
 
 export interface PluginDefinition {
   name: string;
@@ -23,7 +28,25 @@ export interface PluginDefinition {
 export class PluginLoaderService {
   private readonly logger = new Logger(PluginLoaderService.name);
 
-  constructor(private readonly registry: PluginRegistryService) {}
+  constructor(
+    private readonly registry: PluginRegistryService,
+    @Inject(REGION_CONFIG_VALIDATOR)
+    private readonly validateConfig: RegionConfigValidator,
+  ) {}
+
+  /**
+   * The full check (#1645). A DB row can hold a config the file sync never
+   * checked — written before the check existed, or by hand — so the loader
+   * checks again rather than trusting discovery.
+   */
+  private assertValid(label: string, config: unknown): void {
+    const result = this.validateConfig(config);
+    if (!result.valid) {
+      throw new Error(
+        `${label} has an invalid config: ${describeConfigIssues(result.errors).join("; ")}`,
+      );
+    }
+  }
 
   /**
    * Load a local declarative plugin and register it.
@@ -76,6 +99,7 @@ export class PluginLoaderService {
         `Declarative plugin "${name}" requires a valid DeclarativeRegionConfig with regionId and dataSources`,
       );
     }
+    this.assertValid(`Declarative plugin "${name}"`, regionConfig);
 
     return new DeclarativeRegionPlugin(regionConfig, pipeline);
   }
@@ -103,6 +127,7 @@ export class PluginLoaderService {
         `Federal plugin requires a valid DeclarativeRegionConfig with regionId and dataSources`,
       );
     }
+    this.assertValid("Federal plugin", regionConfig);
 
     this.logger.log(
       `Loading federal plugin (${regionConfig.dataSources.length} data sources)`,

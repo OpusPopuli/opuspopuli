@@ -19,6 +19,7 @@ import {
   BULK_ARCHIVE,
   BULK_IMPORT_LEDGER,
   type ManifestMissingArgs,
+  ConfigValidator,
 } from '@opuspopuli/scraping-pipeline';
 import {
   ExtractionModule,
@@ -158,7 +159,8 @@ const promptClientAsyncConfig = {
  */
 @Module({
   imports: [
-    RegionModule.forPlugins(),
+    // #1645: the loader runs the full config check on every plugin it builds.
+    RegionModule.forPlugins({ validateConfig: ConfigValidator.validate }),
     LLMModule,
     // #1074: embeds the filed-measure corpus so a scanned petition can be
     // matched by retrieval instead of substring search.

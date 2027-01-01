@@ -4,10 +4,12 @@ import { PluginRegistryService } from "../src/registry/plugin-registry.service";
 import type { IRegionPlugin } from "../src/interfaces/plugin.interface";
 import { DataType } from "@opuspopuli/common";
 import type { IPipelineService } from "../src/declarative/declarative-region-plugin";
+import type { RegionConfigValidator } from "../src/loader/region-config-validator";
 
 // Mock NestJS Logger
 jest.mock("@nestjs/common", () => ({
   Injectable: () => (target: any) => target,
+  Inject: () => () => undefined,
   Logger: jest.fn().mockImplementation(() => ({
     log: jest.fn(),
     error: jest.fn(),
@@ -42,11 +44,16 @@ describe("PluginLoaderService", () => {
   let loader: PluginLoaderService;
   let registry: PluginRegistryService;
   let pipeline: jest.Mocked<IPipelineService>;
+  let validate: jest.Mock<ReturnType<RegionConfigValidator>, [unknown]>;
 
   beforeEach(() => {
     jest.clearAllMocks();
     registry = new PluginRegistryService();
-    loader = new PluginLoaderService(registry);
+    validate = jest.fn((_config: unknown) => ({
+      valid: true,
+      errors: [] as { path: string; message: string }[],
+    }));
+    loader = new PluginLoaderService(registry, validate);
     pipeline = {
       execute: jest.fn().mockResolvedValue({
         items: [],
@@ -212,6 +219,69 @@ describe("PluginLoaderService", () => {
       ).rejects.toThrow(
         "requires a valid DeclarativeRegionConfig with regionId and dataSources",
       );
+    });
+  });
+
+  describe("the full config check (#1645)", () => {
+    const config = {
+      regionId: "alpine",
+      regionName: "Alpine",
+      description: "Alpine County",
+      timezone: "America/Los_Angeles",
+      dataSources: [
+        {
+          url: "http://example.com/elections",
+          dataType: "propositions",
+          contentGoal: "Extract measures",
+        },
+      ],
+    };
+    const failing = () => ({
+      valid: false,
+      errors: [
+        {
+          path: "dataSources[0].url",
+          message: "URL should use HTTPS for data source websites",
+        },
+        { path: "timezone", message: "Must be an IANA timezone" },
+      ],
+    });
+
+    it("builds a local plugin only after the config passes, and checks its config", () => {
+      const plugin = loader.buildPlugin({ name: "alpine", config }, pipeline);
+
+      expect(plugin.getName()).toBe("alpine");
+      expect(validate).toHaveBeenCalledWith(config);
+    });
+
+    it("refuses a local plugin whose config fails, naming every issue", () => {
+      validate.mockImplementation(failing);
+
+      expect(() =>
+        loader.buildPlugin({ name: "alpine", config }, pipeline),
+      ).toThrow(
+        'Declarative plugin "alpine" has an invalid config: ' +
+          "config.dataSources[0].url: URL should use HTTPS for data source websites; " +
+          "config.timezone: Must be an IANA timezone",
+      );
+    });
+
+    it("does not register a local plugin whose config fails", async () => {
+      validate.mockImplementation(failing);
+
+      await expect(
+        loader.loadPlugin({ name: "alpine", config }, pipeline),
+      ).rejects.toThrow("has an invalid config");
+      expect(registry.hasActive()).toBe(false);
+    });
+
+    it("refuses the federal plugin when its config fails", async () => {
+      validate.mockImplementation(failing);
+
+      await expect(
+        loader.loadFederalPlugin({ ...config, regionId: "federal" }, pipeline),
+      ).rejects.toThrow("Federal plugin has an invalid config");
+      expect(validate).toHaveBeenCalledTimes(1);
     });
   });
 });
