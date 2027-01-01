@@ -5,7 +5,7 @@
  * Supports pluggable data sources for civic information (propositions, meetings, representatives).
  *
  * Usage (recommended - plugin mode):
- * 1. Import RegionModule.forPlugins() in your app module
+ * 1. Import RegionModule.forPlugins({ validateConfig }) in your app module
  * 2. Configure the region plugin in the region_plugins database table
  * 3. The domain service loads the plugin at startup
  *

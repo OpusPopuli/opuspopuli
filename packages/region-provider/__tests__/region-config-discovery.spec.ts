@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile, rm, mkdir } from "node:fs/promises";
+import { mkdtemp, writeFile, rm, mkdir, chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { discoverRegionConfigs } from "../src/loader/region-config-discovery";
@@ -409,6 +409,67 @@ describe("discoverRegionConfigs", () => {
 
       expect(validate).not.toHaveBeenCalled();
       expect(rejected).toHaveLength(1);
+    });
+
+    // Permission bits don't stop root, so these only mean something unprivileged.
+    const unprivileged = process.getuid?.() !== 0 ? it : it.skip;
+
+    unprivileged(
+      "rejects a file it cannot read and keeps the rest",
+      async () => {
+        await writeFile(join(tempDir, "good.json"), good("good"));
+        const locked = join(tempDir, "locked.json");
+        await writeFile(locked, good("locked"));
+        await chmod(locked, 0o000);
+
+        try {
+          const { configs, rejected } = await discoverRegionConfigs(tempDir, {
+            validate: passes,
+          });
+
+          expect(configs.map((c) => c.name)).toEqual(["good"]);
+          expect(rejected).toHaveLength(1);
+          expect(rejected[0].file).toBe("locked.json");
+          expect(rejected[0].errors[0]).toContain("EACCES");
+        } finally {
+          await chmod(locked, 0o644);
+        }
+      },
+    );
+
+    unprivileged(
+      "reports a subdirectory it cannot read instead of dropping it silently",
+      async () => {
+        await writeFile(join(tempDir, "good.json"), good("good"));
+        const county = join(tempDir, "california", "counties", "alpine");
+        await mkdir(county, { recursive: true });
+        await writeFile(join(county, "alpine.json"), good("alpine"));
+        await chmod(county, 0o000);
+
+        try {
+          const { configs, rejected } = await discoverRegionConfigs(tempDir, {
+            validate: passes,
+          });
+
+          expect(configs.map((c) => c.name)).toEqual(["good"]);
+          expect(rejected).toEqual([
+            {
+              file: "california/counties/alpine/",
+              errors: [expect.stringContaining("Cannot read directory")],
+            },
+          ]);
+        } finally {
+          await chmod(county, 0o755);
+        }
+      },
+    );
+
+    it("reports nothing when the regions directory does not exist", async () => {
+      const result = await discoverRegionConfigs(join(tempDir, "absent"), {
+        validate: passes,
+      });
+
+      expect(result).toEqual({ configs: [], rejected: [] });
     });
   });
 });

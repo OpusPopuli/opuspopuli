@@ -70,7 +70,18 @@ async function collectConfigs(
   let entries: Dirent[];
   try {
     entries = await readdir(dir, { withFileTypes: true });
-  } catch {
+  } catch (error) {
+    // No regions directory at all means no configs. Any other directory we
+    // cannot read would drop every config under it with no trace, so it is
+    // reported like a bad file.
+    const missingRoot =
+      dir === rootDir && (error as NodeJS.ErrnoException).code === "ENOENT";
+    if (!missingRoot) {
+      found.rejected.push({
+        file: `${relative(rootDir, dir) || "."}/`,
+        errors: [`Cannot read directory: ${(error as Error).message}`],
+      });
+    }
     return;
   }
 

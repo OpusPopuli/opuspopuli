@@ -95,3 +95,19 @@ Mariposa (both disabled) with an ERROR line each — the intended behaviour, and
 | Dependencies / licence | none | No new dependency |
 
 No migration. No GraphQL change. Size S.
+
+## Deploy notes
+
+- **Before deploying to a node**, run the validator over that node's *enabled* stored configs
+  (as done on UAT, 2026-12-31: 15/15 pass). The loader now checks DB rows too, so an enabled
+  row that fails would stop loading that region (loudly, and only that region).
+- Alpine's and Mariposa's stored rows keep their `http://` source until the
+  `@opuspopuli/regions` pin moves past the fix; enabling either before then fails its load.
+- `region-provider` is not published (no GitHub Packages entry), so the changed
+  `discoverRegionConfigs` / `forPlugins` signatures have no outside consumers.
+
+## Review follow-ups applied
+
+- An unreadable subdirectory is reported as rejected instead of dropping its configs with no
+  trace (a missing regions root still means "no configs"); tests for an unreadable file and
+  directory.
