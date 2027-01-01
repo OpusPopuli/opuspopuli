@@ -652,6 +652,65 @@ describe("ScrapingPipelineService", () => {
       expect(result.items).toEqual([{ id: "fixed" }]);
     });
 
+    it("carries the healed pass's detail-plan prompt onto the result (#1644)", async () => {
+      mockHealing.evaluate.mockReturnValue({
+        shouldHeal: false,
+        reason: "Extraction passed validation",
+        validation: { valid: true, issues: [] },
+      });
+      (mockHealing.evaluateMapping as jest.Mock)
+        .mockReturnValueOnce({
+          shouldHeal: true,
+          reason: "Domain mapping rejected 100% of extracted items",
+          validation: {
+            valid: false,
+            issues: [{ severity: "error", message: "mapping loss" }],
+          },
+        })
+        .mockReturnValue({
+          shouldHeal: false,
+          reason: "Mapping losses within tolerance",
+          validation: { valid: true, issues: [] },
+        });
+      // The heal's re-extraction is what the crawler enriched, so its raw
+      // result is the one carrying the prompt. The mapper never sees it.
+      mockExtractor.extract
+        .mockReturnValueOnce({
+          items: [{ name: "Test" }],
+          success: true,
+          warnings: [],
+          errors: [],
+        })
+        .mockReturnValueOnce({
+          items: [{ name: "Test" }],
+          success: true,
+          warnings: [],
+          errors: [],
+          promptHash: "e".repeat(64),
+          promptVersion: "v1",
+        });
+      const mapped = (items: unknown[]) => ({
+        items,
+        manifestVersion: 0,
+        success: items.length > 0,
+        warnings: [],
+        errors: [],
+        extractionTimeMs: 1,
+      });
+      (mockMapper.map as jest.Mock)
+        .mockReturnValueOnce(mapped([]))
+        .mockReturnValueOnce(mapped([{ id: "fixed" }]));
+      mockAnalyzer.analyze.mockResolvedValue(
+        createManifest({ id: "manifest-2", version: 2 }),
+      );
+
+      const result = await pipeline.execute(createSource(), "california");
+
+      expect(result.items).toEqual([{ id: "fixed" }]);
+      expect(result.promptHash).toBe("e".repeat(64));
+      expect(result.promptVersion).toBe("v1");
+    });
+
     it("keeps the original result when the mapping-heal remap is not better", async () => {
       mockHealing.evaluate.mockReturnValue({
         shouldHeal: false,
@@ -1318,6 +1377,33 @@ describe("staticManifest enrichment (#1219)", () => {
       null as never,
     );
   };
+
+  it("carries the detail-plan prompt through the static path's mapping (#1644)", async () => {
+    const enrichItems = jest.fn().mockImplementation((r: object) => ({
+      ...r,
+      promptHash: "b".repeat(64),
+      promptVersion: "v1",
+    }));
+    // A mapper that, like the real one, builds a fresh result from the rows.
+    const mapper = {
+      map: jest.fn().mockReturnValue({
+        items: [{ externalId: "26-0004" }],
+        manifestVersion: 0,
+        success: true,
+        warnings: [],
+        errors: [],
+        extractionTimeMs: 1,
+      }),
+    };
+
+    const result = await build(enrichItems, undefined, mapper).execute(
+      staticSource,
+      "california",
+    );
+
+    expect(result.promptHash).toBe("b".repeat(64));
+    expect(result.promptVersion).toBe("v1");
+  });
 
   it("runs detail enrichment on the static path, not only the AI path", async () => {
     const enrichItems = jest.fn().mockImplementation((r: unknown) => r);

@@ -418,7 +418,14 @@ export class DetailCrawlerService {
         run.source,
         run.llm,
       );
-      if ("prompt" in resolved && resolved.prompt) run.prompt = resolved.prompt;
+      // Derived, or a failure after a prompt was sent: either way a model
+      // was asked, and the run records which prompt it was.
+      if (
+        (resolved.kind === "derived" || resolved.kind === "failed") &&
+        resolved.prompt
+      ) {
+        run.prompt = resolved.prompt;
+      }
       if (resolved.kind === "failed") {
         // Nothing rather than the page's markup as its bio, and nothing
         // cached: the next item tries again (#1642).
