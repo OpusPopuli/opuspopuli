@@ -6,6 +6,19 @@ import { RegionService } from "./region.service.js";
 import { ExampleRegionProvider } from "./providers/example.provider.js";
 import { PluginRegistryService } from "./registry/plugin-registry.service.js";
 import { PluginLoaderService } from "./loader/plugin-loader.service.js";
+import {
+  REGION_CONFIG_VALIDATOR,
+  type RegionConfigValidator,
+} from "./loader/region-config-validator.js";
+
+export interface RegionPluginsOptions {
+  /**
+   * The full region-config check, `ConfigValidator.validate` from
+   * `@opuspopuli/scraping-pipeline` (#1645). Required: a loader that skipped
+   * it would load whatever a DB row holds.
+   */
+  validateConfig: RegionConfigValidator;
+}
 
 /**
  * Region Module
@@ -33,10 +46,14 @@ export class RegionModule {
    * The domain service is responsible for reading the DB config
    * and calling pluginLoader.loadPlugin() during onModuleInit.
    */
-  static forPlugins(): DynamicModule {
+  static forPlugins(options: RegionPluginsOptions): DynamicModule {
     return {
       module: RegionModule,
-      providers: [PluginRegistryService, PluginLoaderService],
+      providers: [
+        PluginRegistryService,
+        PluginLoaderService,
+        { provide: REGION_CONFIG_VALIDATOR, useValue: options.validateConfig },
+      ],
       exports: [PluginRegistryService, PluginLoaderService],
     };
   }

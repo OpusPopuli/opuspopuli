@@ -4,6 +4,7 @@ import {
   discoverRegionConfigs,
   getRegionsDir,
 } from '@opuspopuli/region-provider';
+import { ConfigValidator } from '@opuspopuli/scraping-pipeline';
 
 /**
  * Load a state region's own config, as the package ships it and the region
@@ -17,8 +18,9 @@ export async function loadStateRegion(
   db: DbService,
   stateFips: string,
 ): Promise<void> {
-  const configs = await discoverRegionConfigs(
+  const { configs } = await discoverRegionConfigs(
     process.env.REGION_CONFIGS_DIR ?? getRegionsDir(),
+    { validate: ConfigValidator.validate },
   );
   const state = configs.find((c) => c.config.fipsCode === stateFips);
   if (!state) throw new Error(`no region config with fipsCode ${stateFips}`);

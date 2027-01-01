@@ -43,6 +43,7 @@ export { ExampleRegionProvider } from "./providers/example.provider.js";
 // Service and module
 export { RegionService } from "./region.service.js";
 export { RegionModule } from "./region.module.js";
+export type { RegionPluginsOptions } from "./region.module.js";
 
 // Plugin infrastructure
 export { PluginRegistryService } from "./registry/plugin-registry.service.js";
@@ -75,7 +76,21 @@ export type {
 
 // Region config discovery
 export { discoverRegionConfigs } from "./loader/region-config-discovery.js";
-export type { RegionPluginFile } from "./loader/region-config-discovery.js";
+export type {
+  RegionPluginFile,
+  RegionConfigDiscovery,
+  RejectedRegionConfig,
+  DiscoverRegionConfigsOptions,
+} from "./loader/region-config-discovery.js";
+export {
+  REGION_CONFIG_VALIDATOR,
+  describeConfigIssues,
+} from "./loader/region-config-validator.js";
+export type {
+  RegionConfigIssue,
+  RegionConfigValidation,
+  RegionConfigValidator,
+} from "./loader/region-config-validator.js";
 
 // Region configs directory (from @opuspopuli/regions package)
 import { join } from "node:path";

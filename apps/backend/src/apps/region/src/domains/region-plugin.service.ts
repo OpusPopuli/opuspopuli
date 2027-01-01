@@ -27,7 +27,10 @@ import {
   getRegionsDir,
   type IPipelineService,
   type IRegionPlugin,
+  type RegionPluginFile,
+  type RejectedRegionConfig,
 } from '@opuspopuli/region-provider';
+import { ConfigValidator } from '@opuspopuli/scraping-pipeline';
 import { SECRETS_PROVIDER } from '@opuspopuli/secrets-provider';
 import { ServiceInitializationException } from 'src/common/exceptions/app.exceptions';
 import { toRegionPluginRow, type RegionPluginRow } from './region.service';
@@ -609,47 +612,66 @@ export class RegionPluginService implements OnModuleInit, OnModuleDestroy {
     }) as IRegionPlugin;
   }
 
+  /**
+   * Upsert every region config the package ships. A bad file is skipped and
+   * named at ERROR; the rest still sync (#1645). Before, the first bad file
+   * threw and none of them synced, under one WARN line.
+   */
   private async syncRegionConfigs(): Promise<void> {
     const regionsDir = process.env.REGION_CONFIGS_DIR ?? getRegionsDir();
 
     try {
-      const configs = await discoverRegionConfigs(regionsDir);
+      const { configs, rejected } = await discoverRegionConfigs(regionsDir, {
+        validate: ConfigValidator.validate,
+      });
 
-      for (const file of configs) {
-        await this.db.regionPlugin.upsert({
-          where: { name: file.name },
-          update: {
-            displayName: file.displayName,
-            description: file.description,
-            version: file.version,
-            pluginType: 'declarative',
-            parentRegionId: file.config.parentRegionId ?? null,
-            fipsCode: file.config.fipsCode ?? null,
-            config: file.config as unknown as Prisma.InputJsonValue,
-          },
-          create: {
-            name: file.name,
-            displayName: file.displayName,
-            description: file.description,
-            version: file.version,
-            pluginType: 'declarative',
-            parentRegionId: file.config.parentRegionId ?? null,
-            fipsCode: file.config.fipsCode ?? null,
-            enabled: file.name === 'federal',
-            config: file.config as unknown as Prisma.InputJsonValue,
-          },
-        });
-      }
-
-      if (configs.length > 0) {
-        this.logger.log(
-          `Auto-synced ${configs.length} region config(s) from ${regionsDir}`,
+      for (const bad of rejected) {
+        this.logger.error(
+          `Skipped invalid region config ${bad.file}: ${bad.errors.join('; ')}`,
         );
       }
+
+      for (const file of configs) {
+        await this.upsertRegionConfig(file);
+      }
+
+      this.logSyncSummary(regionsDir, configs.length, rejected);
     } catch (error) {
-      this.logger.warn(
+      this.logger.error(
         `Failed to sync region configs from ${regionsDir}: ${(error as Error).message}`,
       );
     }
+  }
+
+  private async upsertRegionConfig(file: RegionPluginFile): Promise<void> {
+    const fields = {
+      displayName: file.displayName,
+      description: file.description,
+      version: file.version,
+      pluginType: 'declarative',
+      parentRegionId: file.config.parentRegionId ?? null,
+      fipsCode: file.config.fipsCode ?? null,
+      config: file.config as unknown as Prisma.InputJsonValue,
+    };
+    await this.db.regionPlugin.upsert({
+      where: { name: file.name },
+      update: fields,
+      create: { name: file.name, enabled: file.name === 'federal', ...fields },
+    });
+  }
+
+  private logSyncSummary(
+    regionsDir: string,
+    synced: number,
+    rejected: RejectedRegionConfig[],
+  ): void {
+    if (synced === 0 && rejected.length === 0) return;
+    const skipped =
+      rejected.length === 0
+        ? ''
+        : `; skipped ${rejected.length} invalid: ${rejected.map((r) => r.file).join(', ')}`;
+    this.logger.log(
+      `Synced ${synced} region config(s) from ${regionsDir}${skipped}`,
+    );
   }
 }

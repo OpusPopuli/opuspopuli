@@ -2,6 +2,10 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import type { Dirent } from "node:fs";
 import type { DeclarativeRegionConfig } from "@opuspopuli/common";
+import {
+  describeConfigIssues,
+  type RegionConfigValidator,
+} from "./region-config-validator.js";
 
 /**
  * Shape of a region plugin JSON config file.
@@ -17,6 +21,23 @@ export interface RegionPluginFile {
   config: DeclarativeRegionConfig;
 }
 
+/** A config file discovery refused, and every reason it gave. */
+export interface RejectedRegionConfig {
+  /** Path relative to the regions directory, e.g. california/counties/alpine/alpine.json */
+  file: string;
+  errors: string[];
+}
+
+export interface RegionConfigDiscovery {
+  configs: RegionPluginFile[];
+  rejected: RejectedRegionConfig[];
+}
+
+export interface DiscoverRegionConfigsOptions {
+  /** The full check (`ConfigValidator.validate`), run on each file's `config`. */
+  validate: RegionConfigValidator;
+}
+
 /**
  * Discover and validate region plugin JSON config files from a directory tree.
  *
@@ -25,21 +46,26 @@ export interface RegionPluginFile {
  * county configs (e.g. regions/california/california.json,
  * regions/california/counties/sonoma/sonoma.json).
  *
- * @throws Error if a JSON file is malformed or missing required fields
- * @returns Empty array if the directory doesn't exist or contains no JSON files
+ * A bad file is rejected on its own and the rest are returned (#1645). Before,
+ * the first malformed file threw, and the caller synced none of them — fixes
+ * to every other region included.
+ *
+ * @returns Both lists empty if the directory doesn't exist or holds no JSON
  */
 export async function discoverRegionConfigs(
   regionsDir: string,
-): Promise<RegionPluginFile[]> {
-  const configs: RegionPluginFile[] = [];
-  await collectConfigs(regionsDir, regionsDir, configs);
-  return configs;
+  options: DiscoverRegionConfigsOptions,
+): Promise<RegionConfigDiscovery> {
+  const found: RegionConfigDiscovery = { configs: [], rejected: [] };
+  await collectConfigs(regionsDir, regionsDir, options.validate, found);
+  return found;
 }
 
 async function collectConfigs(
   rootDir: string,
   dir: string,
-  configs: RegionPluginFile[],
+  validate: RegionConfigValidator,
+  found: RegionConfigDiscovery,
 ): Promise<void> {
   let entries: Dirent[];
   try {
@@ -50,23 +76,51 @@ async function collectConfigs(
 
   for (const entry of entries) {
     if (entry.isDirectory()) {
-      await collectConfigs(rootDir, join(dir, entry.name), configs);
+      await collectConfigs(rootDir, join(dir, entry.name), validate, found);
     } else if (entry.isFile() && entry.name.endsWith(".json")) {
       const filePath = join(dir, entry.name);
       const relPath = relative(rootDir, filePath);
-      const raw = await readFile(filePath, "utf-8");
-
-      let parsed: unknown;
       try {
-        parsed = JSON.parse(raw);
-      } catch {
-        throw new TypeError(`Invalid JSON in region config file: ${relPath}`);
+        found.configs.push(await readConfigFile(filePath, relPath, validate));
+      } catch (error) {
+        found.rejected.push({
+          file: relPath,
+          errors:
+            error instanceof RegionConfigRejected
+              ? error.errors
+              : [(error as Error).message],
+        });
       }
-
-      const pluginFile = validateRegionPluginFile(parsed, relPath);
-      configs.push(pluginFile);
     }
   }
+}
+
+class RegionConfigRejected extends Error {
+  constructor(readonly errors: string[]) {
+    super(errors.join("; "));
+  }
+}
+
+async function readConfigFile(
+  filePath: string,
+  relPath: string,
+  validate: RegionConfigValidator,
+): Promise<RegionPluginFile> {
+  const raw = await readFile(filePath, "utf-8");
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new TypeError(`Invalid JSON in region config file: ${relPath}`);
+  }
+
+  const pluginFile = validateRegionPluginFile(parsed, relPath);
+  const result = validate(pluginFile.config);
+  if (!result.valid) {
+    throw new RegionConfigRejected(describeConfigIssues(result.errors));
+  }
+  return pluginFile;
 }
 
 function validateRegionPluginFile(

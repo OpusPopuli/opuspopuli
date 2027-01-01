@@ -27,14 +27,22 @@ jest.mock("@nestjs/config", () => ({
   registerAs: jest.fn((_token: string, factory: () => unknown) => factory),
 }));
 
+import { REGION_CONFIG_VALIDATOR } from "../src/loader/region-config-validator";
+
 describe("RegionModule", () => {
   describe("forPlugins", () => {
     it("should return a dynamic module with plugin services", () => {
-      const result = RegionModule.forPlugins();
+      const validateConfig = jest.fn();
+      const result = RegionModule.forPlugins({ validateConfig });
 
       expect(result.module).toBe(RegionModule);
       expect(result.providers).toContain(PluginRegistryService);
       expect(result.providers).toContain(PluginLoaderService);
+      // #1645: the loader is given the host's full config check
+      expect(result.providers).toContainEqual({
+        provide: REGION_CONFIG_VALIDATOR,
+        useValue: validateConfig,
+      });
       expect(result.exports).toContain(PluginRegistryService);
       expect(result.exports).toContain(PluginLoaderService);
     });
