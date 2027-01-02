@@ -1679,14 +1679,14 @@ describe("SupabaseAuthProvider", () => {
     it("falls back to a username, even one with an @, when no email matches", async () => {
       withPages([
         [user("u-1", "first")],
-        [user("u-2", "name@with.at", "real@x.test")],
+        [user("u-2", "name@handle.example.com", "real@x.test")],
       ]);
       mockAuth.admin.updateUserById.mockResolvedValue({
         data: {},
         error: null,
       });
 
-      await provider.confirmUser("name@with.at");
+      await provider.confirmUser("name@handle.example.com");
 
       expect(mockAuth.admin.updateUserById).toHaveBeenCalledWith("u-2", {
         email_confirm: true,
