@@ -105,6 +105,12 @@ import {
 } from './sync-phase-logger';
 import { readPositiveInt } from './config-helpers';
 import { rowProvenance } from './row-provenance';
+import {
+  failedResult,
+  notWired,
+  typesForFailedBuild,
+  type SyncedDataType,
+} from './sync-failure-reporting';
 
 /**
  * Parse "AB 96" out of the externalId "202520260AB96" (CA leginfo format)
@@ -709,6 +715,14 @@ function enabledCountiesWhere(scopedRegionId?: string) {
     : { parentRegionId: { not: null }, enabled: true };
 }
 
+/** One data type's sync, as `syncDataTypeFrom` dispatches it. */
+type SyncHandler = () => Promise<{
+  processed: number;
+  created: number;
+  updated: number;
+  skipped?: number;
+}>;
+
 @Injectable()
 export class RegionSyncService implements OnModuleDestroy {
   private readonly logger = new Logger(RegionSyncService.name, {
@@ -1153,16 +1167,7 @@ export class RegionSyncService implements OnModuleDestroy {
         results.push(result);
       } catch (error) {
         this.logger.error(`Failed to sync ${dataType} from ${name}:`, error);
-        results.push({
-          regionId: name,
-          dataType,
-          itemsProcessed: 0,
-          itemsCreated: 0,
-          itemsUpdated: 0,
-          itemsSkipped: 0,
-          errors: [(error as Error).message],
-          syncedAt: new Date(),
-        });
+        results.push(failedResult(name, dataType, error));
       }
     }
     return [...results, ...this.skippedUnavailable(instance, name, dataTypes)];
@@ -1252,21 +1257,36 @@ export class RegionSyncService implements OnModuleDestroy {
           `Failed to instantiate county plugin ${row.name}:`,
           error,
         );
-        results.push({
-          regionId: row.name,
-          dataType: DataType.REPRESENTATIVES,
-          itemsProcessed: 0,
-          itemsCreated: 0,
-          itemsUpdated: 0,
-          itemsSkipped: 0,
-          errors: [(error as Error).message],
-          syncedAt: new Date(),
-        });
+        results.push(
+          ...this.pluginBuildFailures(row.name, row.config, dataTypes, error),
+        );
       }
     }
     return results;
   }
 
+  /**
+   * One failure per type the county would have synced (#1646). Before, every
+   * build failure was filed under REPRESENTATIVES, so a county synced for
+   * MEETINGS showed no meetings result at all.
+   */
+  private pluginBuildFailures(
+    name: string,
+    config: unknown,
+    dataTypes: string[] | undefined,
+    error: unknown,
+  ): SyncResult[] {
+    return typesForFailedBuild(config, dataTypes).map((dataType) =>
+      failedResult(name, dataType, error),
+    );
+  }
+
+  /**
+   * One type from the active plugin, through the shared `RegionProviderService`
+   * (the rep-sync script's path). That provider lists no sources, so a type
+   * read from declared sources (bills, county thresholds and statistics)
+   * throws "not wired" here; sync those through `syncAll` (#1646).
+   */
   async syncDataType(dataType: DataType): Promise<SyncResult> {
     const active = this.pluginRegistry.getActiveName();
     if (!active) {
@@ -1294,17 +1314,8 @@ export class RegionSyncService implements OnModuleDestroy {
     // caller syncs one named plugin; the plugin's name is its region (#1641).
     const region = regionId ?? pluginName;
 
-    const syncHandlers: Partial<
-      Record<
-        DataType,
-        () => Promise<{
-          processed: number;
-          created: number;
-          updated: number;
-          skipped?: number;
-        }>
-      >
-    > = {
+    // Keyed by every synced type, no more and no fewer (#1646).
+    const syncHandlers: Record<SyncedDataType, SyncHandler> = {
       [DataType.PROPOSITIONS]: () =>
         this.syncPropositions(provider, pipelineJobId, pluginName),
       [DataType.MEETINGS]: () =>
@@ -1323,7 +1334,9 @@ export class RegionSyncService implements OnModuleDestroy {
         this.syncElectionDates(provider, pipelineJobId),
     };
 
-    const handler = syncHandlers[dataType];
+    const handler = (syncHandlers as Partial<Record<DataType, SyncHandler>>)[
+      dataType
+    ];
     if (!handler) {
       this.logger.warn(`No sync handler for data type: ${dataType}`);
       return {
@@ -1404,11 +1417,7 @@ export class RegionSyncService implements OnModuleDestroy {
     pluginName?: string,
   ): Promise<{ processed: number; created: number; updated: number }> {
     if (!this.propositionsSyncService) {
-      // Defensive — happens only when a unit-test module instantiates
-      // RegionSyncService standalone without registering the bounded
-      // services. Returning an empty result mirrors the previous
-      // behavior when propositionAnalysis was absent.
-      return { processed: 0, created: 0, updated: 0 };
+      throw notWired('Propositions', 'PropositionsSyncService');
     }
     // The jurisdiction is half the proposition upsert key (#1164), so it has
     // to be definite. The caller already knows which plugin it is syncing —
@@ -1470,7 +1479,7 @@ export class RegionSyncService implements OnModuleDestroy {
     archiveOptions?: ArchiveIngestOptions,
   ): Promise<{ processed: number; created: number; updated: number }> {
     if (!this.meetingsSyncService) {
-      return { processed: 0, created: 0, updated: 0 };
+      throw notWired('Meetings', 'MeetingsSyncService');
     }
     return this.meetingsSyncService.sync(
       provider,
@@ -1489,7 +1498,7 @@ export class RegionSyncService implements OnModuleDestroy {
     pipelineJobId?: string,
   ): Promise<{ processed: number; created: number; updated: number }> {
     if (!this.representativesSyncService) {
-      return { processed: 0, created: 0, updated: 0 };
+      throw notWired('Representatives', 'RepresentativesSyncService');
     }
     return this.representativesSyncService.sync(
       provider,
@@ -1514,7 +1523,7 @@ export class RegionSyncService implements OnModuleDestroy {
     pipelineJobId?: string,
   ): Promise<{ processed: number; created: number; updated: number }> {
     if (!this.campaignFinanceSyncService) {
-      return { processed: 0, created: 0, updated: 0 };
+      throw notWired('Campaign finance', 'CampaignFinanceSyncService');
     }
     return this.campaignFinanceSyncService.sync(provider, pipelineJobId);
   }
@@ -1534,7 +1543,7 @@ export class RegionSyncService implements OnModuleDestroy {
     updated: number;
   }> {
     if (!this.civicsSyncService) {
-      return { processed: 0, created: 0, updated: 0 };
+      throw notWired('Civics', 'CivicsSyncService');
     }
     return this.civicsSyncService.sync(
       plugin,
@@ -1567,17 +1576,10 @@ export class RegionSyncService implements OnModuleDestroy {
     skipped: number;
   }> {
     if (!this.countyThresholds) {
-      this.logger.warn(
-        'County thresholds sync requires CountyThresholdSyncService; skipping',
-      );
-      return { processed: 0, created: 0, updated: 0, skipped: 0 };
+      throw notWired('County thresholds', 'CountyThresholdSyncService');
     }
-
     if (!plugin?.getDataSources) {
-      this.logger.warn(
-        'Region plugin does not expose getDataSources(); skipping county thresholds sync',
-      );
-      return { processed: 0, created: 0, updated: 0, skipped: 0 };
+      throw notWired('County thresholds', "the region plugin's getDataSources");
     }
 
     const sources = plugin.getDataSources(DataType.COUNTY_THRESHOLDS);
@@ -1615,13 +1617,13 @@ export class RegionSyncService implements OnModuleDestroy {
     skipped: number;
   }> {
     const none = { processed: 0, created: 0, updated: 0, skipped: 0 };
-    const sources = plugin.getDataSources?.(DataType.COUNTY_STATISTICS) ?? [];
     if (!this.countyStatistics) {
-      this.logger.warn(
-        'County statistics sync requires CountyStatisticsSyncService; skipping',
-      );
-      return none;
+      throw notWired('County statistics', 'CountyStatisticsSyncService');
     }
+    if (!plugin.getDataSources) {
+      throw notWired('County statistics', "the region plugin's getDataSources");
+    }
+    const sources = plugin.getDataSources(DataType.COUNTY_STATISTICS);
     if (sources.length === 0) {
       this.logger.log(
         'No county_statistics sources configured for this region; skipping',
@@ -1654,12 +1656,14 @@ export class RegionSyncService implements OnModuleDestroy {
     updated: number;
     skipped: number;
   }> {
-    const none = { processed: 0, created: 0, updated: 0, skipped: 0 };
-    if (!this.electionCalendar || !plugin.fetchElectionDates) {
-      this.logger.warn(
-        'Election calendar sync needs ElectionCalendarSyncService and a plugin that fetches election dates; skipping',
+    if (!this.electionCalendar) {
+      throw notWired('Election calendar', 'ElectionCalendarSyncService');
+    }
+    if (!plugin.fetchElectionDates) {
+      throw notWired(
+        'Election calendar',
+        "the region plugin's fetchElectionDates",
       );
-      return none;
     }
     // Filed under the region being synced, not the active one: a state's
     // calendar is statewide, a county's is that county's own elections.
@@ -1768,15 +1772,13 @@ export class RegionSyncService implements OnModuleDestroy {
     }
 
     if (!this.promptClient || !this.llm) {
-      this.logger.warn('Bills sync requires PromptClient and LLM; skipping');
-      return { processed: 0, created: 0, updated: 0, skipped: 0 };
-    }
-
-    if (!plugin?.getDataSources) {
-      this.logger.warn(
-        'Region plugin does not expose getDataSources(); skipping bills sync',
+      throw notWired(
+        'Bills',
+        this.promptClient ? 'the analysis LLM' : 'PromptClientService',
       );
-      return { processed: 0, created: 0, updated: 0, skipped: 0 };
+    }
+    if (!plugin?.getDataSources) {
+      throw notWired('Bills', "the region plugin's getDataSources");
     }
 
     const dataSources = plugin

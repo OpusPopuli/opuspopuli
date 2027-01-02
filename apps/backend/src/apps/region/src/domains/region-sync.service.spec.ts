@@ -43,6 +43,7 @@ import {
   reportSourceFailure,
   type IRegionPlugin,
   type RegisteredPlugin,
+  type SyncResult,
 } from '@opuspopuli/region-provider';
 
 /** Minimal mock for PluginRegistryService used across test suites. */
@@ -405,15 +406,12 @@ describe('RegionSyncService', () => {
       });
     });
 
-    it('skips a plugin that fetches no election dates', async () => {
+    it('fails a plugin that claims election dates but cannot fetch them (#1646)', async () => {
       const calendar = { write: jest.fn() };
       withCalendar(calendar);
-      expect(await syncElectionDates({})).toEqual({
-        processed: 0,
-        created: 0,
-        updated: 0,
-        skipped: 0,
-      });
+      await expect(syncElectionDates({})).rejects.toThrow(
+        "Election calendar sync is not wired: the region plugin's fetchElectionDates is not provided",
+      );
       expect(calendar.write).not.toHaveBeenCalled();
     });
 
@@ -1370,6 +1368,185 @@ describe('RegionSyncService', () => {
 
       expect(results[0].errors).toContain('Network error');
       expect(results[0].itemsProcessed).toBe(0);
+    });
+  });
+
+  describe('failures are reported as failures (#1646)', () => {
+    // This module binds no SCRAPING_PIPELINE, so no county plugin builds.
+    function withCounty(config: unknown): void {
+      mockDb.regionPlugin.findMany.mockImplementation((async (args: {
+        where?: { parentRegionId?: unknown };
+      }) =>
+        args?.where?.parentRegionId
+          ? [{ name: 'example-county', config }]
+          : []) as unknown as typeof mockDb.regionPlugin.findMany);
+    }
+    const countyResults = (results: SyncResult[]) =>
+      results.filter((r) => r.regionId === 'example-county');
+
+    it('files a county build failure under each requested type it declares', async () => {
+      withCounty({
+        regionId: 'example-county',
+        dataSources: [
+          { dataType: DataType.MEETINGS, url: 'https://m.example.gov' },
+          { dataType: DataType.CIVICS, url: 'https://c.example.gov' },
+        ],
+      });
+
+      const results = countyResults(
+        await service.syncAll(
+          [DataType.MEETINGS, DataType.BILLS],
+          undefined,
+          undefined,
+          SyncDepth.COUNTY,
+        ),
+      );
+
+      expect(results).toEqual([
+        expect.objectContaining({
+          dataType: DataType.MEETINGS,
+          itemsProcessed: 0,
+          errors: [expect.stringContaining('ScrapingPipelineService')],
+        }),
+      ]);
+    });
+
+    it('never files a build failure under REPRESENTATIVES it was not asked for', async () => {
+      withCounty({ regionId: 'example-county', dataSources: 'broken' });
+
+      const results = countyResults(
+        await service.syncAll(
+          [DataType.MEETINGS],
+          undefined,
+          undefined,
+          SyncDepth.COUNTY,
+        ),
+      );
+
+      expect(results.map((r) => r.dataType)).toEqual([DataType.MEETINGS]);
+      expect(results[0].errors).toHaveLength(1);
+    });
+
+    it.each([
+      ['propositionsSyncService', DataType.PROPOSITIONS],
+      ['meetingsSyncService', DataType.MEETINGS],
+      ['representativesSyncService', DataType.REPRESENTATIVES],
+    ])(
+      'a missing %s fails %s instead of reporting zero',
+      async (field, dataType) => {
+        Object.assign(service, { [field]: undefined });
+
+        const [result] = await service.syncAll([dataType]);
+
+        expect(result).toEqual(
+          expect.objectContaining({
+            dataType,
+            itemsProcessed: 0,
+            errors: [
+              expect.stringMatching(/sync is not wired: .* is not provided/),
+            ],
+          }),
+        );
+      },
+    );
+
+    it.each([
+      [
+        DataType.CAMPAIGN_FINANCE,
+        'CampaignFinanceSyncService',
+        'campaignFinanceSyncService',
+      ],
+      [DataType.CIVICS, 'CivicsSyncService', 'civicsSyncService'],
+      [DataType.COUNTY_THRESHOLDS, 'CountyThresholdSyncService', undefined],
+      [DataType.COUNTY_STATISTICS, 'CountyStatisticsSyncService', undefined],
+      [DataType.ELECTION_DATES, 'ElectionCalendarSyncService', undefined],
+      [DataType.BILLS, 'PromptClientService', undefined],
+    ])(
+      'a plugin supporting %s without %s gets an error result',
+      async (dataType, missing, field) => {
+        if (field) Object.assign(service, { [field]: undefined });
+        mockPlugin.getSupportedDataTypes.mockReturnValue([dataType]);
+        (
+          mockPlugin as unknown as { getDataSources: jest.Mock }
+        ).getDataSources = jest
+          .fn()
+          .mockReturnValue([{ dataType, url: 'https://s.example.gov' }]);
+
+        const [result] = await service.syncAll([dataType]);
+
+        expect(result.dataType).toBe(dataType);
+        expect(result.errors).toEqual([
+          expect.stringContaining(`${missing} is not provided`),
+        ]);
+      },
+    );
+
+    it('names the LLM when only the LLM is missing from bills', async () => {
+      Object.assign(service, { promptClient: {}, llm: undefined });
+      mockPlugin.getSupportedDataTypes.mockReturnValue([DataType.BILLS]);
+
+      const [result] = await service.syncAll([DataType.BILLS]);
+
+      expect(result.errors).toEqual([
+        'Bills sync is not wired: the analysis LLM is not provided',
+      ]);
+    });
+
+    // mockPlugin (rebuilt per test) has no getDataSources.
+    it.each([
+      [DataType.COUNTY_THRESHOLDS, { countyThresholds: { sync: jest.fn() } }],
+      [DataType.COUNTY_STATISTICS, { countyStatistics: { sync: jest.fn() } }],
+      [DataType.BILLS, { promptClient: {}, llm: {} }],
+    ])(
+      'fails %s for a plugin that cannot list its sources',
+      async (dataType, wired) => {
+        Object.assign(service, wired);
+        mockPlugin.getSupportedDataTypes.mockReturnValue([dataType]);
+
+        const [result] = await service.syncAll([dataType]);
+
+        expect(result.errors).toEqual([
+          expect.stringContaining(
+            "the region plugin's getDataSources is not provided",
+          ),
+        ]);
+      },
+    );
+
+    it('files an unscoped build failure only under the synced types the county declares', async () => {
+      withCounty({
+        regionId: 'example-county',
+        dataSources: [
+          { dataType: DataType.MEETINGS, url: 'https://m.example.gov' },
+          { dataType: DataType.BOUNDARIES, url: 'https://b.example.gov' },
+        ],
+      });
+
+      const results = countyResults(
+        await service.syncAll(
+          undefined,
+          undefined,
+          undefined,
+          SyncDepth.COUNTY,
+        ),
+      );
+
+      expect(results.map((r) => r.dataType)).toEqual([DataType.MEETINGS]);
+    });
+
+    it('keeps the zero result for a region that declares no sources of the type', async () => {
+      Object.assign(service, { countyStatistics: { sync: jest.fn() } });
+      mockPlugin.getSupportedDataTypes.mockReturnValue([
+        DataType.COUNTY_STATISTICS,
+      ]);
+      (mockPlugin as unknown as { getDataSources: jest.Mock }).getDataSources =
+        jest.fn().mockReturnValue([]);
+
+      const [result] = await service.syncAll([DataType.COUNTY_STATISTICS]);
+
+      expect(result).toEqual(
+        expect.objectContaining({ itemsProcessed: 0, errors: [] }),
+      );
     });
   });
 
@@ -2658,6 +2835,21 @@ describe('RegionSyncService', () => {
     it('summarizes at most the per-sync cap otherwise', async () => {
       expect(await summaryCapFor(undefined)).toBe(200);
       expect(await summaryCapFor(10_000)).toBe(200);
+    });
+
+    // The page path needs the prompt client and LLM to read bills; the export
+    // does not, so it imports without them and only the summaries wait (#1646).
+    it('imports from the export without a prompt client or LLM, skipping summaries', async () => {
+      const sync = exportSync();
+      const internals = service as unknown as Internals;
+      internals.promptClient = undefined;
+      internals.llm = undefined;
+
+      await expect(sync.run()).resolves.toEqual(
+        expect.objectContaining({ derived: 3, deriveFailed: 0 }),
+      );
+      expect(sync.refresh).toHaveBeenCalled();
+      expect(sync.enrich).not.toHaveBeenCalled();
     });
 
     it('fails, rather than reporting an empty sync, when the export service is not bound', async () => {
