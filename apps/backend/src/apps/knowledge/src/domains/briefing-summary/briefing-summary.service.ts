@@ -54,6 +54,8 @@ export interface BriefingSummaryResult {
 /** What a generation records about what made it (#1149, #1452). */
 type GenerationProvenance = Omit<ProvenanceColumns, 'computedAt'> & {
   llmProvider: string | null;
+  /** The experiment variant that chose the prompt (#1649); not on the receipt. */
+  variantId: string | null;
 };
 
 /**
@@ -253,6 +255,7 @@ export class BriefingSummaryService {
     let promptText: string;
     let templateHash: string | null;
     let promptVersion: string | null;
+    let variantId: string | null;
     try {
       const prompt = await this.promptClient.getBriefingSummaryPrompt(params);
       promptText = prompt.promptText;
@@ -261,6 +264,7 @@ export class BriefingSummaryService {
       // this call. Falls back to the probe hash, then null.
       templateHash = prompt.promptHash ?? expectedHash ?? null;
       promptVersion = prompt.promptVersion ?? null;
+      variantId = prompt.variantName ?? null;
     } catch (err) {
       this.logger.warn(
         {
@@ -307,7 +311,11 @@ export class BriefingSummaryService {
       };
     }
 
-    const provenance = await this.provenanceFor(templateHash, promptVersion);
+    const provenance = await this.provenanceFor(
+      templateHash,
+      promptVersion,
+      variantId,
+    );
     const computedAt = new Date();
     await this.writeCache(
       userId,
@@ -402,6 +410,7 @@ export class BriefingSummaryService {
   private async provenanceFor(
     templateHash: string | null,
     promptVersion: string | null,
+    variantId: string | null,
   ): Promise<GenerationProvenance> {
     if (templateHash === null) {
       return {
@@ -410,6 +419,7 @@ export class BriefingSummaryService {
         llmModel: null,
         promptVersion: null,
         llmDigest: null,
+        variantId: null,
       };
     }
     return {
@@ -418,6 +428,7 @@ export class BriefingSummaryService {
       llmModel: this.llm.getModelName(),
       promptVersion,
       llmDigest: await modelDigestOf(this.llm),
+      variantId,
     };
   }
 

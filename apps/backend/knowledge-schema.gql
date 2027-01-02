@@ -14,9 +14,27 @@ type PaginatedSearchResults {
   hasMore: Boolean!
 }
 
+type RelevanceExplanationProvenance {
+  promptHash: String
+  promptVersion: String
+  llmModel: String
+  llmDigest: String
+  generatedAt: DateTime
+}
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
 type QueryResult {
   answer: String!
   sourcedFrom: [String!]!
+
+  """
+  The prompt and model that wrote the answer. Null when no model wrote it.
+  """
+  provenance: RelevanceExplanationProvenance
 }
 
 type ContributingSignal {
@@ -43,19 +61,6 @@ enum AxisName {
   VALUES_ALIGNMENT
   ACTIONABILITY
 }
-
-type RelevanceExplanationProvenance {
-  promptHash: String
-  promptVersion: String
-  llmModel: String
-  llmDigest: String
-  generatedAt: DateTime
-}
-
-"""
-A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
-"""
-scalar DateTime
 
 type AxisScores {
   directMaterial: Float!
