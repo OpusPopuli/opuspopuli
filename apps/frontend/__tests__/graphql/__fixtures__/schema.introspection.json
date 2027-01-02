@@ -20736,6 +20736,17 @@
             "args": [],
             "deprecationReason": null,
             "isDeprecated": false,
+            "name": "provenance",
+            "type": {
+              "kind": "OBJECT",
+              "name": "RelevanceExplanationProvenance",
+              "ofType": null
+            }
+          },
+          {
+            "args": [],
+            "deprecationReason": null,
+            "isDeprecated": false,
             "name": "sourcedFrom",
             "type": {
               "kind": "NON_NULL",
