@@ -183,6 +183,53 @@ describe('LlmRerankService', () => {
     expect(call.update.relevanceExplanation).toBe('Caps rent costs in 94110.');
   });
 
+  it('records the experiment variant that chose the prompt (#1649)', async () => {
+    const deps = makeMocks();
+    (deps.db.bill.findMany as jest.Mock).mockResolvedValue([BILL_ROW]);
+    deps.promptClient.getBillRelevanceExplanationPrompt.mockResolvedValue({
+      promptText: 'PROMPT',
+      promptHash: 'h'.repeat(64),
+      promptVersion: 'v1',
+      experimentId: 'exp-1',
+      variantName: 'variant_a',
+    });
+    deps.llm.generate.mockResolvedValue({
+      text: JSON.stringify({ explanation: 'Caps rent costs in 94110.' }),
+      tokensUsed: 42,
+      finishReason: 'stop',
+    });
+
+    const service = await makeService(deps);
+    await service.rerankForUser('u-1', BASE_INPUT);
+
+    const call = (deps.db.billRelevanceCache.upsert as jest.Mock).mock
+      .calls[0][0];
+    expect(call.create.variantId).toBe('variant_a');
+    expect(call.update.variantId).toBe('variant_a');
+  });
+
+  it('records no variant when no experiment served the prompt', async () => {
+    const deps = makeMocks();
+    (deps.db.bill.findMany as jest.Mock).mockResolvedValue([BILL_ROW]);
+    deps.promptClient.getBillRelevanceExplanationPrompt.mockResolvedValue({
+      promptText: 'PROMPT',
+      promptHash: 'h'.repeat(64),
+      promptVersion: 'v1',
+    });
+    deps.llm.generate.mockResolvedValue({
+      text: JSON.stringify({ explanation: 'Caps rent costs in 94110.' }),
+      tokensUsed: 42,
+      finishReason: 'stop',
+    });
+
+    const service = await makeService(deps);
+    await service.rerankForUser('u-1', BASE_INPUT);
+
+    const call = (deps.db.billRelevanceCache.upsert as jest.Mock).mock
+      .calls[0][0];
+    expect(call.create.variantId).toBeNull();
+  });
+
   it('records no build when the model digest cannot be resolved (#1586)', async () => {
     const deps = makeMocks();
     (deps.db.bill.findMany as jest.Mock).mockResolvedValue([BILL_ROW]);
@@ -503,6 +550,44 @@ describe('LlmRerankService', () => {
       // #1586: the shared entity path records version and build too.
       expect(upsertCall.create.promptVersion).toBe('v1');
       expect(upsertCall.create.llmDigest).toBe('d'.repeat(64));
+      // #1649: and the variant, null with no experiment.
+      expect(upsertCall.create.variantId).toBeNull();
+    });
+
+    it('records the variant on the shared entity path (#1649)', async () => {
+      const deps = makeMultiEntityMocks();
+      (
+        deps.db as unknown as { proposition: { findMany: jest.Mock } }
+      ).proposition.findMany.mockResolvedValue([PROP_ROW]);
+      (
+        deps.promptClient as unknown as {
+          getPropositionRelevanceExplanationPrompt: jest.Mock;
+        }
+      ).getPropositionRelevanceExplanationPrompt.mockResolvedValue({
+        promptText: 'PROMPT',
+        promptHash: 'h'.repeat(64),
+        promptVersion: 'v1',
+        experimentId: 'exp-2',
+        variantName: 'control',
+      });
+      deps.llm.generate.mockResolvedValue({
+        text: JSON.stringify({
+          explanation: 'Would expand rent control — relevant to renters.',
+        }),
+        tokensUsed: 33,
+        finishReason: 'stop',
+      });
+
+      const service = await makeService(deps);
+      await service.rerankPropositionsForUser('u-1', BASE_INPUT, ['p-1']);
+
+      const upsertCall = (
+        deps.db as unknown as {
+          propositionRelevanceCache: { upsert: jest.Mock };
+        }
+      ).propositionRelevanceCache.upsert.mock.calls[0][0];
+      expect(upsertCall.create.variantId).toBe('control');
+      expect(upsertCall.update.variantId).toBe('control');
     });
 
     it('skips candidates with no analysisSummary (incomplete ingest)', async () => {

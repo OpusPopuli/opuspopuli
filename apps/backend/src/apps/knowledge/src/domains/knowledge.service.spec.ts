@@ -32,6 +32,7 @@ describe('KnowledgeService', () => {
     const mockLLM: Partial<ILLMProvider> = {
       getName: jest.fn().mockReturnValue('MockLLM'),
       getModelName: jest.fn().mockReturnValue('mock-model'),
+      getModelDigest: jest.fn().mockResolvedValue('sha256:mock-digest'),
       generate: jest.fn().mockResolvedValue({
         text: '{"answer":"Generated answer","sourcedFrom":["mock context"]}',
         tokensUsed: 100,
@@ -221,6 +222,14 @@ describe('KnowledgeService', () => {
       expect(answer).toEqual({
         answer: 'This is the answer based on context.',
         sourcedFrom: ['Context chunk 1'],
+        // The answer names the prompt and model that wrote it (#1649).
+        provenance: {
+          promptHash: 'mock-hash',
+          promptVersion: 'v1',
+          llmModel: 'mock-model',
+          llmDigest: 'sha256:mock-digest',
+          generatedAt: expect.any(Date),
+        },
       });
     });
 
@@ -281,8 +290,12 @@ describe('KnowledgeService', () => {
         tokensUsed: 20,
       });
 
-      const answer = await knowledgeService.answerQuery('user-1', 'Test?');
+      const { provenance, ...answer } = await knowledgeService.answerQuery(
+        'user-1',
+        'Test?',
+      );
 
+      expect(provenance?.promptHash).toBe('mock-hash');
       expect(answer).toEqual({
         answer: 'Plain text answer with no JSON',
         sourcedFrom: [],
@@ -308,8 +321,12 @@ describe('KnowledgeService', () => {
         tokensUsed: 20,
       });
 
-      const answer = await knowledgeService.answerQuery('user-1', 'Test?');
+      const { provenance, ...answer } = await knowledgeService.answerQuery(
+        'user-1',
+        'Test?',
+      );
 
+      expect(provenance?.promptHash).toBe('mock-hash');
       expect(answer).toEqual({
         answer: '{"text":"answer","sources":[]}',
         sourcedFrom: [],
@@ -335,8 +352,12 @@ describe('KnowledgeService', () => {
         tokensUsed: 30,
       });
 
-      const answer = await knowledgeService.answerQuery('user-1', 'Test?');
+      const { provenance, ...answer } = await knowledgeService.answerQuery(
+        'user-1',
+        'Test?',
+      );
 
+      expect(provenance?.promptHash).toBe('mock-hash');
       expect(answer).toEqual({
         answer: 'Fenced answer',
         sourcedFrom: ['ctx'],

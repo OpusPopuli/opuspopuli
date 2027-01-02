@@ -7,6 +7,7 @@ import {
   type PropositionRelevanceExplanationParams,
   type RepresentativeRelevanceExplanationParams,
   type CommitteeRelevanceExplanationParams,
+  type PromptServiceResponse,
 } from '@opuspopuli/prompt-client';
 import type { PersonalizationInputDto } from './dto/personalization-input.dto';
 import { PersonalizedFeedService } from './personalized-feed.service';
@@ -382,6 +383,7 @@ export class LlmRerankService {
     templateHash: string | null;
     promptVersion: string | null;
     llmDigest: string | null;
+    variantId: string | null;
     tokensIn: number | null;
     tokensOut: number | null;
     tokensUsed: number;
@@ -393,7 +395,7 @@ export class LlmRerankService {
 
     try {
       const params = this.buildParams(bill, input);
-      const { promptText, promptHash, promptVersion } =
+      const { promptText, promptHash, promptVersion, variantName } =
         await this.promptClient.getBillRelevanceExplanationPrompt(params);
       const llmResponse = await this.llm.generate(promptText);
 
@@ -416,6 +418,7 @@ export class LlmRerankService {
         templateHash: promptHash,
         promptVersion,
         llmDigest: await this.modelDigest(),
+        variantId: variantName ?? null,
         tokensIn,
         tokensOut,
         tokensUsed,
@@ -568,11 +571,13 @@ export class LlmRerankService {
     templateHash: string | null;
     promptVersion: string | null;
     llmDigest: string | null;
+    variantId: string | null;
   }): {
     llmProvider: string | null;
     llmModel: string | null;
     promptVersion: string | null;
     llmDigest: string | null;
+    variantId: string | null;
   } {
     return result.templateHash === null
       ? {
@@ -580,12 +585,16 @@ export class LlmRerankService {
           llmModel: null,
           promptVersion: null,
           llmDigest: null,
+          variantId: null,
         }
       : {
           llmProvider: this.llm.getName(),
           llmModel: this.llm.getModelName(),
           promptVersion: result.promptVersion,
           llmDigest: result.llmDigest,
+          // The experiment variant that chose the prompt (#1649), so an A/B
+          // run's explanations can be split by variant.
+          variantId: result.variantId,
         };
   }
 
@@ -607,6 +616,7 @@ export class LlmRerankService {
       templateHash: null,
       promptVersion: null,
       llmDigest: null,
+      variantId: null,
       tokensIn: null,
       tokensOut: null,
       tokensUsed: 0,
@@ -1230,23 +1240,21 @@ export class LlmRerankService {
     entityType: string,
     entityId: string,
     userId: string,
-    getPrompt: () => Promise<{
-      promptText: string;
-      promptHash: string;
-      promptVersion: string;
-    }>,
+    getPrompt: () => Promise<PromptServiceResponse>,
   ): Promise<{
     explanation: string | null;
     templateHash: string | null;
     promptVersion: string | null;
     llmDigest: string | null;
+    variantId: string | null;
     tokensIn: number | null;
     tokensOut: number | null;
     tokensUsed: number;
     failed: boolean;
   }> {
     try {
-      const { promptText, promptHash, promptVersion } = await getPrompt();
+      const { promptText, promptHash, promptVersion, variantName } =
+        await getPrompt();
       const llmResponse = await this.llm.generate(promptText);
       const parsed = this.parseLlmOutput(llmResponse.text);
       // Shared by proposition / representative / committee — the bulk of the
@@ -1261,6 +1269,7 @@ export class LlmRerankService {
         templateHash: promptHash,
         promptVersion,
         llmDigest: await this.modelDigest(),
+        variantId: variantName ?? null,
         tokensIn,
         tokensOut,
         tokensUsed,

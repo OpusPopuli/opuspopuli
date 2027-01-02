@@ -17,6 +17,10 @@ function mockRemoteTemplateResponse(opts: {
   version?: number;
   hash?: string;
   expiresInMs?: number;
+  /** The version string as the service states it; default `v<version>`. */
+  promptVersion?: string;
+  experimentId?: string | null;
+  variantName?: string | null;
 }) {
   return {
     ok: true,
@@ -26,12 +30,12 @@ function mockRemoteTemplateResponse(opts: {
         templateText: opts.templateText,
         variables: opts.variables ?? [],
         promptHash: opts.hash ?? `hash-${opts.name}`,
-        promptVersion: `v${opts.version ?? 1}`,
+        promptVersion: opts.promptVersion ?? `v${opts.version ?? 1}`,
         expiresAt: new Date(
           Date.now() + (opts.expiresInMs ?? 3600000),
         ).toISOString(),
-        experimentId: null,
-        variantName: null,
+        experimentId: opts.experimentId ?? null,
+        variantName: opts.variantName ?? null,
       }),
   };
 }
@@ -353,6 +357,23 @@ describe("PromptClientService", () => {
       expect(result.promptText).toContain("The sky is blue.");
       expect(result.promptText).toContain("What color is the sky?");
       expect(result.promptVersion).toBe("v1");
+    });
+
+    it("attributes a DB-served prompt with no experiment, and not as a fallback (#1649)", async () => {
+      mockDb.promptTemplate.findFirst.mockResolvedValueOnce(
+        mockTemplate("rag", "{{QUERY}}", 3),
+      );
+
+      const result = await service.getRAGPrompt({ context: "c", query: "q" });
+
+      expect(result).toEqual({
+        promptText: "q",
+        promptHash: createHash("sha256").update("{{QUERY}}").digest("hex"),
+        promptVersion: "v3",
+        experimentId: null,
+        variantName: null,
+        fallback: false,
+      });
     });
   });
 
@@ -1925,6 +1946,80 @@ describe("PromptClientService", () => {
         "API key is required",
       );
       await noKeyService.onModuleDestroy();
+    });
+
+    describe("attribution (#1649)", () => {
+      it("carries the experiment, variant and version the service states", async () => {
+        globalThis.fetch = jest.fn().mockResolvedValue(
+          mockRemoteTemplateResponse({
+            name: "rag",
+            templateText: "Q={{QUERY}}",
+            promptVersion: "v2026.12.1",
+            experimentId: "exp-rag-tone",
+            variantName: "variant_a",
+          }),
+        );
+
+        const result = await remoteService.getRAGPrompt({
+          context: "c",
+          query: "q",
+        });
+
+        expect(result).toEqual(
+          expect.objectContaining({
+            promptVersion: "v2026.12.1",
+            experimentId: "exp-rag-tone",
+            variantName: "variant_a",
+            fallback: false,
+          }),
+        );
+      });
+
+      it("keeps the variant on a cached template, for every later output", async () => {
+        const mockFetch = jest.fn().mockResolvedValue(
+          mockRemoteTemplateResponse({
+            name: "rag",
+            templateText: "Q={{QUERY}}",
+            experimentId: "exp-rag-tone",
+            variantName: "control",
+          }),
+        );
+        globalThis.fetch = mockFetch;
+
+        await remoteService.getRAGPrompt({ context: "c", query: "1" });
+        const second = await remoteService.getRAGPrompt({
+          context: "c",
+          query: "2",
+        });
+
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(second.variantName).toBe("control");
+        expect(second.experimentId).toBe("exp-rag-tone");
+      });
+
+      it("marks the local copy as a fallback, with its own version and no variant", async () => {
+        globalThis.fetch = jest
+          .fn()
+          .mockRejectedValue(new Error("connect ECONNREFUSED"));
+        mockDb.promptTemplate.findFirst.mockResolvedValue(
+          mockTemplate("rag", "local {{QUERY}}", 4),
+        );
+
+        const result = await remoteService.getRAGPrompt({
+          context: "c",
+          query: "q",
+        });
+
+        expect(result).toEqual(
+          expect.objectContaining({
+            promptText: "local q",
+            promptVersion: "v4",
+            experimentId: null,
+            variantName: null,
+            fallback: true,
+          }),
+        );
+      });
     });
 
     it("should fetch the raw template via GET and interpolate locally", async () => {

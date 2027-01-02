@@ -223,6 +223,37 @@ describe('BriefingSummaryService', () => {
       });
     });
 
+    it('records the experiment variant that chose the prompt, off the receipt (#1649)', async () => {
+      promptClient.getBriefingSummaryPrompt.mockResolvedValue(
+        makePromptResponse({ experimentId: 'exp-1', variantName: 'variant_b' }),
+      );
+      llm.generate.mockResolvedValue({
+        text: JSON.stringify({ paragraph: VALID_PARAGRAPH }),
+        tokensUsed: 100,
+      });
+
+      const result = await service.getOrGenerate('u-1', ctx);
+
+      const { create, update } =
+        db.briefingSummaryCache.upsert.mock.calls[0][0];
+      expect(create.variantId).toBe('variant_b');
+      expect(update.variantId).toBe('variant_b');
+      expect(result?.provenance).not.toHaveProperty('variantId');
+    });
+
+    it('records no variant when no experiment served the prompt', async () => {
+      llm.generate.mockResolvedValue({
+        text: JSON.stringify({ paragraph: VALID_PARAGRAPH }),
+        tokensUsed: 100,
+      });
+
+      await service.getOrGenerate('u-1', ctx);
+
+      expect(
+        db.briefingSummaryCache.upsert.mock.calls[0][0].create.variantId,
+      ).toBeNull();
+    });
+
     it('records an unresolvable model build as unknown, and still serves the paragraph', async () => {
       llm.getModelDigest.mockRejectedValue(new Error('ollama /api/show 500'));
       llm.generate.mockResolvedValue({

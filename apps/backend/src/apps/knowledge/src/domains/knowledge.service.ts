@@ -8,6 +8,7 @@ import {
   PaginatedSearchResults,
 } from './models/search-result.model';
 import { QueryResult } from './models/query-result.model';
+import { modelDigestOf } from './personalized-feed/explanation-provenance';
 
 function parseRagResponse(text: string): QueryResult {
   const stripped = text
@@ -158,10 +159,13 @@ export class KnowledgeService implements OnModuleInit {
 
       // Step 2: Get RAG prompt from database templates
       const context = contextChunks.join('\n\n');
-      const { promptText } = await this.promptClient.getRAGPrompt({
-        context,
-        query,
-      });
+      // Kept, not discarded: the answer names the prompt that produced it
+      // (#1649, CLAUDE.md "keep the hash and version").
+      const { promptText, promptHash, promptVersion } =
+        await this.promptClient.getRAGPrompt({
+          context,
+          query,
+        });
 
       this.logger.log(
         `Generating answer with ${this.llm.getName()}/${this.llm.getModelName()}`,
@@ -179,7 +183,16 @@ export class KnowledgeService implements OnModuleInit {
         `Generated answer: ${result.text.length} chars (${result.tokensUsed || 'unknown'} tokens)`,
       );
 
-      return parseRagResponse(result.text);
+      return {
+        ...parseRagResponse(result.text),
+        provenance: {
+          promptHash,
+          promptVersion,
+          llmModel: this.llm.getModelName(),
+          llmDigest: (await modelDigestOf(this.llm)) ?? undefined,
+          generatedAt: new Date(),
+        },
+      };
     } catch (error) {
       this.logger.error('RAG answer generation failed:', error);
       throw error;

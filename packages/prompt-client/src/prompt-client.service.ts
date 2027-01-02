@@ -49,9 +49,34 @@ import { MetricsCollector, type PromptClientMetrics } from "./metrics.js";
  * freshness checks and revalidation.
  */
 interface RemoteCachedTemplate {
-  template: PromptTemplate;
+  template: ServedTemplate;
   hash: string;
   expiresAtMs: number;
+}
+
+/**
+ * A template with what the serving side says about it (#1649): the version
+ * string it attests, and the experiment variant that chose it. prompt-service
+ * assigns a variant per client (by API key), so a cached template's variant is
+ * the variant of every output composed from it.
+ */
+type ServedTemplate = PromptTemplate & {
+  promptVersion: string;
+  experimentId: string | null;
+  variantName: string | null;
+};
+
+/** A served template, and whether the local copy answered for a configured service. */
+type ResolvedTemplate = ServedTemplate & { fallback: boolean };
+
+/** The local copy's attribution: its own version, and no experiment. */
+function servedLocally(template: PromptTemplate): ServedTemplate {
+  return {
+    ...template,
+    promptVersion: `v${template.version}`,
+    experimentId: null,
+    variantName: null,
+  };
 }
 import type {
   PromptClientConfig,
@@ -680,8 +705,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -710,8 +734,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -733,8 +756,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -756,8 +778,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -783,8 +804,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -802,8 +822,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -830,8 +849,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -869,8 +887,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -929,8 +946,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -981,8 +997,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -1041,8 +1056,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -1100,8 +1114,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -1161,8 +1174,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -1205,8 +1217,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -1241,8 +1252,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -1271,8 +1281,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -1290,8 +1299,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
     // therefore a hash of exactly what the model was sent.
     return {
       promptText: template.templateText,
-      promptHash: this.hash(template.templateText),
-      promptVersion: `v${template.version}`,
+      ...this.attributionOf(template),
     };
   }
 
@@ -1312,8 +1320,29 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
   private async getTemplate(
     name: string,
     fallbackName?: string,
-  ): Promise<PromptTemplate> {
-    return (await this.resolveTemplate(name, fallbackName)).template;
+  ): Promise<ResolvedTemplate> {
+    const { template, fallback } = await this.resolveTemplate(
+      name,
+      fallbackName,
+    );
+    return { ...template, fallback };
+  }
+
+  /**
+   * What an output composed from `template` must carry to name its prompt
+   * (#1649): the hash and version the service attests, the experiment
+   * variant, and whether the local copy stood in for the service.
+   */
+  private attributionOf(
+    template: ResolvedTemplate,
+  ): Omit<PromptServiceResponse, "promptText"> {
+    return {
+      promptHash: this.hash(template.templateText),
+      promptVersion: template.promptVersion,
+      experimentId: template.experimentId,
+      variantName: template.variantName,
+      fallback: template.fallback,
+    };
   }
 
   /**
@@ -1324,7 +1353,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
   private async resolveTemplate(
     name: string,
     fallbackName?: string,
-  ): Promise<{ template: PromptTemplate; fallback: boolean }> {
+  ): Promise<{ template: ServedTemplate; fallback: boolean }> {
     if (this.config?.promptServiceUrl) {
       // Configuration errors throw — never fall through silently, that
       // would mask deployment misconfigurations as if they were healthy
@@ -1347,13 +1376,15 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
         // fall through to DB+hardcoded chain
       }
       return {
-        template: await this.getTemplateFromDb(name, fallbackName),
+        template: servedLocally(
+          await this.getTemplateFromDb(name, fallbackName),
+        ),
         fallback: true,
       };
     }
 
     return {
-      template: await this.getTemplateFromDb(name, fallbackName),
+      template: servedLocally(await this.getTemplateFromDb(name, fallbackName)),
       fallback: false,
     };
   }
@@ -1431,7 +1462,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
   private async fetchRawTemplate(
     name: string,
     fallbackName?: string,
-  ): Promise<PromptTemplate> {
+  ): Promise<ServedTemplate> {
     try {
       return await this.fetchOneRawTemplate(name);
     } catch (err) {
@@ -1445,7 +1476,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async fetchOneRawTemplate(name: string): Promise<PromptTemplate> {
+  private async fetchOneRawTemplate(name: string): Promise<ServedTemplate> {
     const cached = await this.remoteCache.get(name);
 
     // Fresh cache hit — no network call at all.
@@ -1537,7 +1568,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
     // PromptCategory enum is closed and doesn't have a 'remote' variant;
     // we keep `structural_analysis` as a benign default for cached entries
     // that never get written back to the DB.
-    const template: PromptTemplate = {
+    const template: ServedTemplate = {
       id: `remote-${name}`,
       name: result.name,
       category: "structural_analysis" as PromptTemplate["category"],
@@ -1548,6 +1579,11 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
       isActive: true,
       createdAt: new Date(0),
       updatedAt: new Date(),
+      // Attributed as the service states it, not rebuilt from the integer
+      // above (which stays only for the PromptTemplate shape).
+      promptVersion: result.promptVersion,
+      experimentId: result.experimentId ?? null,
+      variantName: result.variantName ?? null,
     };
 
     return {
