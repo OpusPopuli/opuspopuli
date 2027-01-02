@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createClient, SupabaseClient, type User } from "@supabase/supabase-js";
 import * as nodemailer from "nodemailer";
 import {
   IAuthProvider,
@@ -15,6 +15,11 @@ import {
 
 /** 4xx statuses that mean "try again", not "no": a timeout, a rate limit. */
 const RETRYABLE_CLIENT_STATUSES = new Set([408, 429]);
+
+/** Users per `listUsers` page when looking one up (GoTrue's maximum). */
+const USER_LOOKUP_PAGE_SIZE = 1000;
+/** Pages a lookup reads before giving up: a million accounts. */
+const USER_LOOKUP_MAX_PAGES = 1000;
 
 /**
  * Whether an error means Supabase Auth itself is failing, and so counts
@@ -959,54 +964,55 @@ export class SupabaseAuthProvider implements IAuthProvider {
   }
 
   /**
-   * Helper method to find a user's ID by their username
-   * Username is stored in user_metadata
+   * A user's ID, found by the username in their metadata or by their email.
+   * A lookup that fails throws; only a user who is not there returns null.
    */
   private async getUserIdByUsername(username: string): Promise<string | null> {
-    try {
-      // List users and find by username in metadata
-      // Note: This is not ideal for large user bases - consider using a lookup table
-      const { data, error } = await this.supabase.auth.admin.listUsers();
+    const email = username.toLowerCase();
+    const user = await this.findAuthUser(
+      (u) =>
+        u.user_metadata?.username === username ||
+        u.email?.toLowerCase() === email,
+    );
+    return user?.id ?? null;
+  }
 
-      if (error) {
-        throw error;
-      }
-
-      const user = data.users.find(
-        (u) => u.user_metadata?.username === username || u.email === username,
-      );
-
-      return user?.id || null;
-    } catch (error) {
-      this.logger.error(
-        `Error finding user by username: ${(error as Error).message}`,
-      );
-      return null;
-    }
+  /** A user's email, found by the username in their metadata. */
+  private async getEmailByUsername(username: string): Promise<string | null> {
+    const user = await this.findAuthUser(
+      (u) => u.user_metadata?.username === username,
+    );
+    return user?.email ?? null;
   }
 
   /**
-   * Helper method to find a user's email by their username
+   * The first auth user that matches, reading every page (#1648). One call
+   * used to read only the first page — 50 users — so every account past it
+   * was "not found": a deletion request from user #51 failed. GoTrue has no
+   * lookup by email or metadata, so the pages are read in turn until the
+   * user is found or `nextPage` runs out. The cap bounds a server that keeps
+   * answering with a next page.
    */
-  private async getEmailByUsername(username: string): Promise<string | null> {
-    try {
-      const { data, error } = await this.supabase.auth.admin.listUsers();
-
+  private async findAuthUser(
+    matches: (user: User) => boolean,
+  ): Promise<User | null> {
+    for (let page = 1; page <= USER_LOOKUP_MAX_PAGES; page++) {
+      const { data, error } = await this.supabase.auth.admin.listUsers({
+        page,
+        perPage: USER_LOOKUP_PAGE_SIZE,
+      });
       if (error) {
         throw error;
       }
-
-      const user = data.users.find(
-        (u) => u.user_metadata?.username === username,
-      );
-
-      return user?.email || null;
-    } catch (error) {
-      this.logger.error(
-        `Error finding email by username: ${(error as Error).message}`,
-      );
-      return null;
+      const found = data.users.find(matches);
+      if (found) return found;
+      if (!("nextPage" in data) || !data.nextPage || data.users.length === 0) {
+        return null;
+      }
     }
+    throw new Error(
+      `User lookup stopped after ${USER_LOOKUP_MAX_PAGES} pages of ${USER_LOOKUP_PAGE_SIZE}`,
+    );
   }
 
   /**

@@ -1540,4 +1540,132 @@ describe("SupabaseAuthProvider", () => {
       expect(everythingLogged).not.toContain(secret);
     });
   });
+
+  describe("user lookup reads every page (#1648)", () => {
+    const user = (
+      id: string,
+      username: string,
+      email = `${username}@x.test`,
+    ) => ({
+      id,
+      email,
+      user_metadata: { username },
+    });
+
+    /** `listUsers` answering from the given pages, GoTrue style. */
+    function withPages(pages: ReturnType<typeof user>[][]) {
+      mockAuth.admin.listUsers.mockImplementation(
+        async ({ page }: { page: number }) => ({
+          data: {
+            users: pages[page - 1] ?? [],
+            nextPage: page < pages.length ? page + 1 : null,
+            lastPage: pages.length,
+            total: pages.flat().length,
+          },
+          error: null,
+        }),
+      );
+    }
+
+    it("deletes a user who is on the second page", async () => {
+      withPages([[user("u-1", "first")], [user("u-51", "fifty-first")]]);
+      mockAuth.admin.deleteUser.mockResolvedValue({ data: {}, error: null });
+
+      await expect(provider.deleteUser("fifty-first")).resolves.toBe(true);
+
+      expect(mockAuth.admin.deleteUser).toHaveBeenCalledWith("u-51");
+      expect(mockAuth.admin.listUsers).toHaveBeenNthCalledWith(2, {
+        page: 2,
+        perPage: 1000,
+      });
+    });
+
+    it("stops at the first match without reading further pages", async () => {
+      withPages([[user("u-1", "first")], [user("u-2", "second")]]);
+      mockAuth.admin.updateUserById.mockResolvedValue({
+        data: {},
+        error: null,
+      });
+
+      await provider.confirmUser("first");
+
+      expect(mockAuth.admin.listUsers).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports a user on no page as not found, after the last page", async () => {
+      withPages([[user("u-1", "first")], [user("u-2", "second")]]);
+
+      await expect(provider.deleteUser("nobody")).rejects.toThrow(AuthError);
+
+      expect(mockAuth.admin.listUsers).toHaveBeenCalledTimes(2);
+      expect(mockAuth.admin.deleteUser).not.toHaveBeenCalled();
+    });
+
+    it("finds an email on a later page whatever its case", async () => {
+      withPages([
+        [user("u-1", "first")],
+        [user("u-2", "second", "second.person@x.test")],
+      ]);
+      mockAuth.admin.getUserById.mockResolvedValue({
+        data: { user: { id: "u-2", app_metadata: {} } },
+        error: null,
+      });
+      mockAuth.admin.updateUserById.mockResolvedValue({
+        data: {},
+        error: null,
+      });
+
+      await provider.addToGroup("Second.Person@X.test", "admin");
+
+      expect(mockAuth.admin.updateUserById).toHaveBeenCalledWith("u-2", {
+        app_metadata: { roles: ["admin"] },
+      });
+    });
+
+    it("finds a username's email on a later page for a password reset", async () => {
+      withPages([[user("u-1", "first")], [user("u-2", "second")]]);
+      mockAuth.resetPasswordForEmail.mockResolvedValue({ error: null });
+
+      await expect(provider.forgotPassword("second")).resolves.toBe(true);
+
+      expect(mockAuth.resetPasswordForEmail).toHaveBeenCalledWith(
+        "second@x.test",
+      );
+    });
+
+    it("fails, rather than reporting not found, when a page cannot be read", async () => {
+      mockAuth.admin.listUsers
+        .mockImplementationOnce(async () => ({
+          data: { users: [user("u-1", "first")], nextPage: 2 },
+          error: null,
+        }))
+        .mockImplementationOnce(async () => ({
+          data: { users: [] },
+          error: { message: "service unavailable" },
+        }));
+
+      const failure = provider.deleteUser("fifty-first");
+
+      await expect(failure).rejects.toThrow(AuthError);
+      await expect(failure).rejects.toMatchObject({
+        cause: { message: "service unavailable" },
+      });
+    });
+
+    it("gives up after the page cap rather than looping on a server that never ends", async () => {
+      mockAuth.admin.listUsers.mockImplementation(
+        async ({ page }: { page: number }) => ({
+          data: { users: [user(`u-${page}`, `n-${page}`)], nextPage: page + 1 },
+          error: null,
+        }),
+      );
+
+      await expect(provider.deleteUser("nobody")).rejects.toMatchObject({
+        cause: {
+          message: "User lookup stopped after 1000 pages of 1000",
+        },
+      });
+      expect(mockAuth.admin.listUsers).toHaveBeenCalledTimes(1000);
+    });
+  });
 });
