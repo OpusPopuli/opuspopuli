@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { createMock } from '@golevelup/ts-jest';
 
@@ -15,6 +16,7 @@ describe('KnowledgeService', () => {
   let embeddingsService: EmbeddingsService;
   let vectorDB: IVectorDBProvider;
   let llm: ILLMProvider;
+  let promptClient: PromptClientService;
 
   const mockEmbeddings = [[0.1, 0.2, 0.3]];
   const mockTexts = ['chunk 1', 'chunk 2'];
@@ -71,6 +73,7 @@ describe('KnowledgeService', () => {
     embeddingsService = module.get<EmbeddingsService>(EmbeddingsService);
     vectorDB = module.get<IVectorDBProvider>('VECTOR_DB_PROVIDER');
     llm = module.get<ILLMProvider>('LLM_ANALYSIS_PROVIDER');
+    promptClient = module.get(PromptClientService);
 
     // The vector store records the model that produced each vector and ranks
     // only within its space (#1289), so every path through this service now
@@ -231,6 +234,42 @@ describe('KnowledgeService', () => {
           generatedAt: expect.any(Date),
         },
       });
+    });
+
+    it('warns when the answer came from the local prompt copy (#1649)', async () => {
+      // The receipt then names a hash prompt-service may not publish, so the
+      // stand-in must be visible to an operator.
+      embeddingsService.getEmbeddingsForQuery = jest
+        .fn()
+        .mockResolvedValue(mockQueryEmbedding);
+      vectorDB.queryEmbeddings = jest.fn().mockResolvedValue([
+        {
+          id: '1',
+          content: 'Context chunk 1',
+          embedding: [],
+          metadata: { source: 'doc-1', userId: 'user-1' },
+        },
+      ]);
+      llm.generate = jest.fn().mockResolvedValue({
+        text: '{"answer":"a","sourcedFrom":[]}',
+      });
+      (promptClient.getRAGPrompt as jest.Mock).mockResolvedValueOnce({
+        promptText: 'local prompt',
+        promptHash: 'local-hash',
+        promptVersion: 'v4',
+        fallback: true,
+      });
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+
+      const answer = await knowledgeService.answerQuery('user-1', 'q');
+
+      expect(answer.provenance?.promptHash).toBe('local-hash');
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('local prompt copy (v4)'),
+      );
+      warn.mockRestore();
     });
 
     it('should return no-info result when no context is found', async () => {

@@ -161,11 +161,18 @@ export class KnowledgeService implements OnModuleInit {
       const context = contextChunks.join('\n\n');
       // Kept, not discarded: the answer names the prompt that produced it
       // (#1649, CLAUDE.md "keep the hash and version").
-      const { promptText, promptHash, promptVersion } =
+      const { promptText, promptHash, promptVersion, fallback } =
         await this.promptClient.getRAGPrompt({
           context,
           query,
         });
+      if (fallback) {
+        // The receipt below names the local copy's hash, which prompt-service
+        // may not publish: say so where an operator will see it.
+        this.logger.warn(
+          `RAG answer uses the local prompt copy (${promptVersion}); prompt-service was unreachable`,
+        );
+      }
 
       this.logger.log(
         `Generating answer with ${this.llm.getName()}/${this.llm.getModelName()}`,

@@ -2020,6 +2020,32 @@ describe("PromptClientService", () => {
           }),
         );
       });
+
+      it("marks a composed prompt as a fallback when any part is the local copy", async () => {
+        // The main template is served; its schema part is not reachable.
+        globalThis.fetch = jest.fn((url: string) =>
+          url.includes("/prompts/structural-analysis")
+            ? Promise.resolve(
+                mockRemoteTemplateResponse({
+                  name: "structural-analysis",
+                  templateText: "S={{SCHEMA_DESCRIPTION}}",
+                }),
+              )
+            : Promise.reject(new Error("connect ECONNREFUSED")),
+        ) as unknown as typeof fetch;
+        mockDb.promptTemplate.findFirst.mockResolvedValue(
+          mockTemplate("structural-schema-default", "local schema", 3),
+        );
+
+        const result = await remoteService.getStructuralAnalysisPrompt({
+          dataType: "propositions" as any,
+          contentGoal: "g",
+          html: "<p/>",
+        });
+
+        expect(result.promptText).toBe("S=local schema");
+        expect(result.fallback).toBe(true);
+      });
     });
 
     it("should fetch the raw template via GET and interpolate locally", async () => {
@@ -2840,6 +2866,45 @@ describe("PromptClientService", () => {
       expect(second.promptText).toBe("New: c d");
       expect(second.promptVersion).toBe("v2");
       expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+
+    it("refetches a stale template an experiment served, rather than checking its hash (#1649)", async () => {
+      // The hash endpoint reports the canonical template, unbucketed: a
+      // control arm with the same text would match it and keep its variant
+      // after the experiment ended.
+      const mockFetch = jest
+        .fn()
+        .mockResolvedValueOnce(
+          mockRemoteTemplateResponse({
+            name: "rag",
+            templateText: "Same: {{QUERY}}",
+            hash: "same-hash",
+            expiresInMs: -1,
+            experimentId: "exp-rag-tone",
+            variantName: "control",
+          }),
+        )
+        // The experiment has ended: the template is served unbucketed.
+        .mockResolvedValueOnce(
+          mockRemoteTemplateResponse({
+            name: "rag",
+            templateText: "Same: {{QUERY}}",
+            hash: "same-hash",
+            expiresInMs: 60_000,
+          }),
+        );
+      globalThis.fetch = mockFetch;
+
+      await cacheService.getRAGPrompt({ context: "a", query: "b" });
+      const second = await cacheService.getRAGPrompt({
+        context: "c",
+        query: "d",
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockFetch.mock.calls[1][0]).not.toContain("/hash");
+      expect(second.experimentId).toBeNull();
+      expect(second.variantName).toBeNull();
     });
   });
 

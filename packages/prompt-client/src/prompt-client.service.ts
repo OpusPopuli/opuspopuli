@@ -42,6 +42,29 @@ import {
 import { signRequest, type HmacSigningConfig } from "./hmac-signer.js";
 import { MetricsCollector, type PromptClientMetrics } from "./metrics.js";
 
+import type {
+  PromptClientConfig,
+  StructuralAnalysisParams,
+  PdfTextRulesParams,
+  DetailExtractionPlanParams,
+  DocumentAnalysisParams,
+  RAGParams,
+  OcrTranscriptionParams,
+  CivicsExtractionParams,
+  BillExtractionParams,
+  BillVotesExtractionParams,
+  BillAnalysisParams,
+  BillRelevanceExplanationParams,
+  BillStatusSummaryParams,
+  LifecycleStageInput,
+  PropositionRelevanceExplanationParams,
+  PersonalizedImpactParams,
+  RepresentativeRelevanceExplanationParams,
+  CommitteeRelevanceExplanationParams,
+  BriefingSummaryParams,
+} from "./types.js";
+import { PROMPT_CLIENT_CONFIG } from "./types.js";
+
 /**
  * Cached payload from `GET /prompts/:name`. The wrapped `template` is
  * shaped like a `PromptTemplate` so the existing composeXxx pipeline works
@@ -78,28 +101,6 @@ function servedLocally(template: PromptTemplate): ServedTemplate {
     variantName: null,
   };
 }
-import type {
-  PromptClientConfig,
-  StructuralAnalysisParams,
-  PdfTextRulesParams,
-  DetailExtractionPlanParams,
-  DocumentAnalysisParams,
-  RAGParams,
-  OcrTranscriptionParams,
-  CivicsExtractionParams,
-  BillExtractionParams,
-  BillVotesExtractionParams,
-  BillAnalysisParams,
-  BillRelevanceExplanationParams,
-  BillStatusSummaryParams,
-  LifecycleStageInput,
-  PropositionRelevanceExplanationParams,
-  PersonalizedImpactParams,
-  RepresentativeRelevanceExplanationParams,
-  CommitteeRelevanceExplanationParams,
-  BriefingSummaryParams,
-} from "./types.js";
-import { PROMPT_CLIENT_CONFIG } from "./types.js";
 
 /** Core template names that have hardcoded fallbacks. */
 const CORE_TEMPLATE_NAMES = [
@@ -705,7 +706,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      ...this.attributionOf(template),
+      ...this.attributionOf(template, schemaTemplate),
     };
   }
 
@@ -734,7 +735,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      ...this.attributionOf(template),
+      ...this.attributionOf(template, fieldsTemplate),
     };
   }
 
@@ -756,7 +757,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      ...this.attributionOf(template),
+      ...this.attributionOf(template, fieldsTemplate),
     };
   }
 
@@ -778,7 +779,7 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
 
     return {
       promptText,
-      ...this.attributionOf(template),
+      ...this.attributionOf(template, baseInstructions),
     };
   }
 
@@ -1332,16 +1333,22 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
    * What an output composed from `template` must carry to name its prompt
    * (#1649): the hash and version the service attests, the experiment
    * variant, and whether the local copy stood in for the service.
+   *
+   * A prompt built from more than one template names the primary one, as the
+   * hash always has; `parts` are the templates spliced into it. `fallback`
+   * covers every part, since a local copy of any of them means the text sent
+   * to the model is not the one the service would have served.
    */
   private attributionOf(
     template: ResolvedTemplate,
+    ...parts: ResolvedTemplate[]
   ): Omit<PromptServiceResponse, "promptText"> {
     return {
       promptHash: this.hash(template.templateText),
       promptVersion: template.promptVersion,
       experimentId: template.experimentId,
       variantName: template.variantName,
-      fallback: template.fallback,
+      fallback: [template, ...parts].some((t) => t.fallback),
     };
   }
 
@@ -1486,7 +1493,11 @@ export class PromptClientService implements OnModuleInit, OnModuleDestroy {
     }
 
     // Stale-but-cached: cheap hash check before refetching the full template.
-    if (cached) {
+    // Not for a template an experiment served: the hash endpoint reports the
+    // canonical template without bucketing, so a control arm whose text
+    // matches it would be renewed — and keep its variant — after the
+    // experiment ended (#1649). Those refetch, which re-buckets.
+    if (cached && !cached.template.experimentId) {
       try {
         const currentHash = await this.fetchRemoteHash(name);
         if (currentHash === cached.hash) {

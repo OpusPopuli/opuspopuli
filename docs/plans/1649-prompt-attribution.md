@@ -115,3 +115,26 @@ prompt-client); the new field is optional, so the frontend needs no change.
   database, so the variant path rests on the unit tests.
 - Not driven end to end: `answerQuery` through the gateway needs a signed-in session; the
   receipt it returns is covered by the knowledge spec.
+
+## Review follow-ups (2027-01-01)
+
+The code review found no blockers. Fixed here:
+
+- **A cached experiment template could outlive its experiment.** Stale templates revalidate
+  against `GET /prompts/:name/hash`, which reports the canonical template without bucketing. A
+  control arm whose text matched the canonical one was renewed on every TTL, with its variant,
+  after the experiment ended. Templates an experiment served now refetch instead, which
+  re-buckets. The reverse — an experiment started while a node holds a warm canonical entry is
+  not picked up until the text changes — predates this change. Its outputs are still attributed
+  truthfully, to the canonical template.
+- **A composed prompt reported only its primary template's fallback.** The structural-analysis,
+  PDF rules, detail-plan and document-analysis prompts splice in a second template. `fallback`
+  now covers every part. The hash, version and variant still name the primary template, as the
+  hash always has.
+- **A RAG answer written from the local copy was indistinguishable from a served one.** Its
+  receipt names a hash prompt-service may not publish. `answerQuery` now logs a warning
+  when the local copy wrote the answer.
+
+Tests: prompt-client 139 (2 new), knowledge 295 (1 new), each caught by removing its fix.
+
+Open: the `variant_id` columns are `VarChar(50)`; prompt-service does not bound variant names.
