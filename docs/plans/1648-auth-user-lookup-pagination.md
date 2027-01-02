@@ -36,7 +36,10 @@ In `packages/auth-provider/src/providers/supabase.provider.ts`:
    `getUserIdByUsername` and `getEmailByUsername` both use it.
 2. A `listUsers` error propagates instead of becoming `null`; the callers already wrap it in an
    `AuthError`, so a failed lookup reads as a failure, not as a missing user.
-3. Email matches ignore case (GoTrue stores emails lower-cased).
+3. An email match takes precedence: the account whose own email matches wins, on whatever page
+   it is, and a username (set by its user in their metadata) is used only when no email matches.
+   Emails compare without case (GoTrue stores them lower-cased); usernames exactly. A username
+   may contain `@` (the DTO allows any 6–50 characters), so an `@` cannot decide which to match.
 4. No interface change: no backend, GraphQL or federation impact.
 
 ## Tests
@@ -53,6 +56,7 @@ In `packages/auth-provider/src/providers/supabase.provider.ts`:
 | Lookup cost grows with the user base (one admin call per 1000 users) | low × likely | Acceptable at MVP scale; a lookup table (the code's own note) is the long-term fix |
 | `nextPage` semantics differ from what the loop assumes | medium × rare | Checked against the local GoTrue; page cap bounds the loop either way |
 | Errors that used to read as "not found" now surface as failures | low × possible | Intended; callers already map them to `AuthError` |
+| A username lookup reads every page (no email may match it first); registering with admin + confirm scans twice | low × likely | One page at today's scale; same long-term fix as above |
 | Personal data in logs | low × rare | No new log lines carry an email or username |
 | AGPL / dependency | none | No dependencies added |
 
@@ -72,3 +76,13 @@ None beyond the usual release of `users`.
   No user was changed and no email sent; only booleans were printed.
 - No end-to-end run of delete, confirm or password reset: each changes a real account or sends
   mail, and the lookup they share is what changed.
+
+## Review follow-ups (2027-01-01)
+
+Self-review (sole committer; needs countersignature). Code review: no blockers. Security review:
+no findings. It suggested one hardening in the lookup this change rewrites, now applied
+(design item 3). Also applied: `listUsers` is reset after each new test, a test for an
+empty page that still names a next page, one assertion instead of two on one rejection, and the
+page-size comment no longer claims a GoTrue maximum. Spec: 100 tests pass; mutations caught for
+the old match rule and for the empty-page guard. The real-provider check was re-run on the new
+build with the same result.

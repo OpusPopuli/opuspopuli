@@ -1567,6 +1567,9 @@ describe("SupabaseAuthProvider", () => {
       );
     }
 
+    // clearAllMocks keeps implementations; a later test must not inherit one.
+    afterEach(() => mockAuth.admin.listUsers.mockReset());
+
     it("deletes a user who is on the second page", async () => {
       withPages([[user("u-1", "first")], [user("u-51", "fifty-first")]]);
       mockAuth.admin.deleteUser.mockResolvedValue({ data: {}, error: null });
@@ -1580,14 +1583,14 @@ describe("SupabaseAuthProvider", () => {
       });
     });
 
-    it("stops at the first match without reading further pages", async () => {
+    it("stops at the first email match without reading further pages", async () => {
       withPages([[user("u-1", "first")], [user("u-2", "second")]]);
       mockAuth.admin.updateUserById.mockResolvedValue({
         data: {},
         error: null,
       });
 
-      await provider.confirmUser("first");
+      await provider.confirmUser("first@x.test");
 
       expect(mockAuth.admin.listUsers).toHaveBeenCalledTimes(1);
     });
@@ -1644,12 +1647,51 @@ describe("SupabaseAuthProvider", () => {
           error: { message: "service unavailable" },
         }));
 
-      const failure = provider.deleteUser("fifty-first");
-
-      await expect(failure).rejects.toThrow(AuthError);
-      await expect(failure).rejects.toMatchObject({
+      await expect(provider.deleteUser("fifty-first")).rejects.toMatchObject({
+        name: "AuthError",
         cause: { message: "service unavailable" },
       });
+    });
+
+    it("stops at an empty page even if it names a next one", async () => {
+      mockAuth.admin.listUsers.mockImplementation(async () => ({
+        data: { users: [], nextPage: 2 },
+        error: null,
+      }));
+
+      await expect(provider.deleteUser("nobody")).rejects.toThrow(AuthError);
+
+      expect(mockAuth.admin.listUsers).toHaveBeenCalledTimes(1);
+    });
+
+    it("resolves an email to the account whose email it is, before any username", async () => {
+      withPages([
+        [user("u-2", "owner@x.test", "second@x.test")],
+        [user("u-owner", "owner", "owner@x.test")],
+      ]);
+      mockAuth.admin.deleteUser.mockResolvedValue({ data: {}, error: null });
+
+      await provider.deleteUser("owner@x.test");
+
+      expect(mockAuth.admin.deleteUser).toHaveBeenCalledWith("u-owner");
+    });
+
+    it("falls back to a username, even one with an @, when no email matches", async () => {
+      withPages([
+        [user("u-1", "first")],
+        [user("u-2", "name@with.at", "real@x.test")],
+      ]);
+      mockAuth.admin.updateUserById.mockResolvedValue({
+        data: {},
+        error: null,
+      });
+
+      await provider.confirmUser("name@with.at");
+
+      expect(mockAuth.admin.updateUserById).toHaveBeenCalledWith("u-2", {
+        email_confirm: true,
+      });
+      expect(mockAuth.admin.listUsers).toHaveBeenCalledTimes(2);
     });
 
     it("gives up after the page cap rather than looping on a server that never ends", async () => {

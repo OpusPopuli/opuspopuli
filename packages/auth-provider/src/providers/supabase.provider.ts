@@ -16,7 +16,7 @@ import {
 /** 4xx statuses that mean "try again", not "no": a timeout, a rate limit. */
 const RETRYABLE_CLIENT_STATUSES = new Set([408, 429]);
 
-/** Users per `listUsers` page when looking one up (GoTrue's maximum). */
+/** Users asked for per `listUsers` page; the loop follows `nextPage` either way. */
 const USER_LOOKUP_PAGE_SIZE = 1000;
 /** Pages a lookup reads before giving up: a million accounts. */
 const USER_LOOKUP_MAX_PAGES = 1000;
@@ -964,15 +964,17 @@ export class SupabaseAuthProvider implements IAuthProvider {
   }
 
   /**
-   * A user's ID, found by the username in their metadata or by their email.
-   * A lookup that fails throws; only a user who is not there returns null.
+   * A user's ID, found by their email or by the username in their metadata.
+   * The account whose own email matches wins, on whatever page it is: a
+   * username is set by its user, so it is used only when no email matches.
+   * Emails compare without case (GoTrue stores them lower-cased); usernames
+   * exactly. A lookup that fails throws; only a user who is not there is null.
    */
   private async getUserIdByUsername(username: string): Promise<string | null> {
     const email = username.toLowerCase();
     const user = await this.findAuthUser(
-      (u) =>
-        u.user_metadata?.username === username ||
-        u.email?.toLowerCase() === email,
+      (u) => u.email?.toLowerCase() === email,
+      (u) => u.user_metadata?.username === username,
     );
     return user?.id ?? null;
   }
@@ -986,16 +988,19 @@ export class SupabaseAuthProvider implements IAuthProvider {
   }
 
   /**
-   * The first auth user that matches, reading every page (#1648). One call
-   * used to read only the first page — 50 users — so every account past it
-   * was "not found": a deletion request from user #51 failed. GoTrue has no
-   * lookup by email or metadata, so the pages are read in turn until the
-   * user is found or `nextPage` runs out. The cap bounds a server that keeps
-   * answering with a next page.
+   * The first auth user that `matches`, reading every page (#1648); failing
+   * that, the first that `fallback` matches. One call used to read only the
+   * first page — 50 users — so every account past it was "not found": a
+   * deletion request from user #51 failed. GoTrue has no lookup by email or
+   * metadata, so the pages are read in turn until `matches` finds the user or
+   * `nextPage` runs out. The cap bounds a server that keeps answering with a
+   * next page.
    */
   private async findAuthUser(
     matches: (user: User) => boolean,
+    fallback?: (user: User) => boolean,
   ): Promise<User | null> {
+    let fallbackUser: User | null = null;
     for (let page = 1; page <= USER_LOOKUP_MAX_PAGES; page++) {
       const { data, error } = await this.supabase.auth.admin.listUsers({
         page,
@@ -1006,8 +1011,9 @@ export class SupabaseAuthProvider implements IAuthProvider {
       }
       const found = data.users.find(matches);
       if (found) return found;
+      fallbackUser ??= (fallback && data.users.find(fallback)) || null;
       if (!("nextPage" in data) || !data.nextPage || data.users.length === 0) {
-        return null;
+        return fallbackUser;
       }
     }
     throw new Error(
