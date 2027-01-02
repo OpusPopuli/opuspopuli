@@ -1,5 +1,10 @@
 import { DataType } from '@opuspopuli/region-provider';
-import { notWired, typesForFailedBuild } from './sync-failure-reporting';
+import {
+  failedResult,
+  notWired,
+  SYNCED_DATA_TYPES,
+  typesForFailedBuild,
+} from './sync-failure-reporting';
 
 describe('sync failure reporting (#1646)', () => {
   const config = {
@@ -36,6 +41,32 @@ describe('sync failure reporting (#1646)', () => {
       expect(typesForFailedBuild(config, [DataType.BILLS])).toEqual([]);
     });
 
+    it('files a county whose every source is unavailable under the types it names', () => {
+      const allUnavailable = {
+        dataSources: [
+          {
+            dataType: DataType.CAMPAIGN_FINANCE,
+            url: 'https://d.example.gov',
+            unavailable: { reason: 'browser-check' },
+          },
+        ],
+      };
+      expect(typesForFailedBuild(allUnavailable)).toEqual([
+        DataType.CAMPAIGN_FINANCE,
+      ]);
+    });
+
+    it('never files a failure under a type no sync handles', () => {
+      expect(
+        typesForFailedBuild(
+          { dataSources: [{ dataType: DataType.BOUNDARIES }] },
+          [DataType.BOUNDARIES],
+        ),
+      ).toEqual([]);
+      expect(typesForFailedBuild(null)).not.toContain(DataType.BOUNDARIES);
+      expect(typesForFailedBuild(null)).not.toContain(DataType.LOBBYING);
+    });
+
     it('leaves out a type with only unavailable sources', () => {
       expect(typesForFailedBuild(config, [DataType.CAMPAIGN_FINANCE])).toEqual(
         [],
@@ -56,14 +87,28 @@ describe('sync failure reporting (#1646)', () => {
       },
     );
 
-    it('falls back to every type when nothing was requested and none is readable', () => {
-      expect(typesForFailedBuild(null)).toEqual(Object.values(DataType));
+    it('falls back to every synced type when nothing was requested and none is named', () => {
+      expect(typesForFailedBuild(null)).toEqual([...SYNCED_DATA_TYPES]);
     });
   });
 
   it('notWired names the sync and what is missing', () => {
     expect(notWired('Meetings', 'MeetingsSyncService').message).toBe(
       'Meetings sync is not wired: MeetingsSyncService is not provided',
+    );
+  });
+
+  it.each([
+    [new Error('boom'), 'boom'],
+    ['a thrown string', 'a thrown string'],
+  ])('failedResult records %p as its message', (thrown, message) => {
+    expect(failedResult('example-county', DataType.MEETINGS, thrown)).toEqual(
+      expect.objectContaining({
+        regionId: 'example-county',
+        dataType: DataType.MEETINGS,
+        itemsProcessed: 0,
+        errors: [message],
+      }),
     );
   });
 });

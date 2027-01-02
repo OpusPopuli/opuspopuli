@@ -41,11 +41,18 @@ successful:
 
 `syncCountyPlugins`' catch records one failure per type the county would have synced:
 
-- the types its stored config declares with at least one readable (not `unavailable`) source —
-  the rule the plugin itself uses — limited to the types requested;
-- if the stored config names no readable type (unreadable config), every type requested, or every
-  type when none was — a failure must always leave a visible result;
+- the types its stored config can read (a source not marked `unavailable`) — the rule the plugin
+  itself uses — limited to the types requested;
+- when every source it names is declared unavailable, the types it names, so the build failure
+  still shows rather than passing as a skip;
+- when its config names no synced type at all (unreadable), every synced type requested — a
+  failure must always leave a visible result;
 - a requested type the county doesn't declare gets no result, as a successful run would give.
+
+"Synced type" means one of `SYNCED_DATA_TYPES`: the types with a sync handler. BOUNDARIES and
+LOBBYING have none, so a failure is never filed under them. `syncDataTypeFrom`'s handler map is
+typed `Record<SyncedDataType, SyncHandler>`, so the compiler rejects a list and a map that
+disagree (checked: adding LOBBYING to the list fails tsc with TS2741).
 
 ### 2. A missing service is an error
 
@@ -91,3 +98,18 @@ None beyond the usual release of region and region-worker.
   `CENSUS_API_KEY`, as it did before this change. UAT wires every service, so no
   "not wired" error can occur there; the broken-county path is covered by unit tests rather than
   by editing a stored config in the shared database.
+
+## Review follow-ups (2027-01-01)
+
+Self-review (sole committer; needs countersignature). No blockers. Applied:
+
+- The fallback uses the synced types, not every `DataType` (no BOUNDARIES or LOBBYING rows).
+- A county whose sources are all unavailable is filed under the types it names, not every type.
+- `failedResult` builds the failure row for both the build-failure and per-type catch paths
+  (one shape, and a thrown non-Error keeps its text).
+- `syncDataType` documents that its shared provider lists no sources.
+- Tests added: the LLM-absent bills branch; a plugin without `getDataSources` for thresholds,
+  statistics and bills; the export path still importing without a prompt client or LLM; an
+  unscoped build failure; the new helper rules. Unit suite: 4821 tests pass.
+
+Security review: no findings.

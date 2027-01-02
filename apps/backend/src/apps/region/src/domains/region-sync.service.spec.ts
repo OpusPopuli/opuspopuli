@@ -1481,6 +1481,59 @@ describe('RegionSyncService', () => {
       },
     );
 
+    it('names the LLM when only the LLM is missing from bills', async () => {
+      Object.assign(service, { promptClient: {}, llm: undefined });
+      mockPlugin.getSupportedDataTypes.mockReturnValue([DataType.BILLS]);
+
+      const [result] = await service.syncAll([DataType.BILLS]);
+
+      expect(result.errors).toEqual([
+        'Bills sync is not wired: the analysis LLM is not provided',
+      ]);
+    });
+
+    // mockPlugin (rebuilt per test) has no getDataSources.
+    it.each([
+      [DataType.COUNTY_THRESHOLDS, { countyThresholds: { sync: jest.fn() } }],
+      [DataType.COUNTY_STATISTICS, { countyStatistics: { sync: jest.fn() } }],
+      [DataType.BILLS, { promptClient: {}, llm: {} }],
+    ])(
+      'fails %s for a plugin that cannot list its sources',
+      async (dataType, wired) => {
+        Object.assign(service, wired);
+        mockPlugin.getSupportedDataTypes.mockReturnValue([dataType]);
+
+        const [result] = await service.syncAll([dataType]);
+
+        expect(result.errors).toEqual([
+          expect.stringContaining(
+            "the region plugin's getDataSources is not provided",
+          ),
+        ]);
+      },
+    );
+
+    it('files an unscoped build failure only under the synced types the county declares', async () => {
+      withCounty({
+        regionId: 'example-county',
+        dataSources: [
+          { dataType: DataType.MEETINGS, url: 'https://m.example.gov' },
+          { dataType: DataType.BOUNDARIES, url: 'https://b.example.gov' },
+        ],
+      });
+
+      const results = countyResults(
+        await service.syncAll(
+          undefined,
+          undefined,
+          undefined,
+          SyncDepth.COUNTY,
+        ),
+      );
+
+      expect(results.map((r) => r.dataType)).toEqual([DataType.MEETINGS]);
+    });
+
     it('keeps the zero result for a region that declares no sources of the type', async () => {
       Object.assign(service, { countyStatistics: { sync: jest.fn() } });
       mockPlugin.getSupportedDataTypes.mockReturnValue([
@@ -2782,6 +2835,21 @@ describe('RegionSyncService', () => {
     it('summarizes at most the per-sync cap otherwise', async () => {
       expect(await summaryCapFor(undefined)).toBe(200);
       expect(await summaryCapFor(10_000)).toBe(200);
+    });
+
+    // The page path needs the prompt client and LLM to read bills; the export
+    // does not, so it imports without them and only the summaries wait (#1646).
+    it('imports from the export without a prompt client or LLM, skipping summaries', async () => {
+      const sync = exportSync();
+      const internals = service as unknown as Internals;
+      internals.promptClient = undefined;
+      internals.llm = undefined;
+
+      await expect(sync.run()).resolves.toEqual(
+        expect.objectContaining({ derived: 3, deriveFailed: 0 }),
+      );
+      expect(sync.refresh).toHaveBeenCalled();
+      expect(sync.enrich).not.toHaveBeenCalled();
     });
 
     it('fails, rather than reporting an empty sync, when the export service is not bound', async () => {
